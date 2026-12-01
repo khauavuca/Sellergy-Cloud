@@ -86,6 +86,14 @@ function camposDoErroAsaas(erros = []) {
   return { campos, mensagens };
 }
 
+/** Texto pra quem esta na tela quando o Asaas nao explica o erro. PURA. */
+function mensagemAmigavel(status) {
+  if (status === 401 || status === 403) return 'Não conseguimos abrir a conta de recebimento agora. Seus dados estão salvos: tente de novo em alguns minutos. Se continuar, fale com o suporte pelo botão de ajuda.';
+  if (status === 429) return 'Muitas tentativas seguidas. Espere um minuto e tente de novo.';
+  if (status >= 500) return 'O sistema de pagamentos está instável agora. Seus dados estão salvos: tente de novo em alguns minutos.';
+  return 'Não foi possível enviar agora. Confira os dados e tente de novo.';
+}
+
 class ErroSubconta extends Error {
   constructor(mensagem, status = 502, { campos, mensagens, detalhes, codigo = 'ASAAS_SUBCONTA' } = {}) {
     super(mensagem);
@@ -322,7 +330,9 @@ async function chamar(caminho, { metodo = 'GET', corpo, apiKey, tentativas } = {
   try { json = bruto ? JSON.parse(bruto) : null; } catch { json = null; }
   if (!resp.ok) {
     // Nunca inclui a chave; so o que o Asaas respondeu.
-    const msg = json?.errors?.map((e) => e.description).filter(Boolean).join(' ') || `O Asaas respondeu ${resp.status}.`;
+    // Pra equipe investigar (sem a chave): status e o comeco da resposta.
+    console.error(`[asaas] ${metodo} ${caminho.split('?')[0]} -> ${resp.status}`, String(bruto || '').slice(0, 300));
+    const msg = json?.errors?.map((e) => e.description).filter(Boolean).join(' ') || mensagemAmigavel(resp.status);
     const { campos, mensagens } = camposDoErroAsaas(json?.errors);
     throw new ErroSubconta(msg, resp.status >= 500 ? 502 : 422, {
       detalhes: json?.errors || null, codigo: 'ASAAS_RECUSOU',
@@ -371,6 +381,7 @@ module.exports = {
   baseUrl,
   ErroSubconta,
   camposDoErroAsaas,
+  mensagemAmigavel,
   validarDadosSubconta,
   validarChavePix,
   normalizarChavePix,
