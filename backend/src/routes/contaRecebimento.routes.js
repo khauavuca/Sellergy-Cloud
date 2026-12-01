@@ -40,7 +40,7 @@ const limitadorDinheiro = rateLimit({
 
 function responderErro(res, e, contexto) {
   if (e instanceof asaas.ErroSubconta) {
-    return res.status(e.status).json({ erro: e.message, codigo: e.codigo, campos: e.campos });
+    return res.status(e.status).json({ erro: e.message, codigo: e.codigo, campos: e.campos, mensagens: e.mensagens });
   }
   console.error(`[conta-recebimento/${contexto}]`, e);
   return res.status(500).json({ erro: 'Erro ao falar com a conta de recebimento. Tente de novo.' });

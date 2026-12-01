@@ -52,12 +52,47 @@ function baseUrl(env = process.env) {
   return override || BASE[ambiente(env)];
 }
 
+/**
+ * O Asaas recusa com texto solto ("O email x ja esta em uso."). Traduz pro
+ * campo do assistente, pra tela voltar ao passo certo e destacar so ele.
+ * Devolve { campos: [...], mensagens: { campo: texto } }. PURA.
+ */
+function camposDoErroAsaas(erros = []) {
+  const regras = [
+    [/e-?mail/i, 'negocio.email'],
+    [/cnpj|cpfcnpj|cpf\/cnpj/i, 'negocio.cnpj'],
+    [/\bcpf\b/i, 'responsavel.cpf'],
+    [/nascimento|birth/i, 'responsavel.dataNascimento'],
+    [/celular|mobile/i, 'responsavel.celular'],
+    [/telefone|phone/i, 'negocio.telefone'],
+    [/\bcep\b|postal/i, 'negocio.cep'],
+    [/bairro|province/i, 'negocio.bairro'],
+    [/n[uú]mero do endere|addressnumber/i, 'negocio.numero'],
+    [/endere[cç]o|address/i, 'negocio.endereco'],
+    [/faturamento|renda|income/i, 'negocio.faturamentoMensal'],
+    [/tipo de empresa|companytype/i, 'negocio.tipoEmpresa'],
+    [/raz[aã]o social|\bname\b|\bnome\b/i, 'negocio.razaoSocial'],
+  ];
+  const campos = [];
+  const mensagens = {};
+  for (const e of erros || []) {
+    const texto = `${e?.code || ''} ${e?.description || ''}`;
+    const achado = regras.find(([re]) => re.test(texto));
+    if (!achado) continue;
+    const campo = achado[1];
+    if (!campos.includes(campo)) campos.push(campo);
+    if (e?.description) mensagens[campo] = e.description;
+  }
+  return { campos, mensagens };
+}
+
 class ErroSubconta extends Error {
-  constructor(mensagem, status = 502, { campos, detalhes, codigo = 'ASAAS_SUBCONTA' } = {}) {
+  constructor(mensagem, status = 502, { campos, mensagens, detalhes, codigo = 'ASAAS_SUBCONTA' } = {}) {
     super(mensagem);
     this.status = status;
     this.codigo = codigo;
     if (campos) this.campos = campos;
+    if (mensagens) this.mensagens = mensagens;
     if (detalhes) this.detalhes = detalhes;
   }
 }
@@ -279,7 +314,11 @@ async function chamar(caminho, { metodo = 'GET', corpo, apiKey, tentativas } = {
   if (!resp.ok) {
     // Nunca inclui a chave; so o que o Asaas respondeu.
     const msg = json?.errors?.map((e) => e.description).filter(Boolean).join(' ') || `O Asaas respondeu ${resp.status}.`;
-    throw new ErroSubconta(msg, resp.status >= 500 ? 502 : 422, { detalhes: json?.errors || null, codigo: 'ASAAS_RECUSOU' });
+    const { campos, mensagens } = camposDoErroAsaas(json?.errors);
+    throw new ErroSubconta(msg, resp.status >= 500 ? 502 : 422, {
+      detalhes: json?.errors || null, codigo: 'ASAAS_RECUSOU',
+      ...(campos.length ? { campos, mensagens } : {}),
+    });
   }
   return json;
 }
@@ -322,6 +361,7 @@ module.exports = {
   ambiente,
   baseUrl,
   ErroSubconta,
+  camposDoErroAsaas,
   validarDadosSubconta,
   validarChavePix,
   normalizarChavePix,

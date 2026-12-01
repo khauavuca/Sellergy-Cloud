@@ -123,6 +123,8 @@ function Assistente({ inicial, sugestoes, erroAnterior, onAberta }) {
     return f;
   });
   const [campos, setCampos] = useState([]);
+  // Mensagem do campo vinda da API (ex.: "O email x ja esta em uso." do Asaas).
+  const [mensagensCampo, setMensagensCampo] = useState({});
   const [erro, setErro] = useState(erroAnterior || null);
   const [enviando, setEnviando] = useState(false);
   const [buscandoCnpj, setBuscandoCnpj] = useState(false);
@@ -134,8 +136,14 @@ function Assistente({ inicial, sugestoes, erroAnterior, onAberta }) {
     if (campo === 'telefone' || campo === 'celular') v = mascaraTelefone(v);
     if (campo === 'cep') v = mascaraCep(v);
     setForm((f) => ({ ...f, [grupo]: { ...f[grupo], [campo]: v } }));
+    // Mexeu no campo destacado: tira o destaque dele (os outros continuam).
+    const nome = `${grupo}.${campo}`;
+    if (campos.includes(nome)) {
+      setCampos((c) => c.filter((x) => x !== nome));
+      if (campos.length === 1) setErro(null);
+    }
   };
-  const erroDe = (nome, msg) => (campos.includes(nome) ? msg : undefined);
+  const erroDe = (nome, msg) => (campos.includes(nome) ? (mensagensCampo[nome] || msg) : undefined);
 
   const buscarCnpj = async () => {
     setBuscandoCnpj(true);
@@ -179,7 +187,10 @@ function Assistente({ inicial, sugestoes, erroAnterior, onAberta }) {
     } catch (e) {
       const c = e.response?.data?.campos || [];
       setCampos(c);
-      setErro(erroDaApi(e, 'Não foi possível enviar. Tente de novo.'));
+      setMensagensCampo(e.response?.data?.mensagens || {});
+      // Com campo identificado, o aviso aparece no proprio campo (no passo dele);
+      // o quadro vermelho fica so pro erro que nao e de um campo.
+      setErro(c.length ? 'Confira o campo destacado.' : erroDaApi(e, 'Não foi possível enviar. Tente de novo.'));
       if (c.length) setPasso(Math.min(...c.map((x) => CAMPOS_POR_PASSO[x.split('.')[0]] ?? 2)));
     } finally {
       setEnviando(false);
