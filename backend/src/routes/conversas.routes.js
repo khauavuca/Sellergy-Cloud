@@ -271,7 +271,7 @@ async function fichaDoLead(clienteId, leadId) {
     where: { id: leadId, clienteId },
     select: {
       id: true, nome: true, telefone: true, email: true, valor: true, observacoes: true, tags: true,
-      dataNascimento: true, origem: true, criadoEm: true, etapa: { select: { nome: true, cor: true } },
+      dataNascimento: true, origem: true, criadoEm: true, etapaId: true, etapa: { select: { id: true, nome: true, cor: true, slug: true } },
     },
   });
   if (!lead) return null;

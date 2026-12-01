@@ -11,9 +11,9 @@ export default function ListaConversas({
   return (
     <section
       aria-label="Lista de conversas"
-      className={clsx('rounded-[10px] border border-[var(--border-main)] bg-[var(--bg-card)] min-w-0 flex flex-col overflow-hidden', className)}
+      className={clsx('bg-[var(--bg-card)] min-w-0 flex flex-col overflow-hidden', className)}
     >
-      <div className="p-3 border-b border-[var(--border-subtle)] flex flex-col gap-2.5">
+      <div className="px-3 pt-3 pb-2 border-b border-[var(--border-subtle)] flex flex-col gap-2">
         <div role="search" aria-label="Buscar conversa">
           <SearchBar
             size="sm"
@@ -23,7 +23,7 @@ export default function ListaConversas({
             className="[&_input]:rounded-lg"
           />
         </div>
-        <div role="tablist" aria-label="Filtrar conversas" className="flex flex-wrap gap-1">
+        <div role="tablist" aria-label="Filtrar conversas" className="flex gap-0.5 overflow-x-auto no-scrollbar -mx-1 px-1">
           {FILTROS.map((f) => {
             const ativo = f.valor === filtro;
             return (
@@ -34,19 +34,19 @@ export default function ListaConversas({
                 aria-selected={ativo}
                 onClick={() => onFiltro(f.valor)}
                 className={clsx(
-                  'h-8 px-2.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 transition-colors',
+                  'h-7 px-2.5 rounded-full text-xs font-semibold inline-flex items-center gap-1 whitespace-nowrap flex-none transition-colors',
                   ativo ? 'bg-[var(--text-main)] text-[var(--bg-card)]' : 'text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)]'
                 )}
               >
                 {f.rotulo}
-                {contagens?.[f.valor] != null && <span className="opacity-70 tabular-nums">{contagens[f.valor]}</span>}
+                {contagens?.[f.valor] > 0 && <span className="opacity-70 tabular-nums">{contagens[f.valor]}</span>}
               </button>
             );
           })}
         </div>
       </div>
 
-      <div className="flex-1 min-h-0 overflow-y-auto" aria-busy={carregando}>
+      <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar" aria-busy={carregando}>
         {carregando && !conversas.length ? (
           <div className="p-3 flex flex-col gap-3" aria-hidden="true">
             {[0, 1, 2, 3, 4].map((i) => (

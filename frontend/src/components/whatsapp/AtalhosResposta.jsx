@@ -19,10 +19,10 @@ function Atalho({ icon: Icon, children, ...props }) {
   return (
     <button
       type="button"
-      className="h-8 px-3 rounded-full border border-[var(--border-main)] bg-[var(--success-soft)] text-[var(--success-text)] text-xs font-semibold inline-flex items-center gap-1.5 hover:brightness-95 disabled:opacity-50"
+      className="h-7 px-2.5 rounded-full border border-[var(--border-main)] bg-[var(--success-soft)] text-[var(--success-text)] text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap flex-none hover:brightness-95 disabled:opacity-50"
       {...props}
     >
-      <Icon size={14} aria-hidden="true" />
+      <Icon size={13} aria-hidden="true" />
       {children}
     </button>
   );
@@ -34,7 +34,7 @@ function diaIso(somarDias = 0) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
-export default function AtalhosResposta({ atalhos, conversa, onInserir, desabilitado }) {
+export default function AtalhosResposta({ atalhos, conversa, onInserir, desabilitado, className }) {
   const toast = useToast();
   const [modal, setModal] = useState(null); // 'horarios' | 'pix'
   const [dia, setDia] = useState(() => diaIso(1));
@@ -106,9 +106,9 @@ export default function AtalhosResposta({ atalhos, conversa, onInserir, desabili
 
   return (
     <>
-      <div className="flex flex-wrap gap-2" aria-label="Atalhos de resposta">
+      <div className={clsx('flex flex-wrap gap-2', className)} aria-label="Atalhos de resposta">
         {atalhos.pix && <Atalho icon={QrCode} disabled={desabilitado} onClick={() => setModal('pix')}>Cobrar Pix</Atalho>}
-        {atalhos.horarios && <Atalho icon={Clock} disabled={desabilitado} onClick={() => setModal('horarios')}>Mandar horários livres</Atalho>}
+        {atalhos.horarios && <Atalho icon={Clock} disabled={desabilitado} onClick={() => setModal('horarios')}>Horários livres</Atalho>}
         {atalhos.linkAgendamento && (
           <Atalho
             icon={Link2}

@@ -32,6 +32,7 @@ const {
   isJidGroup,
   isJidNewsletter,
   downloadMediaMessage,
+  fetchLatestWaWebVersion,
 } = require('@whiskeysockets/baileys');
 const { lerConteudo } = require('./conteudoMensagem');
 const historico = require('./historico');
@@ -349,6 +350,31 @@ async function gravarNumeroConectado(bot, numero) {
   return false;
 }
 
+// VERSAO DO WHATSAPP WEB: o Baileys traz uma versao fixa dentro do pacote e,
+// quando o WhatsApp sobe a minima aceita, a conexao fecha com 405 em loop
+// (aconteceu em 30/11/2026: pacote 1043857760, WhatsApp exigindo 1056633114).
+// Busca a versao atual em web.whatsapp.com (cache de 6 h, 8 s de limite) e,
+// se falhar, cai na do pacote.
+const CACHE_VERSAO_MS = 6 * 60 * 60 * 1000;
+let cacheVersaoWa = { em: 0, versao: null };
+
+async function versaoWhatsappWeb({ agora = Date.now(), buscar = fetchLatestWaWebVersion } = {}) {
+  if (cacheVersaoWa.versao && agora - cacheVersaoWa.em < CACHE_VERSAO_MS) return cacheVersaoWa.versao;
+  try {
+    const r = await Promise.race([
+      buscar({}),
+      new Promise((_, falha) => { setTimeout(() => falha(new Error('tempo esgotado')), 8000).unref?.(); }),
+    ]);
+    const v = r?.version;
+    if (Array.isArray(v) && v.length === 3 && v.every((n) => Number.isInteger(n) && n >= 0)) {
+      cacheVersaoWa = { em: agora, versao: v };
+    }
+  } catch (err) {
+    console.error('[baileys] nao consegui buscar a versao do WhatsApp Web, usando a do pacote:', err?.message || err);
+  }
+  return cacheVersaoWa.versao || undefined;
+}
+
 async function abrirConexao(botId) {
   const bot = await prisma.bot.findUnique({ where: { id: botId }, select: { ...CAMPOS_BOT_ATENDIMENTO } });
   if (!bot || bot.provedorCanal !== 'BAILEYS' || !bot.credencialCanalId) {
@@ -362,9 +388,11 @@ async function abrirConexao(botId) {
     credencialId: bot.credencialCanalId, clienteId: bot.clienteId, botId, logger,
   });
 
+  const version = await versaoWhatsappWeb();
   const sock = makeWASocket({
     auth: state,
     logger,
+    ...(version ? { version } : {}),
     browser: Browsers.ubuntu('Sellergy Cloud'),
     printQRInTerminal: false,
     // Ao parear, o WhatsApp entrega as conversas e contatos do numero: entram
@@ -516,4 +544,5 @@ async function limparEnquetesAntigas() {
 }
 
 module.exports = {
-  telefoneDaMensagem, resolverTelefone, iniciarPareamento, desconectar, reconectarBotsPareados, obterSocket, registrarEnquete, limparEnquetesAntigas, textoDaMensagem, qrAbandonado };
+  telefoneDaMensagem, resolverTelefone, iniciarPareamento, desconectar, reconectarBotsPareados, obterSocket, registrarEnquete, limparEnquetesAntigas, textoDaMensagem, qrAbandonado, versaoWhatsappWeb,
+  _limparCacheVersao: () => { cacheVersaoWa = { em: 0, versao: null }; } };

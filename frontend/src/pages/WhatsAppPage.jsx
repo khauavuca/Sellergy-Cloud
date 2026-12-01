@@ -69,6 +69,18 @@ export default function WhatsAppPage() {
   const carregandoMsgs = Boolean(selecionadaId) && mensagens.conversaId !== selecionadaId;
   const [carregandoAntigas, setCarregandoAntigas] = useState(false);
   const [painel, setPainel] = useState(selecionadaId ? 'conversa' : 'lista'); // celular: uma coluna por vez
+  // Computador largo: a ficha pode ser escondida pra conversa ganhar espaço (lembra a escolha).
+  const [fichaAberta, setFichaAberta] = useState(() => {
+    try { return localStorage.getItem('whatsapp:ficha') !== 'fechada'; } catch { return true; }
+  });
+  const alternarFicha = () => {
+    // Tablet/celular: a ficha é um painel à parte, não uma coluna.
+    if (!window.matchMedia('(min-width: 1280px)').matches) { setPainel('ficha'); return; }
+    setFichaAberta((v) => {
+      try { localStorage.setItem('whatsapp:ficha', v ? 'fechada' : 'aberta'); } catch { /* sem localStorage */ }
+      return !v;
+    });
+  };
   const [altura, refAltura] = useAlturaRestante();
   const selecionadaRef = useRef(selecionadaId);
   useEffect(() => { selecionadaRef.current = selecionadaId; }, [selecionadaId]);
@@ -254,12 +266,19 @@ export default function WhatsAppPage() {
   }
 
   const conversaAberta = detalhe?.conversa && detalhe.conversa.id === selecionadaId ? detalhe.conversa : null;
+  const etapaDaConversa = conversaAberta ? detalhe.ficha?.etapa || null : null;
+  const trocarEtapa = (etapa) => setDetalhe((d) => (d?.ficha ? { ...d, ficha: { ...d.ficha, etapa, etapaId: etapa.id } } : d));
   const canalDaConversa = detalhe?.canal ? { ...canal, ...detalhe.canal } : canal;
 
   return (
-    <div ref={refAltura} className={clsx(ALTURA, 'flex gap-4 min-w-0')} style={altura ? { height: altura } : { height: 'calc(100dvh - 140px)' }}>
+    <div
+      ref={refAltura}
+      // lg:-mb-20 desconta o pb-24 do layout: a tela fecha na janela, sem rolar a página.
+      className={clsx(ALTURA, 'flex min-w-0 rounded-[12px] border border-[var(--border-main)] bg-[var(--bg-card)] overflow-hidden lg:-mb-20')}
+      style={altura ? { height: altura } : { height: 'calc(100dvh - 140px)' }}
+    >
       <ListaConversas
-        className={clsx('w-full lg:w-[320px] lg:flex-none', painel !== 'lista' && 'max-lg:hidden')}
+        className={clsx('w-full lg:w-[320px] lg:flex-none lg:border-r lg:border-[var(--border-main)]', painel !== 'lista' && 'max-lg:hidden')}
         conversas={lista.conversas}
         contagens={lista.contagens}
         carregando={carregandoLista}
@@ -290,14 +309,22 @@ export default function WhatsAppPage() {
         onPausar={pausar}
         onRetomar={retomar}
         onVoltar={() => setPainel('lista')}
-        onFicha={() => setPainel('ficha')}
+        onFicha={alternarFicha}
+        fichaAberta={fichaAberta}
+        etapa={etapaDaConversa}
         podeResponder={podeResponder}
       />
       {conversaAberta && (
         <FichaCliente
-          className={clsx('w-full flex-1 xl:w-[300px] xl:flex-none', painel !== 'ficha' && 'max-xl:hidden')}
+          className={clsx(
+            'w-full flex-1 xl:w-[300px] xl:flex-none xl:border-l xl:border-[var(--border-main)]',
+            painel !== 'ficha' && 'max-xl:hidden',
+            !fichaAberta && 'xl:hidden'
+          )}
           conversa={conversaAberta}
           ficha={detalhe.ficha}
+          onEtapa={trocarEtapa}
+          podeEditar={podeResponder}
           respostasDoBotHoje={detalhe.respostasDoBotHoje}
           modulos={user?.modulosLiberados}
           onVoltar={() => setPainel('conversa')}
