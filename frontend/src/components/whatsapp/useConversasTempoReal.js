@@ -14,7 +14,6 @@ export function useConversasTempoReal({ ativo, onMensagem, onStatus, onConversa 
     if (!ativo) return undefined;
     const socket = io(import.meta.env.VITE_API_URL || 'http://localhost:3333', {
       withCredentials: true,
-      extraHeaders: { 'ngrok-skip-browser-warning': 'true' },
     });
     // Reentra a cada reconexão (a sala some quando o socket cai).
     socket.on('connect', () => socket.emit('join_conversas'));

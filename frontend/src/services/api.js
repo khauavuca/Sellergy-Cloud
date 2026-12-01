@@ -31,9 +31,6 @@ api.interceptors.request.use((config) => {
   if (csrfEmMemoria) {
     config.headers['X-CSRF-Token'] = csrfEmMemoria;
   }
-  // Pula a pagina de aviso do ngrok-free: sem isso, ao chamar a API pelo tunel,
-  // o ngrok devolve HTML (a interstitial) no lugar do JSON. Inofensivo fora do ngrok.
-  config.headers['ngrok-skip-browser-warning'] = 'true';
   return config;
 });
 
@@ -62,7 +59,7 @@ api.interceptors.response.use(
 );
 
 // URL publica do backend para colar em servicos externos (Meta, MP, etc).
-// Em dev, vem do tunel ngrok; em prod, do dominio publico real.
+// Vem de VITE_URL_PUBLICA (o dominio publico, ex.: api.sellergycloud.com).
 // Fallback para a baseURL da API quando nao definida.
 export function urlPublica() {
   const publica = import.meta.env.VITE_URL_PUBLICA;

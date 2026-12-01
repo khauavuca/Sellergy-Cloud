@@ -179,20 +179,6 @@ services:
       - ./ajuda/.vitepress/dist:/usr/share/nginx/html:ro
       - ./ajuda/nginx.conf:/etc/nginx/conf.d/default.conf:ro
 
-  ngrok:
-    image: ngrok/ngrok:latest
-    container_name: sellergy_cloud-ngrok
-    restart: unless-stopped
-    environment:
-      NGROK_AUTHTOKEN: ${NGROK_AUTHTOKEN}
-    command: http host.docker.internal:${BACKEND_PORT} --url=${NGROK_DOMAIN}
-    ports:
-      - "127.0.0.1:4040:4040"
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
-    networks:
-      - sellergy_cloud-network
-
 volumes:
   postgres_data:
   redis_data:

@@ -9,7 +9,7 @@ Divisão pensada pra começar barato:
 | **Cloudflare Free** (recomendado) | DNS, proxy, WAF, rate limit | na frente de tudo |
 | **Backblaze B2** (ou outro S3 barato) | cópia dos backups criptografados | fora da VPS |
 
-> O `docker-compose.yml` continua sendo o de **desenvolvimento** (hot reload, ngrok,
+> O `docker-compose.yml` continua sendo o de **desenvolvimento** (hot reload,
 > pgadmin). Produção usa o `docker-compose.prod.yml`.
 
 ## Custo mensal estimado

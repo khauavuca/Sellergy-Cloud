@@ -11,7 +11,7 @@
 //    payload). Prisma = queries parametrizadas (sem SQL injection).
 //  - Isolamento: TODA operação é escopada ao `clienteId` do cliente-alvo — o
 //    admin nunca mistura credencial de um cliente com a de outro.
-//  - Interceptação: exige HTTPS/TLS na frente (ngrok em dev, reverse proxy TLS
+//  - Interceptação: exige HTTPS/TLS na frente (tunel da Cloudflare, reverse proxy TLS
 //    em prod) — o segredo nunca trafega em claro.
 
 const express = require('express');
