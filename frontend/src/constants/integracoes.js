@@ -23,4 +23,4 @@ export const ROTULO_CAMPO = {
 // Ordem de exibição das seções.
 // WhatsApp saiu daqui: o cliente conecta o oficial na tela Bots (token e
 // segredo do app dele), e a chave ja fica ligada ao bot.
-export const ORDEM_CATEGORIA = ['Pagamento', 'Fiscal'];
+export const ORDEM_CATEGORIA = ['Pagamento'];

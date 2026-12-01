@@ -46,7 +46,7 @@ export default function ModalIntegracoes({ isOpen, onClose, cliente }) {
     const porCat = {};
     // Fiscal: so a Focus NFe (unico emissor). O normal e o cliente usar a conta
     // da Sellergy pelo assistente fiscal; chave propria aqui e o caso avancado.
-    for (const t of tipos.filter((x) => x.tipo !== 'NUVEM_FISCAL_KEY')) {
+    for (const t of tipos.filter((x) => !['NUVEM_FISCAL_KEY', 'FOCUS_NFE_KEY'].includes(x.tipo))) {
       const cat = t.categoria || 'Outro';
       (porCat[cat] = porCat[cat] || []).push(t);
     }
@@ -198,7 +198,7 @@ export default function ModalIntegracoes({ isOpen, onClose, cliente }) {
             );
           })}
           <p className="m-0 text-xs text-[var(--text-muted)] leading-relaxed">
-            Nota fiscal: o normal é o cliente ativar pelo assistente fiscal, com a conta da Sellergy. Só cadastre a Focus aqui se ele já tiver conta própria. WhatsApp oficial: o próprio cliente conecta na tela Bots. IA: use “IA do bot” no menu do cliente.
+            Nota fiscal: o cliente ativa pelo assistente fiscal, com a chave da Focus da Sellergy (Admin › Integrações). WhatsApp oficial: o próprio cliente conecta na tela Bots. IA: use “IA do bot” no menu do cliente.
           </p>
         </div>
       )}
