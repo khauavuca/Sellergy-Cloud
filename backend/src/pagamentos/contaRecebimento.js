@@ -372,7 +372,7 @@ async function atualizarRepasse(conta, { prazo, tipoChavePix, chavePix }) {
   if (chavePix !== undefined || tipoChavePix !== undefined) {
     const tipo = String(tipoChavePix || atual.tipoChavePix || '').toUpperCase();
     const chave = asaas.normalizarChavePix(tipo, chavePix ?? atual.chavePix);
-    const motivo = asaas.validarChavePix(tipo, chave, { cnpj: conta.dados?.negocio?.cnpj });
+    const motivo = asaas.validarChavePix(tipo, chave, { cnpj: conta.dados?.negocio?.cnpj, cpfResponsavel: conta.dados?.responsavel?.cpf });
     if (motivo) throw new asaas.ErroSubconta(motivo, 422, { campos: ['chavePix'] });
     novo.tipoChavePix = tipo;
     novo.chavePix = chave;

@@ -29,6 +29,7 @@ const TIPOS_EMPRESA = [
 ];
 const TIPOS_CHAVE = [
   { value: 'CNPJ', label: 'CNPJ' },
+  { value: 'CPF', label: 'CPF do responsável' },
   { value: 'EMAIL', label: 'E-mail' },
   { value: 'PHONE', label: 'Celular' },
   { value: 'EVP', label: 'Chave aleatória' },
@@ -135,7 +136,12 @@ function Assistente({ inicial, sugestoes, erroAnterior, onAberta }) {
     if (campo === 'cpf') v = mascaraCpf(v);
     if (campo === 'telefone' || campo === 'celular') v = mascaraTelefone(v);
     if (campo === 'cep') v = mascaraCep(v);
-    setForm((f) => ({ ...f, [grupo]: { ...f[grupo], [campo]: v } }));
+    setForm((f) => {
+      const novo = { ...f, [grupo]: { ...f[grupo], [campo]: v } };
+      // Chave em CPF so pode ser a do responsavel: ja preenche com ele.
+      if (grupo === 'repasse' && campo === 'tipoChavePix' && v === 'CPF' && f.responsavel?.cpf) novo.repasse.chavePix = f.responsavel.cpf;
+      return novo;
+    });
     // Mexeu no campo destacado: tira o destaque dele (os outros continuam).
     const nome = `${grupo}.${campo}`;
     if (campos.includes(nome)) {
@@ -256,7 +262,7 @@ function Assistente({ inicial, sugestoes, erroAnterior, onAberta }) {
             </fieldset>
             <div className="grid sm:grid-cols-3 gap-3">
               <Select label="Tipo da chave Pix" aria-label="Tipo da chave Pix" value={p.tipoChavePix} onChange={set('repasse', 'tipoChavePix')} options={TIPOS_CHAVE} placeholder="" />
-              <div className="sm:col-span-2"><Input label="Chave Pix pra receber os saques" aria-label="Chave Pix para receber os saques" value={p.chavePix} onChange={set('repasse', 'chavePix')} error={erroDe('repasse.chavePix', 'Confira a chave.')} hint="A conta do banco tem que estar no nome do mesmo CNPJ." /></div>
+              <div className="sm:col-span-2"><Input label="Chave Pix pra receber os saques" aria-label="Chave Pix para receber os saques" value={p.chavePix} onChange={set('repasse', 'chavePix')} error={erroDe('repasse.chavePix', 'Confira a chave.')} hint={p.tipoChavePix === 'CPF' ? 'Só o CPF do responsável do passo 2: a conta do banco tem que estar no nome dele.' : 'A conta do banco tem que estar no nome do mesmo CNPJ.'} /></div>
             </div>
           </div>
         )}

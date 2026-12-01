@@ -11,3 +11,11 @@ test('erro do Asaas vira o campo certo do assistente', () => {
   assert.deepStrictEqual(camposDoErroAsaas([{ code: 'invalid_postalCode', description: 'CEP inválido.' }]).campos, ['negocio.cep']);
   assert.deepStrictEqual(camposDoErroAsaas([{ description: 'Erro qualquer do servidor.' }]).campos, []);
 });
+
+test('chave Pix em CPF so vale se for o CPF do responsavel', () => {
+  const { validarChavePix } = require('./subcontaAsaas');
+  const cpf = '52998224725';
+  assert.strictEqual(validarChavePix('CPF', cpf, { cpfResponsavel: '529.982.247-25' }), null);
+  assert.ok(validarChavePix('CPF', '11144477735', { cpfResponsavel: cpf }));
+  assert.ok(validarChavePix('CPF', '12345678900', { cpfResponsavel: cpf }));
+});

@@ -168,11 +168,13 @@ function validarDadosSubconta(entrada, agora = new Date()) {
     chavePix: normalizarChavePix(p.tipoChavePix, p.chavePix),
   };
   if (!repasse.prazo) campos.push('repasse.prazo');
-  const motivoChave = validarChavePix(repasse.tipoChavePix, repasse.chavePix, { cnpj: negocio.cnpj });
+  const motivoChave = validarChavePix(repasse.tipoChavePix, repasse.chavePix, { cnpj: negocio.cnpj, cpfResponsavel: responsavel.cpf });
   if (motivoChave) campos.push('repasse.chavePix');
 
   if (campos.length) {
-    throw new ErroSubconta(motivoChave && campos.length === 1 ? motivoChave : 'Confira os campos destacados.', 422, { campos, codigo: 'DADOS_INVALIDOS' });
+    throw new ErroSubconta(motivoChave && campos.length === 1 ? motivoChave : 'Confira os campos destacados.', 422, {
+      campos, codigo: 'DADOS_INVALIDOS', ...(motivoChave ? { mensagens: { 'repasse.chavePix': motivoChave } } : {}),
+    });
   }
   return { negocio, responsavel, repasse };
 }
@@ -189,15 +191,22 @@ function normalizarChavePix(tipo, chave) {
   return c.toLowerCase();
 }
 
-/** null = ok; texto = motivo. A conta do repasse precisa ser do mesmo CNPJ. */
-function validarChavePix(tipo, chave, { cnpj } = {}) {
+/**
+ * null = ok; texto = motivo. O saque so pode ir pra conta do proprio negocio:
+ * chave CNPJ tem que ser o mesmo CNPJ, e chave CPF tem que ser o CPF do
+ * responsavel cadastrado no passo 2 (dono que recebe na conta dele).
+ */
+function validarChavePix(tipo, chave, { cnpj, cpfResponsavel } = {}) {
   if (!TIPOS_CHAVE_PIX.includes(tipo)) return 'Escolha o tipo da chave Pix.';
   if (!chave) return 'Informe a chave Pix.';
   if (tipo === 'CNPJ') {
     if (!validarCnpj(chave)) return 'CNPJ da chave Pix inválido.';
     if (cnpj && chave !== cnpj) return 'A chave Pix tem que ser do mesmo CNPJ da conta.';
   }
-  if (tipo === 'CPF' && !validarCpf(chave)) return 'CPF da chave Pix inválido.';
+  if (tipo === 'CPF') {
+    if (!validarCpf(chave)) return 'CPF da chave Pix inválido.';
+    if (cpfResponsavel && chave !== String(cpfResponsavel).replace(/\D/g, '')) return 'A chave Pix em CPF tem que ser o CPF do responsável cadastrado.';
+  }
   if (tipo === 'EMAIL' && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(chave)) return 'E-mail da chave Pix inválido.';
   if (tipo === 'PHONE' && (chave.length < 10 || chave.length > 11)) return 'Celular da chave Pix inválido.';
   if (tipo === 'EVP' && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(chave)) return 'Chave aleatória inválida.';

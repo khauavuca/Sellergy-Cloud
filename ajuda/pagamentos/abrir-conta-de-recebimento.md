@@ -41,6 +41,8 @@ Em **Repasse**, escolha o prazo:
 
 Depois escolha o **Tipo da chave Pix** e informe a **Chave Pix pra receber os saques**.
 
+O saque só vai para uma conta do próprio negócio: a chave em **CNPJ** tem que ser o mesmo CNPJ da conta, e a chave em **CPF do responsável** tem que ser o CPF de quem você cadastrou no passo **Quem responde** (o sistema já preenche com ele).
+
 </Passo>
 
 <Passo n="5">
