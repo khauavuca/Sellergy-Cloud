@@ -477,6 +477,13 @@ export default function BotaoAjuda() {
 
   const naTelaDoWhatsapp = location.pathname.startsWith('/app/whatsapp');
   const tirarDaUrl = () => { if (chamadoDaUrl) { params.delete('ajuda'); setParams(params, { replace: true }); } };
+  // Outras telas abrem o chat (ex.: popup de erro "Falar com o suporte").
+  useEffect(() => {
+    const abrir = (e) => { setAberto(true); setTela(e?.detail?.novo ? { tipo: 'novo' } : { tipo: 'inicio' }); };
+    window.addEventListener('sellergy:abrir-ajuda', abrir);
+    return () => window.removeEventListener('sellergy:abrir-ajuda', abrir);
+  }, []);
+
   const irInicio = () => { tirarDaUrl(); setAberto(true); setTela({ tipo: 'inicio' }); setCarregando(true); carregar(); };
   const alternar = () => { if (painelAberto) fechar(); else irInicio(); };
   function fechar() { setAberto(false); tirarDaUrl(); }

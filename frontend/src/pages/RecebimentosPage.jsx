@@ -5,7 +5,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
-  Wallet, Loader2, AlertCircle, CheckCircle2, Clock, RotateCw, ExternalLink, Search, ArrowDownToLine, XCircle, Info,
+  Wallet, Loader2, AlertCircle, AlertTriangle, CheckCircle2, Clock, RotateCw, ExternalLink, Search, ArrowDownToLine, XCircle, Info,
 } from 'lucide-react';
 import clsx from 'clsx';
 import api from '../services/api';
@@ -126,6 +126,8 @@ function Assistente({ inicial, sugestoes, erroAnterior, onAberta }) {
   const [campos, setCampos] = useState([]);
   // Mensagem do campo vinda da API (ex.: "O email x ja esta em uso." do Asaas).
   const [mensagensCampo, setMensagensCampo] = useState({});
+  // Erro que nao e de um campo (Asaas fora, bloqueio...): aparece num popup.
+  const [popupErro, setPopupErro] = useState(null);
   const [erro, setErro] = useState(erroAnterior || null);
   const [enviando, setEnviando] = useState(false);
   const [buscandoCnpj, setBuscandoCnpj] = useState(false);
@@ -196,7 +198,8 @@ function Assistente({ inicial, sugestoes, erroAnterior, onAberta }) {
       setMensagensCampo(e.response?.data?.mensagens || {});
       // Com campo identificado, o aviso aparece no proprio campo (no passo dele);
       // o quadro vermelho fica so pro erro que nao e de um campo.
-      setErro(c.length ? 'Confira o campo destacado.' : erroDaApi(e, 'Não foi possível enviar. Tente de novo.'));
+      if (c.length) setErro('Confira o campo destacado.');
+      else setPopupErro(erroDaApi(e, 'Não foi possível enviar. Tente de novo.'));
       if (c.length) setPasso(Math.min(...c.map((x) => CAMPOS_POR_PASSO[x.split('.')[0]] ?? 2)));
     } finally {
       setEnviando(false);
@@ -268,6 +271,24 @@ function Assistente({ inicial, sugestoes, erroAnterior, onAberta }) {
         )}
 
         {erro && <div className="mt-4"><Erro texto={erro} /></div>}
+
+        <Modal isOpen={Boolean(popupErro)} onClose={() => setPopupErro(null)} title="Não deu pra abrir a conta agora" size="sm">
+          <div className="flex flex-col items-center text-center gap-3">
+            <span className="w-12 h-12 rounded-full grid place-items-center bg-[var(--warning-soft)] text-[var(--warning-text)]" aria-hidden="true">
+              <AlertTriangle size={24} />
+            </span>
+            <p className="m-0 text-sm text-[var(--text-secondary)] leading-relaxed">{popupErro}</p>
+            <p className="m-0 text-xs text-[var(--text-muted)]">Tudo o que você preencheu continua aqui.</p>
+            <div className="flex flex-col sm:flex-row gap-2 w-full mt-1">
+              <Button variant="secondary" className="flex-1" onClick={() => { setPopupErro(null); window.dispatchEvent(new CustomEvent('sellergy:abrir-ajuda', { detail: { novo: true } })); }}>
+                Falar com o suporte
+              </Button>
+              <Button className="flex-1" loading={enviando} onClick={() => { setPopupErro(null); enviar(); }}>
+                Tentar de novo
+              </Button>
+            </div>
+          </div>
+        </Modal>
 
         <div className="flex flex-wrap justify-between gap-2 mt-5 pt-4 border-t border-[var(--border-subtle)]">
           <Button variant="ghost" disabled={passo === 0 || enviando} onClick={() => setPasso((x) => x - 1)}>Voltar</Button>
