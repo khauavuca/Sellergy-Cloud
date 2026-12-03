@@ -329,5 +329,6 @@ module.exports = {
   pausaDoContato,
   acharLeadPorTelefone,
   resumoConversa,
+  obterOuCriarConversa,
   CAMPOS_MENSAGEM,
 };

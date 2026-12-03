@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import VinculosCliente from '../components/crm/VinculosCliente';
-import { useSearchParams } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   Plus, Edit2, Trash2, Mail, ArrowRight, ArrowLeft,
   LayoutGrid, List, Settings, Lock, MessageCircle, Phone
@@ -1172,6 +1172,19 @@ const TAG_HISTORICO = {
 
 function FichaLead({ lead, stages, etapa, situacao, agora, carregando, onEditar, onExcluir, onMover }) {
   const toast = useToast();
+  const navigate = useNavigate();
+  const [abrindoConversa, setAbrindoConversa] = useState(false);
+  // WhatsApp do sistema (tela /app/whatsapp), não o WhatsApp Web.
+  const abrirConversa = async () => {
+    setAbrindoConversa(true);
+    try {
+      const r = await api.post('/conversas/abrir', { telefone: lead.telefone, nome: lead.nome });
+      navigate(`/app/whatsapp?c=${r.data.id}`);
+    } catch (err) {
+      toast.error(err.response?.data?.erro || 'Não foi possível abrir a conversa.');
+      setAbrindoConversa(false);
+    }
+  };
   const [historico, setHistorico] = useState([]);
   const [novaObs, setNovaObs] = useState('');
   const [carregandoObs, setCarregandoObs] = useState(false);
@@ -1306,14 +1319,9 @@ function FichaLead({ lead, stages, etapa, situacao, agora, carregando, onEditar,
       <div className="flex flex-wrap gap-2 px-4 py-3 border-b border-[var(--border-subtle)]">
         <Button variant="primary" size="sm" icon={Edit2} onClick={onEditar}>Editar lead</Button>
         {whatsapp && (
-          <a
-            href={whatsapp}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-card)] text-xs font-semibold text-[var(--text-main)] hover:bg-[var(--bg-subtle)] transition-colors"
-          >
-            <MessageCircle size={14} aria-hidden="true" /> WhatsApp
-          </a>
+          <Button variant="secondary" size="sm" icon={MessageCircle} loading={abrindoConversa} onClick={abrirConversa}>
+            WhatsApp
+          </Button>
         )}
         {lead.telefone && (
           <a

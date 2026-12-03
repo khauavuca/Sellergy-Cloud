@@ -353,6 +353,24 @@ roteador.post('/:id/lida', ver, async (req, res) => {
   }
 });
 
+// ---------- abrir pelo telefone (botão WhatsApp do CRM, pedidos...) ----------
+
+// Acha a conversa do número ou cria uma vazia, pra equipe escrever pelo
+// WhatsApp do sistema em vez de abrir o WhatsApp Web.
+roteador.post('/abrir', responder, async (req, res) => {
+  try {
+    const clienteId = req.usuario.clienteId;
+    const telefone = String(req.body?.telefone || '');
+    const chave = regras.chaveTelefone(telefone);
+    if (!chave || chave.length < 10) return res.status(422).json({ erro: 'Telefone inválido.', campos: ['telefone'] });
+    const nome = typeof req.body?.nome === 'string' ? req.body.nome.trim().slice(0, 120) : null;
+    const conversa = await conversas.obterOuCriarConversa({ clienteId, chave, telefone, nomeContato: nome || null });
+    res.json({ id: conversa.id });
+  } catch (e) {
+    erro500(res, 'abrir', e);
+  }
+});
+
 // ---------- responder ----------
 
 roteador.post('/:id/mensagens', responder, async (req, res) => {
