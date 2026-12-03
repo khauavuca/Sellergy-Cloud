@@ -92,6 +92,9 @@ async function enviarAoNavegador(res, mensagem, { baixarArquivo = false } = {}) 
     if (tamanho) res.setHeader('Content-Length', String(tamanho));
     res.setHeader('Cache-Control', 'private, max-age=3600');
     res.setHeader('X-Content-Type-Options', 'nosniff');
+    // O site (sellergycloud.com) mostra a midia com <img>/<audio> vindo da API
+    // (api.sellergycloud.com): mesmo site, outra origem. Sem isso o navegador bloqueia.
+    res.setHeader('Cross-Origin-Resource-Policy', 'same-site');
     res.setHeader('Content-Security-Policy', "default-src 'none'; media-src 'self'; img-src 'self'; style-src 'unsafe-inline'; sandbox");
     res.setHeader('Content-Disposition', `${inline ? 'inline' : 'attachment'}; filename="${encodeURIComponent(nome)}"`);
     corpo.pipe(res);

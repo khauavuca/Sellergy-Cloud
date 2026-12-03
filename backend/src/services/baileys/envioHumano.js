@@ -120,6 +120,86 @@ function variarTexto(texto) {
   return t;
 }
 
+// ---------- pra onde a mensagem vai (numero -> conversa certa no WhatsApp) ----------
+// O WhatsApp passou a guardar as conversas pelo LID ("123...@lid"), um codigo
+// interno do contato. Mandar pro "numero@s.whatsapp.net" ate chega no cliente,
+// mas o celular do negocio mostra numa conversa paralela (ou nem mostra): a
+// resposta dada no sistema nao aparece no app. Por isso o envio vai pro LID
+// do contato quando o WhatsApp informa um.
+//
+// Celular brasileiro: conta antiga pode estar registrada sem o 9 (12 digitos).
+// O sistema guarda com o 9; aqui testa as duas formas e usa a que o WhatsApp
+// reconhece.
+
+/** Formas possiveis do mesmo numero (com e sem o 9 do celular BR). PURA. */
+function variantesDoNumero(digitos) {
+  const d = String(digitos || '').replace(/\D/g, '');
+  const lista = [d];
+  if (d.startsWith('55') && d.length === 13 && d[4] === '9') lista.push(d.slice(0, 4) + d.slice(5));
+  if (d.startsWith('55') && d.length === 12 && /[6-9]/.test(d[4])) lista.push(`${d.slice(0, 4)}9${d.slice(4)}`);
+  return lista;
+}
+
+/** "123:4@lid" -> "123@lid" (tira o aparelho). PURA. */
+function jidDoUsuario(jid) {
+  const [usuario, servidor] = String(jid || '').split('@');
+  return servidor ? `${usuario.split(':')[0]}@${servidor}` : null;
+}
+
+async function lidDoNumero(sock, pnJid) {
+  try {
+    const lid = await sock?.signalRepository?.lidMapping?.getLIDForPN?.(pnJid);
+    return lid ? jidDoUsuario(lid) : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Descobre o JID de destino: LID do contato (se o WhatsApp informar) ou o
+ * numero no formato que o WhatsApp reconhece. null = o numero nao tem
+ * WhatsApp. Aceita um JID pronto (@lid / @s.whatsapp.net) e devolve igual.
+ * Cache de 30 dias por numero (o mesmo da checagem antiga).
+ */
+async function resolverDestino(sock, para) {
+  const bruto = String(para || '');
+  if (bruto.includes('@')) return jidDoUsuario(bruto);
+  const digitos = bruto.replace(/\D/g, '');
+  if (!digitos) return null;
+  const chave = `wa:destino:${digitos}`;
+  try {
+    const cache = await obterRedis().get(chave);
+    if (cache) return cache === '0' ? null : cache;
+  } catch { /* sem cache, segue */ }
+
+  let destino = null;
+  try {
+    for (const variante of variantesDoNumero(digitos)) {
+      const [r] = (await sock.onWhatsApp(`${variante}@s.whatsapp.net`)) || [];
+      if (r?.exists) {
+        const pn = jidDoUsuario(r.jid) || `${variante}@s.whatsapp.net`;
+        destino = (await lidDoNumero(sock, pn)) || pn;
+        break;
+      }
+    }
+    if (!destino) {
+      // onWhatsApp as vezes nega numero que existe; o LID e a palavra final.
+      for (const variante of variantesDoNumero(digitos)) {
+        const lid = await lidDoNumero(sock, `${variante}@s.whatsapp.net`);
+        if (lid) { destino = lid; break; }
+      }
+    }
+  } catch {
+    // Falha de rede: na duvida manda pro numero como antes (sem cache).
+    return `${digitos}@s.whatsapp.net`;
+  }
+  try {
+    // "Nao tem" fica so 1 dia no cache (pode ter sido falha do WhatsApp).
+    await obterRedis().set(chave, destino || '0', 'EX', destino ? TTL_TEM_WHATSAPP_S : 86_400);
+  } catch { /* ignora */ }
+  return destino;
+}
+
 /** Confere (com cache) se o numero tem WhatsApp. Na duvida, deixa passar. */
 async function temWhatsapp(sock, digitos) {
   const chave = `wa:existe:${digitos}`;
@@ -209,6 +289,9 @@ module.exports = {
   simularDigitacao,
   variarTexto,
   temWhatsapp,
+  resolverDestino,
+  variantesDoNumero,
+  jidDoUsuario,
   reservarCampanha,
   registrarConexao,
   registrarResultado,

@@ -128,3 +128,11 @@ test('paginação: tamanho e cursor', () => {
   assert.equal(r.lerCursorData('xx'), null);
   assert.equal(r.lerCursorData('2026-11-25T10:00:00.000Z').toISOString(), '2026-11-25T10:00:00.000Z');
 });
+
+test('ehFalhaSemWhatsapp reconhece o erro do numero sem WhatsApp', () => {
+  const r = require('./regras');
+  assert.equal(r.ehFalhaSemWhatsapp('Esse número não tem WhatsApp.'), true);
+  assert.equal(r.ehFalhaSemWhatsapp('SEM_WHATSAPP'), true);
+  assert.equal(r.ehFalhaSemWhatsapp('Sessão WhatsApp Web não conectada.'), false);
+  assert.equal(r.ehFalhaSemWhatsapp(null), false);
+});

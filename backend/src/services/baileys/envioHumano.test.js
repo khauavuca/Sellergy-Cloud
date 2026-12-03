@@ -42,3 +42,18 @@ test('espacamento de campanha e bem maior que o de conversa', () => {
   assert.ok(envio.ESPACO.campanha[0] > envio.ESPACO.lembrete[1]);
   assert.ok(envio.ESPACO.lembrete[0] > envio.ESPACO.conversa[0]);
 });
+
+test('variantesDoNumero: celular BR com e sem o 9', () => {
+  const { variantesDoNumero } = require('./envioHumano');
+  assert.deepEqual(variantesDoNumero('5562991234567'), ['5562991234567', '556291234567']);
+  assert.deepEqual(variantesDoNumero('556291234567'), ['556291234567', '5562991234567']);
+  assert.deepEqual(variantesDoNumero('556232123456'), ['556232123456']); // fixo: sem 9
+  assert.deepEqual(variantesDoNumero('14155550123'), ['14155550123']);
+});
+
+test('jidDoUsuario tira o aparelho do JID e aceita LID', () => {
+  const { jidDoUsuario } = require('./envioHumano');
+  assert.equal(jidDoUsuario('123456:7@lid'), '123456@lid');
+  assert.equal(jidDoUsuario('5562991234567:0@s.whatsapp.net'), '5562991234567@s.whatsapp.net');
+  assert.equal(jidDoUsuario('sem-arroba'), null);
+});

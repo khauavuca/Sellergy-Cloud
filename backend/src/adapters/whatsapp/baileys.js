@@ -20,10 +20,6 @@ function digitosDe(para) {
   return String(para || '').replace(/\D/g, '');
 }
 
-function paraJid(para) {
-  return `${digitosDe(para)}@s.whatsapp.net`;
-}
-
 class BaileysAdapter extends ProvedorWhatsApp {
   static get provedor() { return 'BAILEYS'; }
 
@@ -36,7 +32,7 @@ class BaileysAdapter extends ProvedorWhatsApp {
   /**
    * @param {string} descricao  pra log
    * @param {string} para
-   * @param {object} conteudo   payload do sock.sendMessage
+   * @param {object|function} conteudo  payload do sock.sendMessage (ou fn(jid) => payload)
    * @param {{ tipo?: 'conversa'|'lembrete'|'campanha', textoParaDigitar?: string }} [opcoes]
    */
   async _enviar(descricao, para, conteudo, { tipo = 'conversa', textoParaDigitar = '' } = {}) {
@@ -46,15 +42,19 @@ class BaileysAdapter extends ProvedorWhatsApp {
     }
     if (!this.socket) return { ok: false, simulado: false, erro: 'Sessão WhatsApp Web não conectada.' };
 
+    const ehJid = String(para || '').includes('@');
     const digitos = digitosDe(para);
-    if (digitos.length < 10) return { ok: false, simulado: false, erro: 'Telefone inválido.' };
-    const jid = paraJid(digitos);
+    if (!ehJid && digitos.length < 10) return { ok: false, simulado: false, erro: 'Telefone inválido.' };
     const numero = this._numeroProprio;
 
     try {
-      if (!(await envioHumano.temWhatsapp(this.socket, digitos))) {
+      // LID do contato (a conversa que o celular do negocio mostra) ou o
+      // numero no formato que o WhatsApp reconhece (com ou sem o 9).
+      const jid = await envioHumano.resolverDestino(this.socket, para);
+      if (!jid) {
         return { ok: false, simulado: false, erro: 'Esse número não tem WhatsApp.', codigo: 'SEM_WHATSAPP' };
       }
+      if (typeof conteudo === 'function') conteudo = conteudo(jid);
       await envioHumano.aguardarVez(numero, tipo);
       await envioHumano.simularDigitacao(this.socket, jid, textoParaDigitar);
       const resultado = await this.socket.sendMessage(jid, conteudo);
@@ -113,7 +113,7 @@ class BaileysAdapter extends ProvedorWhatsApp {
 
   /** Reacao com emoji (emoji vazio tira a reacao). */
   enviarReacao({ para, alvoId, emoji, deMim = false }) {
-    return this._enviar(`reacao -> ${para}`, para, { react: { text: emoji || '', key: { remoteJid: paraJid(para), id: alvoId, fromMe: deMim } } });
+    return this._enviar(`reacao -> ${para}`, para, (jid) => ({ react: { text: emoji || '', key: { remoteJid: jid, id: alvoId, fromMe: deMim } } }));
   }
 
   async enviarTemplate() {

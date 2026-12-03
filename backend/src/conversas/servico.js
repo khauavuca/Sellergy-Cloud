@@ -149,6 +149,13 @@ async function registrarMensagem(p) {
 
   const entrada = p.direcao === 'ENTRADA';
   const agora = new Date();
+  // Envio automatico pra numero sem WhatsApp (ex.: telefone digitado errado no
+  // pedido): nao abre conversa nova so pra guardar a falha. Se a conversa ja
+  // existe, a falha fica registrada nela.
+  if (!entrada && p.status === 'FALHOU' && r.ehFalhaSemWhatsapp(p.erro)) {
+    const existe = await prisma.conversa.findUnique({ where: { clienteId_telefone: { clienteId: p.clienteId, telefone: chave } }, select: { id: true } });
+    if (!existe) return null;
+  }
   const conversa = await obterOuCriarConversa({
     clienteId: p.clienteId, chave, telefone: p.telefone, nomeContato: p.nomeContato, botId: p.botId, canal: p.canal,
     criarLead: entrada && p.origem === 'CONTATO',

@@ -73,6 +73,11 @@ function validarTexto(texto) {
 }
 
 /** Texto guardado (recebido ou do bot): nunca vazio, nunca gigante. */
+/** O erro do envio diz que o numero nao tem WhatsApp? PURA. */
+function ehFalhaSemWhatsapp(erro) {
+  return /n[aã]o tem whatsapp|SEM_WHATSAPP/i.test(String(erro || ''));
+}
+
 function textoParaGuardar(texto) {
   const t = String(texto ?? '').trim();
   return t.length > TAM_MAX_GUARDADO ? `${t.slice(0, TAM_MAX_GUARDADO)}…` : t;
@@ -208,6 +213,7 @@ function lerCursorData(valor) {
 }
 
 module.exports = {
+  ehFalhaSemWhatsapp,
   TAM_MAX_TEXTO,
   HORAS_PAUSA_PADRAO,
   HORAS_PAUSA_MAX,

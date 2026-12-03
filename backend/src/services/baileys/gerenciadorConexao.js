@@ -134,7 +134,7 @@ async function tratarVotoEnquete(bot, key, pollUpdates) {
     const sock = obterSocket(bot.id);
     if (sock && r.mensagem) {
       const adapter = criarProvedorWhatsapp('BAILEYS', { modo: 'live', socket: sock });
-      await adapter.enviarTexto({ para: salvo.linha.remoteJid.split('@')[0], texto: r.mensagem });
+      await adapter.enviarTexto({ para: salvo.linha.remoteJid, texto: r.mensagem });
     }
   }
 
@@ -147,7 +147,7 @@ async function tratarVotoEnquete(bot, key, pollUpdates) {
     const sock = obterSocket(bot.id);
     if (sock && r?.mensagem) {
       const adapter = criarProvedorWhatsapp('BAILEYS', { modo: 'live', socket: sock });
-      await adapter.enviarTexto({ para: salvo.linha.remoteJid.split('@')[0], texto: r.mensagem });
+      await adapter.enviarTexto({ para: salvo.linha.remoteJid, texto: r.mensagem });
     }
   }
 }
@@ -413,9 +413,13 @@ async function abrirConexao(botId) {
   sock.ev.on('messaging-history.set', (lote) => {
     historico.importarLote({ bot, sock, lote }).catch((e) => console.error(`[baileys/historico] falha (bot ${botId}):`, e?.message));
   });
-  sock.ev.on('contacts.upsert', (contatos) => {
-    historico.atualizarNomes({ bot, contatos }).catch(() => {});
-  });
+  // Nome dos contatos (agenda do celular / nome do perfil): chega depois do
+  // pareamento e a cada mudanca.
+  const nomesDosContatos = (contatos) => {
+    historico.atualizarNomes({ bot, sock, contatos }).catch((e) => console.error(`[baileys/contatos] (bot ${botId}):`, e?.message));
+  };
+  sock.ev.on('contacts.upsert', nomesDosContatos);
+  sock.ev.on('contacts.update', nomesDosContatos);
 
   sock.ev.on('messages.upsert', (upsert) => {
     tratarMensagemRecebida(bot, upsert).catch((e) => console.error(`[baileys] erro no messages.upsert (bot ${botId}):`, e?.message));
