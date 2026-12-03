@@ -38,22 +38,13 @@ const CAMPOS_BOT_ATENDIMENTO = Object.freeze({
   iaTokensIncluidosMes: true, iaPrecoPorMilTokensExcedenteCentavos: true, iaExcedenteAutorizadoTokens: true,
 });
 
-// Lead.telefone e cadastrado sem o codigo do pais (DDD + numero, 10-11
-// digitos — ver VendaController.validarClienteFinal), mas o remetente sempre
-// vem com ele (ex: 55 + DDD + numero, tanto na Meta quanto no Baileys). Por
-// isso a comparacao e por sufixo nos digitos, nao igualdade exata.
+// Acha o cadastro pela mesma regra da conversa (clientesFinais/porTelefone):
+// com ou sem DDI e com ou sem o 9 do celular. O WhatsApp entrega conta antiga
+// SEM o 9 (5562 9573-xxxx) e o cadastro costuma ter o 9: comparar os digitos
+// exatos deixava o lead em "Fechado - Ganho" quando o cliente voltava.
 async function reabrirLeadPorTelefone(clienteId, telefoneRemetente) {
-  const digitosRemetente = String(telefoneRemetente || '').replace(/\D/g, '');
-  if (!digitosRemetente) return;
-
-  const leads = await prisma.lead.findMany({
-    where: { clienteId, telefone: { not: null } },
-    select: { id: true, telefone: true },
-  });
-  const lead = leads.find((l) => {
-    const digitosLead = (l.telefone || '').replace(/\D/g, '');
-    return digitosLead.length >= 8 && digitosRemetente.endsWith(digitosLead);
-  });
+  const { acharLeadPorTelefone } = require('../clientesFinais/porTelefone');
+  const lead = await acharLeadPorTelefone(clienteId, telefoneRemetente);
   if (!lead) return;
 
   await reabrirLeadSeFechado(prisma, {
