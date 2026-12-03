@@ -21,7 +21,7 @@
 
 const prisma = require('../prisma');
 const { tratarRespostaWhatsapp } = require('../agenda/respostaLembrete');
-const { montarRespostaBot } = require('./iaRouter');
+const { montarRespostaBot, carregarHistorico } = require('./iaRouter');
 const { reabrirLeadSeFechado } = require('./etapaLeadAuto');
 const { permitirRespostaBot } = require('./limiteContato');
 // Caixa de entrada do WhatsApp (tela /app/whatsapp): grava o que entra e sai.
@@ -117,7 +117,12 @@ async function processarMensagemRecebida({ bot, texto, de, faqs, canalContexto, 
     : await conversas.pausaDoContato(bot.clienteId, de).catch(() => false);
   if (pausado) return { texto: null, origem: 'PAUSADO' };
 
-  const resposta = await montarRespostaBot({ bot, texto, faqs, de, canalContexto });
+  // Memoria: o que ja foi dito nesta conversa (so quando a IA atende).
+  const historico = bot.iaAtiva
+    ? await carregarHistorico({ conversaId: registro?.conversa?.id, excluirId: registro?.mensagem?.id })
+      .catch((e) => { console.error('[whatsappInbound historico]', e?.message); return []; })
+    : [];
+  const resposta = await montarRespostaBot({ bot, texto, faqs, de, historico, canalContexto });
 
   // Limite por contato pras respostas SEM IA (a IA ja passou pelo limite
   // dela no iaRouter): outro robo respondendo o menu/fallback em loop.

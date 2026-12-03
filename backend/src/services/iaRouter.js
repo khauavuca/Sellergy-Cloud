@@ -9,12 +9,9 @@
 // numa mensagem de erro tratada — o webhook do WhatsApp nao pode quebrar
 // porque a DeepSeek ficou indisponivel.
 //
-// LIMITACAO CONHECIDA: sem memoria de conversa — cada mensagem e enviada
-// isolada (so o prompt de sistema + a mensagem atual), sem historico do que
-// foi dito antes. O model `Conversa` foi removido no pivo ERP-first e
-// reconstruir estado-por-conversa e um trabalho a parte (store persistente +
-// janela de contexto) — fora do escopo desta rodada. O parametro `historico`
-// existe pra quando isso for construido, sem precisar mexer aqui de novo.
+// MEMORIA: quem chama (whatsappInbound) passa `historico` com as ultimas
+// mensagens da conversa (carregarHistorico), pra IA lembrar o que ja foi
+// combinado (ex.: servico e dia escolhidos antes de marcar o horario).
 
 const prisma = require('../prisma');
 const { montarResposta } = require('./botRouter');
@@ -25,10 +22,45 @@ const { verificarDisponibilidadeIA, registrarConsumoGlobal } = require('./iaLimi
 const { linksPublicos, instrucaoLinks } = require('./linksPublicos');
 
 const TIPO_CREDENCIAL_IA = 'DEEPSEEK_KEY';
+
+// Memoria da conversa: ultimas mensagens de texto trocadas nas ultimas horas
+// (sem notas internas). Suficiente pra IA lembrar servico/dia/nome escolhidos.
+const HISTORICO_MAX = 16;
+const HISTORICO_HORAS = 6;
+
+/** Regra pura: mensagens gravadas (mais nova primeiro) -> historico da IA. */
+function montarHistorico(mensagens) {
+  return [...mensagens]
+    .reverse()
+    .filter((m) => m.tipo === 'TEXTO' && String(m.texto || '').trim())
+    .map((m) => ({ role: m.direcao === 'ENTRADA' ? 'user' : 'assistant', content: String(m.texto).slice(0, 1500) }));
+}
+
+async function carregarHistorico({ conversaId, excluirId = null, agora = Date.now() }) {
+  if (!conversaId) return [];
+  const msgs = await prisma.mensagemConversa.findMany({
+    where: {
+      conversaId,
+      criadoEm: { gte: new Date(agora - HISTORICO_HORAS * 3600000) },
+      ...(excluirId ? { id: { not: excluirId } } : {}),
+    },
+    orderBy: { criadoEm: 'desc' },
+    take: HISTORICO_MAX,
+    select: { direcao: true, texto: true, tipo: true },
+  });
+  return montarHistorico(msgs);
+}
+
+/** Data e hora de agora no Brasil, pra IA saber o que e "amanha". */
+function textoAgora(agora = new Date()) {
+  const quando = agora.toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', weekday: 'long', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+  const ymd = agora.toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
+  return `Agora é ${quando} (horário de Brasília). Hoje em AAAA-MM-DD: ${ymd}.`;
+}
 const MENSAGEM_INDISPONIVEL = 'Atendimento indisponivel no momento. Tente novamente em instantes.';
 // Teto de chamadas de ferramenta por mensagem — evita loop infinito (e custo
 // infinito) se o modelo insistir em chamar ferramenta sem nunca concluir.
-const MAX_ITERACOES_FERRAMENTAS = 4;
+const MAX_ITERACOES_FERRAMENTAS = 5;
 
 // 'fixture' por padrao (nao bate na rede) — precisa de IA_MODO=live pra
 // chamar a DeepSeek de verdade. Mesmo padrao de go-live dos outros adapters
@@ -187,12 +219,13 @@ async function montarRespostaBot({ bot, texto, faqs, de = null, historico = [], 
     const mensagens = [
       ...(bot.iaPromptSistema ? [{ role: 'system', content: bot.iaPromptSistema }] : []),
       ...(textoLinks ? [{ role: 'system', content: textoLinks }] : []),
+      { role: 'system', content: textoAgora() },
       ...historico,
       { role: 'user', content: texto },
     ];
 
     const { tools, executar } = ferramentasDoBot(bot.acoesPermitidas);
-    const contexto = { clienteId: bot.clienteId, botId: bot.id, ...canalContexto };
+    const contexto = { clienteId: bot.clienteId, botId: bot.id, ...canalContexto, telefoneCliente: canalContexto.telefoneCliente || de };
 
     const resultado = await processarComFerramentas({
       mensagens,
@@ -218,4 +251,4 @@ async function montarRespostaBot({ bot, texto, faqs, de = null, historico = [], 
   }
 }
 
-module.exports = { montarRespostaBot, processarComFerramentas, registrarConsumo, calcularExcedente, periodoAtual };
+module.exports = { montarRespostaBot, carregarHistorico, montarHistorico, textoAgora, processarComFerramentas, registrarConsumo, calcularExcedente, periodoAtual };

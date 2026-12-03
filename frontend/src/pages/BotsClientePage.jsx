@@ -63,8 +63,13 @@ const ACOES_BOT_DISPONIVEIS = [
   },
   {
     chave: 'CATALOGO',
-    titulo: 'Enviar catálogo em PDF',
-    descricao: 'O bot monta e envia o catálogo completo de produtos quando o cliente pedir para ver o que a loja vende.',
+    titulo: 'Enviar catálogo',
+    descricao: 'O bot manda o link da loja online quando o cliente pedir para ver o que a loja vende (sem loja online, manda o catálogo em PDF).',
+  },
+  {
+    chave: 'AGENDAR',
+    titulo: 'Marcar horário',
+    descricao: 'O bot mostra os serviços e os horários livres e marca o agendamento na própria conversa, depois que o cliente confirmar. Precisa da Agenda liberada.',
   },
 ];
 

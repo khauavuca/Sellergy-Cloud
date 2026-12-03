@@ -105,7 +105,7 @@ test('estoura o teto de iteracoes sem resposta final: corta o loop em vez de rod
 
   const r = await processarComFerramentas({ mensagens: [{ role: 'user', content: 'oi' }], chamarIA, executarFerramenta });
   assert.strictEqual(r.limiteAtingido, true);
-  assert.ok(chamadas <= 4, `deveria parar no teto (chamou ${chamadas} vezes)`);
+  assert.ok(chamadas <= 5, `deveria parar no teto (chamou ${chamadas} vezes)`);
   assert.match(r.texto, /Nao consegui concluir/);
 });
 
