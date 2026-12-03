@@ -22,6 +22,7 @@ const { criarProvedorIA } = require('../adapters/ia');
 const { carregarCredencialPlataforma } = require('../credenciais');
 const { ferramentasDoBot } = require('./iaFerramentas');
 const { verificarDisponibilidadeIA, registrarConsumoGlobal } = require('./iaLimites');
+const { linksPublicos, instrucaoLinks } = require('./linksPublicos');
 
 const TIPO_CREDENCIAL_IA = 'DEEPSEEK_KEY';
 const MENSAGEM_INDISPONIVEL = 'Atendimento indisponivel no momento. Tente novamente em instantes.';
@@ -178,8 +179,14 @@ async function montarRespostaBot({ bot, texto, faqs, de = null, historico = [], 
     }
 
     const provedor = criarProvedorIA('DEEPSEEK', { credencial: credencialIA, modo: modoIA() });
+    // Links reais do site (catalogo, agendamento): a IA manda o link em vez
+    // de PDF ou de inventar endereco. Falha aqui nao derruba a resposta.
+    const textoLinks = await linksPublicos(bot.clienteId)
+      .then(instrucaoLinks)
+      .catch((e) => { console.error('[iaRouter] links publicos', e?.message); return null; });
     const mensagens = [
       ...(bot.iaPromptSistema ? [{ role: 'system', content: bot.iaPromptSistema }] : []),
+      ...(textoLinks ? [{ role: 'system', content: textoLinks }] : []),
       ...historico,
       { role: 'user', content: texto },
     ];

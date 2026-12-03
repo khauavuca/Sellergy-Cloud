@@ -13,7 +13,9 @@ const PROVEDORES = [
   { id: 'OPENROUTER', nome: 'OpenRouter', desc: 'Centenas de modelos, inclusive grátis. Um modelo para todos.', exemplo: 'sk-or-...' },
 ];
 
-const usd = (v) => (v == null ? '?' : `US$ ${v.toLocaleString('pt-BR', { maximumFractionDigits: 2 })}`);
+const MASCARA = '••••••••••••••••••••';
+
+const usd =(v) => (v == null ? '?' : `US$ ${v.toLocaleString('pt-BR', { maximumFractionDigits: 2 })}`);
 
 export default function FormIAPlataforma({ info, onSalvou, onRemoveu, onFechar }) {
   const toast = useToast();
@@ -26,9 +28,11 @@ export default function FormIAPlataforma({ info, onSalvou, onRemoveu, onFechar }
   const [salvando, setSalvando] = useState(false);
   const [testando, setTestando] = useState(false);
   const [teste, setTeste] = useState(null);
+  const [editandoChave, setEditandoChave] = useState(false);
 
   const mesmoProvedor = info?.configurada && info.provedor === provedor;
   const def = PROVEDORES.find((p) => p.id === provedor);
+  const chaveTravada = mesmoProvedor && !editandoChave;
 
   useEffect(() => {
     if (provedor !== 'OPENROUTER' || modelos) return undefined;
@@ -57,6 +61,7 @@ export default function FormIAPlataforma({ info, onSalvou, onRemoveu, onFechar }
       await api.put('/admin/plataforma/ia', { provedor, modelo: provedor === 'OPENROUTER' ? modelo : undefined, apiKey: apiKey.trim() || undefined });
       toast.success('IA da plataforma salva.');
       setApiKey('');
+      setEditandoChave(false);
       setTeste(null);
       onSalvou();
     } catch (err) {
@@ -144,17 +149,42 @@ export default function FormIAPlataforma({ info, onSalvou, onRemoveu, onFechar }
           </div>
         )}
 
-        <Input
-          type="password"
-          size="sm"
-          label={`Chave do ${def.nome}`}
-          placeholder={mesmoProvedor ? 'Deixe vazio para manter a atual' : def.exemplo}
-          autoComplete="off"
-          value={apiKey}
-          onChange={(e) => setApiKey(e.target.value)}
-        />
-        <p className="m-0 flex items-center gap-1.5 text-[11px] text-[var(--text-muted)]">
-          <Lock size={12} aria-hidden="true" /> Guardada cifrada. A chave não aparece de novo.
+        {/* Chave salva: campo travado com máscara (a chave real nunca vem do
+            servidor) e "Editar" libera um campo vazio pra colar outra. */}
+        <div className="flex items-end gap-2">
+          <div className="flex-1 min-w-0">
+            {chaveTravada ? (
+              <Input
+                type="text"
+                size="sm"
+                label={`Chave do ${def.nome}`}
+                value={MASCARA}
+                disabled
+                readOnly
+                aria-describedby="ia-chave-ajuda"
+              />
+            ) : (
+              <Input
+                type="password"
+                size="sm"
+                label={`Chave do ${def.nome}`}
+                placeholder={def.exemplo}
+                autoComplete="off"
+                autoFocus={editandoChave}
+                value={apiKey}
+                onChange={(e) => setApiKey(e.target.value)}
+                aria-describedby="ia-chave-ajuda"
+              />
+            )}
+          </div>
+          {mesmoProvedor && (
+            chaveTravada
+              ? <Button type="button" variant="secondary" size="sm" onClick={() => { setEditandoChave(true); setTeste(null); }}>Editar</Button>
+              : <Button type="button" variant="secondary" size="sm" onClick={() => { setEditandoChave(false); setApiKey(''); }}>Cancelar</Button>
+          )}
+        </div>
+        <p id="ia-chave-ajuda" className="m-0 flex items-center gap-1.5 text-[11px] text-[var(--text-muted)]">
+          <Lock size={12} aria-hidden="true" /> {chaveTravada ? 'Chave salva e cifrada. Clique em Editar para trocar.' : 'Guardada cifrada. A chave não aparece de novo.'}
         </p>
 
         {info?.configurada && !info.ligadaNosBots && (
