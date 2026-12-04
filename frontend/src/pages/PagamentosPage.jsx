@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
 import { CreditCard, Plus, RefreshCw, QrCode, Link as LinkIcon, Lock, Copy, ExternalLink } from 'lucide-react';
 import {
   Button, Badge, EmptyState, Input, Select, Drawer, useToast, BotaoExportar,
@@ -8,7 +7,6 @@ import {
 import { useAcaoTopo } from '../hooks/useAcaoTopo';
 import { copiarTexto } from '../components/pedidos/util';
 import pagamentosService from '../services/pagamentosService';
-import credenciaisService from '../services/credenciaisService';
 import { formatarCpfCnpj, erroCpfCnpj, limparCpfCnpj } from '../utils/cpfCnpj';
 
 // Provedores suportados + o tipo de credencial que cada um exige (espelha
@@ -18,7 +16,6 @@ const PROVEDORES = [
   { id: 'ASAAS', nome: 'Asaas', tipoCredencial: 'ASAAS_KEY' },
   { id: 'PAGARME', nome: 'Pagar.me', tipoCredencial: 'PAGARME_KEY' },
 ];
-const TIPO_POR_PROVEDOR = Object.fromEntries(PROVEDORES.map((p) => [p.id, p.tipoCredencial]));
 const NOME_PROVEDOR = Object.fromEntries(PROVEDORES.map((p) => [p.id, p.nome]));
 
 // Situação: rótulo, cor do Badge e grupo da aba (espelha o mockup).
@@ -80,11 +77,12 @@ const plural = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
 
 export default function PagamentosPage() {
   const toast = useToast();
-  const [credenciais, setCredenciais] = useState([]);
+  const [comChave, setComChave] = useState([]);
   const [cobrancas, setCobrancas] = useState([]);
   const [carregando, setCarregando] = useState(true);
   const [salvando, setSalvando] = useState(false);
-  const [form, setForm] = useState({ provedor: '', credencialId: '', ativo: true });
+  const [form, setForm] = useState({ provedor: '', chave: '', segredoWebhook: '', ativo: true });
+  const [erroChave, setErroChave] = useState(null);
   const [drawerAberto, setDrawerAberto] = useState(false);
   const [configAtiva, setConfigAtiva] = useState(false);
   const [provedorSalvo, setProvedorSalvo] = useState('');
@@ -95,18 +93,18 @@ export default function PagamentosPage() {
   const carregar = async () => {
     setCarregando(true);
     try {
-      const [cfg, creds, cobs] = await Promise.all([
+      const [cfg, cobs] = await Promise.all([
         pagamentosService.obterConfig().catch(() => null),
-        credenciaisService.listar().catch(() => []),
         pagamentosService.listarCobrancas().catch(() => []),
       ]);
-      setCredenciais(creds);
+      setComChave(cfg?.provedoresComChave || []);
       setCobrancas(cobs);
       setConfigAtiva(!!(cfg?.provedor && cfg?.ativo));
       setProvedorSalvo(cfg?.provedor || '');
       setForm({
         provedor: cfg?.provedor || '',
-        credencialId: cfg?.credencialId || '',
+        chave: '',
+        segredoWebhook: '',
         ativo: cfg?.ativo ?? true,
       });
     } finally {
@@ -132,21 +130,27 @@ export default function PagamentosPage() {
     [configAtiva]
   );
 
-  // Credenciais compatíveis com o provedor escolhido (pelo tipo).
-  const credenciaisDoProvedor = form.provedor
-    ? credenciais.filter((c) => c.tipo === TIPO_POR_PROVEDOR[form.provedor])
-    : [];
+  const temChaveSalva = !!form.provedor && comChave.includes(form.provedor);
 
   const salvarConfig = async () => {
     if (!form.provedor) return toast.error('Escolha um provedor.');
+    if (form.ativo && !temChaveSalva && !form.chave.trim()) {
+      setErroChave('Cole a chave do provedor.');
+      return toast.error('Cole a chave do provedor.');
+    }
+    setErroChave(null);
     setSalvando(true);
     try {
       const salvo = await pagamentosService.salvarConfig(form);
       setConfigAtiva(!!(salvo?.provedor && salvo?.ativo));
       setProvedorSalvo(salvo?.provedor || form.provedor);
-      toast.success('Configuração de pagamento salva.');
+      if (salvo?.chaveConfigurada) setComChave((l) => (l.includes(form.provedor) ? l : [...l, form.provedor]));
+      setForm((f) => ({ ...f, chave: '', segredoWebhook: '' }));
+      toast.success(salvo?.contaProvedor ? `Chave conferida (conta ${salvo.contaProvedor}). Configuração salva.` : 'Configuração de pagamento salva.');
     } catch (e) {
-      toast.error(e.response?.data?.erro || 'Falha ao salvar configuração.');
+      const msg = e.response?.data?.erro || 'Falha ao salvar configuração.';
+      if (e.response?.data?.campos?.includes('chave')) setErroChave(msg);
+      toast.error(msg);
     } finally {
       setSalvando(false);
     }
@@ -309,7 +313,8 @@ export default function PagamentosPage() {
             <ProvedorConfig
               form={form}
               setForm={setForm}
-              credenciaisDoProvedor={credenciaisDoProvedor}
+              temChaveSalva={temChaveSalva}
+              erroChave={erroChave}
               salvando={salvando}
               configAtiva={configAtiva}
               onSalvar={salvarConfig}
@@ -580,12 +585,12 @@ function LinhaDoTempo({ cobranca: c }) {
 }
 
 // --- Coluna direita: configuração do provedor (PSP) ---
-function ProvedorConfig({ form, setForm, credenciaisDoProvedor, salvando, configAtiva, onSalvar }) {
+function ProvedorConfig({ form, setForm, temChaveSalva, erroChave, salvando, configAtiva, onSalvar }) {
+  const ajuda = AJUDA_CHAVE[form.provedor];
   return (
     <Painel
       titulo="Provedor de pagamento"
-      subtitulo={configAtiva ? 'Ativo: cobranças liberadas' : 'Inativo: salve provedor e ative para cobrar'}
-      acoes={<Link to="/app/configuracoes" className="text-xs font-semibold text-[var(--primary)] hover:underline">Configurações</Link>}
+      subtitulo={configAtiva ? 'Ativo: cobranças liberadas' : 'Inativo: cole a chave e ative para cobrar'}
     >
       <div className="flex flex-col gap-3">
         <Select
@@ -593,29 +598,34 @@ function ProvedorConfig({ form, setForm, credenciaisDoProvedor, salvando, config
           size="sm"
           aria-label="Provedor"
           value={form.provedor}
-          onChange={(e) => setForm({ ...form, provedor: e.target.value, credencialId: '' })}
+          onChange={(e) => setForm({ ...form, provedor: e.target.value, chave: '', segredoWebhook: '' })}
           placeholder="Selecione..."
           options={PROVEDORES.map((p) => ({ value: p.id, label: p.nome }))}
         />
-        <Select
-          label="Credencial (do cofre)"
-          size="sm"
-          aria-label="Credencial (do cofre)"
-          value={form.credencialId}
-          onChange={(e) => setForm({ ...form, credencialId: e.target.value })}
-          disabled={!form.provedor}
-          placeholder={credenciaisDoProvedor.length ? 'Selecione...' : 'Nenhuma credencial compatível'}
-          options={credenciaisDoProvedor.map((c) => ({ value: c.id, label: c.nome }))}
-        />
 
-        {form.provedor && credenciaisDoProvedor.length === 0 && (
-          <p className="m-0 text-xs text-[var(--text-muted)]">
-            Este provedor ainda não tem integração configurada na sua conta. Fale com o administrador para ativar.
-          </p>
+        {form.provedor && (
+          <>
+            <Input
+              label={ajuda?.rotulo || 'Chave do provedor'}
+              type="password"
+              size="sm"
+              autoComplete="off"
+              value={form.chave}
+              onChange={(e) => setForm({ ...form, chave: e.target.value })}
+              placeholder={temChaveSalva ? 'Chave salva. Cole outra só se quiser trocar' : ajuda?.exemplo || 'Cole a chave aqui'}
+              error={erroChave || undefined}
+            />
+            {ajuda?.onde && <p className="m-0 text-xs text-[var(--text-muted)]">{ajuda.onde}</p>}
+            {temChaveSalva && !form.chave && (
+              <p className="m-0 text-xs text-[var(--success-text)] inline-flex items-center gap-1.5">
+                <Lock size={11} aria-hidden="true" /> Chave salva e cifrada.
+              </p>
+            )}
+          </>
         )}
 
         <p className="m-0 text-xs text-[var(--text-muted)] inline-flex items-center gap-1.5">
-          <Lock size={11} aria-hidden="true" /> A chave de API fica cifrada no cofre e só é usada no momento da cobrança.
+          <Lock size={11} aria-hidden="true" /> O Pix cai na conta dona da chave. Ela fica cifrada e não aparece de novo na tela.
         </p>
 
         <div className="flex items-center justify-between gap-3">
@@ -635,6 +645,24 @@ function ProvedorConfig({ form, setForm, credenciaisDoProvedor, salvando, config
     </Painel>
   );
 }
+
+const AJUDA_CHAVE = {
+  MERCADO_PAGO: {
+    rotulo: 'Access Token do Mercado Pago',
+    exemplo: 'APP_USR-...',
+    onde: 'No Mercado Pago: Suas integrações › sua aplicação › Credenciais de produção › Access Token. Não use a Public Key.',
+  },
+  ASAAS: {
+    rotulo: 'Chave de API do Asaas',
+    exemplo: '$aact_...',
+    onde: 'No Asaas: Integrações › Chave de API.',
+  },
+  PAGARME: {
+    rotulo: 'Chave secreta do Pagar.me',
+    exemplo: 'sk_...',
+    onde: 'No Pagar.me: Configurações › Chaves › Chave secreta.',
+  },
+};
 
 // --- Drawer "Nova cobrança" ---
 function NovaCobrancaDrawer({ aberto, onClose, onCriada, exigeCpf = false }) {

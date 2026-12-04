@@ -8,8 +8,8 @@ export async function obterConfig() {
   return r.data;
 }
 
-export async function salvarConfig({ provedor, credencialId, ativo }) {
-  const r = await api.put('/pagamentos/config', { provedor, credencialId, ativo });
+export async function salvarConfig({ provedor, ativo, chave, segredoWebhook }) {
+  const r = await api.put('/pagamentos/config', { provedor, ativo, chave: chave || undefined, segredoWebhook: segredoWebhook || undefined });
   return r.data;
 }
 

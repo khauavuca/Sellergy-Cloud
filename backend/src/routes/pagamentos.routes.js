@@ -21,6 +21,7 @@ const {
 const { aplicarStatusCobranca, CAMPOS_COBRANCA } = require('../services/cobrancaPagamento');
 const { provedorDoTenant, criarCobranca } = require('../services/pagamentoService');
 const { exigeCpfCnpj } = require('../services/pagadorCobranca');
+const chaveDoCliente = require('../pagamentos/chaveDoCliente');
 
 const roteador = express.Router();
 roteador.use(middlewareAutenticacao);
@@ -40,7 +41,15 @@ roteador.get('/config', async (req, res) => {
       select: { provedor: true, credencialId: true, ativo: true, atualizadoEm: true },
     });
     // exigeCpfCnpj: a tela de Nova cobranca mostra o campo CPF/CNPJ (Asaas).
-    res.json(config ? { ...config, exigeCpfCnpj: exigeCpfCnpj(config.provedor) } : null);
+    // Quais provedores ja tem chave guardada (a tela mostra "chave salva" sem o segredo).
+    const chaves = await prisma.credencial.findMany({
+      where: { clienteId: req.usuario.clienteId, tipo: { in: Object.values(TIPO_CREDENCIAL_POR_PROVEDOR) } },
+      select: { tipo: true },
+    });
+    const tiposComChave = new Set(chaves.map((c) => c.tipo));
+    const provedoresComChave = PROVEDORES.filter((p) => tiposComChave.has(TIPO_CREDENCIAL_POR_PROVEDOR[p]));
+    if (!config) return res.json({ provedor: null, credencialId: null, ativo: false, provedoresComChave });
+    res.json({ ...config, exigeCpfCnpj: exigeCpfCnpj(config.provedor), provedoresComChave });
   } catch (e) {
     console.error('[pagamentos/config get]', e);
     res.status(500).json({ erro: 'Erro ao carregar configuracao de pagamento.' });
@@ -51,10 +60,34 @@ roteador.get('/config', async (req, res) => {
 roteador.put('/config', async (req, res) => {
   try {
     const clienteId = req.usuario.clienteId;
-    const { provedor, credencialId, ativo } = req.body || {};
+    const { provedor, ativo, chave, segredoWebhook } = req.body || {};
+    let { credencialId } = req.body || {};
 
     if (!PROVEDORES.includes(provedor)) {
       return res.status(400).json({ erro: `Provedor invalido. Use: ${PROVEDORES.join(', ')}.` });
+    }
+    // Chave colada pelo proprio dono: confere no provedor e grava no cofre.
+    let contaProvedor = null;
+    if (typeof chave === 'string' && chave.trim()) {
+      const montado = chaveDoCliente.montarPayload(provedor, chave, segredoWebhook);
+      if (montado.erro) return res.status(400).json({ erro: montado.erro, campos: ['chave'] });
+      const teste = await chaveDoCliente.testarChave(provedor, montado.payload);
+      if (!teste.ok) return res.status(400).json({ erro: teste.erro, campos: ['chave'] });
+      contaProvedor = teste.conta || null;
+      credencialId = await chaveDoCliente.gravarChave({
+        clienteId, provedor, tipo: montado.tipo, payload: montado.payload, usuarioId: req.usuario.id,
+      });
+    }
+    if (!credencialId) {
+      // Sem chave nova: reaproveita a que o cliente ja tem pra esse provedor.
+      const ja = await prisma.credencial.findFirst({
+        where: { clienteId, tipo: TIPO_CREDENCIAL_POR_PROVEDOR[provedor] },
+        orderBy: { criadoEm: 'desc' }, select: { id: true },
+      });
+      credencialId = ja?.id || null;
+    }
+    if (!credencialId && ativo !== false) {
+      return res.status(400).json({ erro: 'Cole a chave do provedor para ativar as cobrancas.', campos: ['chave'] });
     }
     // Valida a credencial: existe, e do tenant, e e do tipo certo pro provedor.
     if (credencialId) {
@@ -80,7 +113,7 @@ roteador.put('/config', async (req, res) => {
       update: dados,
       select: { provedor: true, credencialId: true, ativo: true, atualizadoEm: true },
     });
-    res.json(config);
+    res.json({ ...config, chaveConfigurada: !!config.credencialId, contaProvedor });
   } catch (e) {
     console.error('[pagamentos/config put]', e);
     res.status(500).json({ erro: 'Erro ao salvar configuracao de pagamento.' });
