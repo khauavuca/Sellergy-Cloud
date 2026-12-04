@@ -33,6 +33,18 @@ function comPeriodoValido(fn) {
 // estornada sai do CMV e dos rankings; saida manual sem venda tambem).
 const VENDA_CONCLUIDA = { venda: { is: { status: 'COMPLETED' } } };
 
+// A venda grava CREDITO/DEBITO; agenda, pacote e lancamento gravam CARTAO_*.
+// No relatorio e o mesmo cartao: agrupa e filtra pelos dois nomes.
+const APELIDOS_METODO = { CARTAO_CREDITO: 'CREDITO', CARTAO_DEBITO: 'DEBITO' };
+function metodoCanonico(m) {
+  return APELIDOS_METODO[m] || m;
+}
+function filtroDeMetodo(m) {
+  const canon = metodoCanonico(m);
+  const nomes = [canon, ...Object.keys(APELIDOS_METODO).filter((k) => APELIDOS_METODO[k] === canon)];
+  return nomes.length > 1 ? { in: nomes } : canon;
+}
+
 // Calcula periodo anterior do mesmo tamanho (pra comparar "vs anterior").
 function periodoAnterior({ inicio, fim }) {
   const ms = fim.getTime() - inicio.getTime();
@@ -774,7 +786,7 @@ async function relatorioFinanceiro(req, res) {
     const metodoMap = new Map();
     for (const l of lancamentosPagos) {
       if (l.tipo !== 'RECEITA') continue;
-      const m = l.metodoPagamento || 'Não informado';
+      const m = metodoCanonico(l.metodoPagamento) || 'Não informado';
       if (!metodoMap.has(m)) metodoMap.set(m, { metodo: m, valor: 0, qtd: 0 });
       const item = metodoMap.get(m);
       item.valor += Number(l.valor || 0);
@@ -825,7 +837,7 @@ async function relatorioVendas(req, res) {
           clienteId,
           status: 'COMPLETED',
           data: { gte: periodo.inicio, lte: periodo.fim },
-          ...(filtroMetodo ? { metodoPagamento: filtroMetodo } : {}),
+          ...(filtroMetodo ? { metodoPagamento: filtroDeMetodo(filtroMetodo) } : {}),
           ...filtroLead,
         },
         include: {
@@ -844,7 +856,7 @@ async function relatorioVendas(req, res) {
           venda: {
             is: {
               status: 'COMPLETED',
-              ...(filtroMetodo ? { metodoPagamento: filtroMetodo } : {}),
+              ...(filtroMetodo ? { metodoPagamento: filtroDeMetodo(filtroMetodo) } : {}),
               ...filtroLead,
             },
           },
@@ -987,7 +999,7 @@ async function relatorioVendas(req, res) {
     // ============== POR METODO DE PAGAMENTO ==============
     const metodoMap = new Map();
     for (const v of vendas) {
-      const m = v.metodoPagamento || 'Não informado';
+      const m = metodoCanonico(v.metodoPagamento) || 'Não informado';
       if (!metodoMap.has(m)) metodoMap.set(m, { metodo: m, qtd: 0, valor: 0 });
       const item = metodoMap.get(m);
       item.qtd += 1;
@@ -1480,4 +1492,6 @@ module.exports = {
   relatorioEstoque: comPeriodoValido(relatorioEstoque),
   relatorioCaixa: comPeriodoValido(relatorioCaixa),
   resolverPeriodo,
+  metodoCanonico,
+  filtroDeMetodo,
 };

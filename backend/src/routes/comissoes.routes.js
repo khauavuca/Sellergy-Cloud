@@ -89,7 +89,8 @@ roteador.get('/', async (req, res) => {
       mes: nomeDoMes(competencia),
       totais: {
         total, pago: soma('pago'), aPagar: soma('aPagar'), baseServicos,
-        pctDoFaturamento: baseServicos > 0 ? Math.round((total / baseServicos) * 1000) / 10 : null,
+        // So a comissao de atendimento sobre o faturamento de servicos (produto e vale ficam fora).
+        pctDoFaturamento: baseServicos > 0 ? Math.round((soma('comissaoServicos') / baseServicos) * 1000) / 10 : null,
         pessoasPagas: pessoas.filter((p) => p.situacao === 'PAGA').length,
         pessoasComMovimento: pessoas.filter((p) => p.situacao !== 'SEM_MOVIMENTO').length,
       },

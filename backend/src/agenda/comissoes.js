@@ -67,6 +67,7 @@ function resumirPessoa(comissoes) {
     vales: vales.map((v) => ({ id: v.id, descricao: v.descricao, valor: v.valor, criadoEm: v.criadoEm, status: v.status })),
     ajustes: ajustes.map((v) => ({ id: v.id, descricao: v.descricao, valor: v.valor, criadoEm: v.criadoEm, status: v.status })),
     baseServicos: round2(validas.filter((c) => c.tipo === 'ATENDIMENTO').reduce((s, c) => s + (c.base || 0), 0)),
+    comissaoServicos: soma(validas.filter((c) => c.tipo === 'ATENDIMENTO')),
     total: soma(validas),
     pago: soma(validas.filter((c) => c.status === 'PAGA')),
     aPagar: soma(validas.filter((c) => c.status === 'A_PAGAR')),

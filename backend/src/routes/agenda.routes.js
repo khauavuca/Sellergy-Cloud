@@ -71,6 +71,27 @@ async function avisosPendentes({ clienteId, especialistaId, inicio, duracao, con
 
 const METODOS_PAGAMENTO = ['DINHEIRO', 'PIX', 'CARTAO_CREDITO', 'CARTAO_DEBITO', 'BOLETO', 'TRANSFERENCIA'];
 
+/**
+ * Categoria da receita de um atendimento: a do servico do catalogo com o mesmo
+ * nome; se nao achar, a categoria de receita de servicos da loja. Sem isso a
+ * receita caia em "Sem categoria" nos relatorios.
+ */
+async function categoriaDoServico(db, clienteId, nomeServico) {
+  const nome = String(nomeServico || '').trim();
+  if (nome) {
+    const produto = await db.produto.findFirst({
+      where: { clienteId, tipo: 'SERVICO', nome: { equals: nome, mode: 'insensitive' }, categoriaId: { not: null } },
+      select: { categoriaId: true },
+    });
+    if (produto?.categoriaId) return produto.categoriaId;
+  }
+  const cat = await db.categoriaFinanceira.findFirst({
+    where: { clienteId, tipo: 'RECEITA', uso: 'SERVICO' },
+    orderBy: { nome: 'asc' }, select: { id: true },
+  });
+  return cat?.id || null;
+}
+
 // =====================================================================
 // REGRA DE IMUTABILIDADE
 // =====================================================================
@@ -987,9 +1008,10 @@ roteador.patch('/:id/concluir', requerPermissao('AGENDA', 'editar'), async (req,
           });
 
           if (valor > 0) {
+            const categoriaId = await categoriaDoServico(tx, ag.clienteId, ag.servico);
             await tx.lancamentoFinanceiro.create({
               data: {
-                clienteId: ag.clienteId, leadId: ag.leadId || null, vendaId: venda.id,
+                clienteId: ag.clienteId, leadId: ag.leadId || null, vendaId: venda.id, categoriaId,
                 sessaoCaixaId: sessao.id, descricao: `Receita Venda #${venda.numero}: ${descricao}`,
                 valor, tipo: 'RECEITA', status: 'PAGO', metodoPagamento,
                 dataVencimento: new Date(), dataPagamento: new Date(),
