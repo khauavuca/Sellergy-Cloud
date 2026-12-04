@@ -27,7 +27,7 @@
     "helmet": "^7.2.0",
     "ioredis": "^5.10.1",
     "jsonwebtoken": "^9.0.2",
-    "link-preview-js": "^3.2.0",
+    "link-preview-js": "^6.0.1",
     "multer": "^2.5.0",
     "pino": "^9.5.0",
     "puppeteer-core": "^25.18.1",
@@ -40,5 +40,8 @@
   },
   "prisma": {
     "seed": "node prisma/seed.js"
+  },
+  "overrides": {
+    "link-preview-js": "^6.0.1"
   }
 }
