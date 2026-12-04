@@ -112,6 +112,14 @@ io.use((socket, next) => {
 const { mensagemPadronizada, tratadorFinal } = require('./seguranca/respostaSegura');
 app.use(mensagemPadronizada);
 app.use(helmet());
+// Em producao a API so atende HTTPS: o Cloudflare avisa o esquema original no
+// X-Forwarded-Proto. 308 mantem metodo e corpo (POST continua POST).
+app.use((req, res, next) => {
+  if (process.env.NODE_ENV === 'production' && req.headers['x-forwarded-proto'] === 'http') {
+    return res.redirect(308, `https://${req.headers.host}${req.originalUrl}`);
+  }
+  return next();
+});
 app.use(cors(opcoesCors));
 
 // Captura o corpo cru (rawBody) junto do parse JSON — necessario pros webhooks
