@@ -316,7 +316,7 @@ export default function FormServico({
           placeholder="Padrão do negócio"
           value={form.sinalPercentual ?? ''}
           onChange={(e) => setForm({ ...form, sinalPercentual: e.target.value, sinalAlterado: true })}
-          hint="Vazio = usa o padrão de Configurações › Operação. 0 = este serviço não cobra sinal. Só cobra se o recebimento por Pix estiver configurado em Pagamentos."
+          hint="Vazio = usa o padrão de Configurações › Operação. 0 = este serviço não cobra sinal. Só cobra se o recebimento por Pix estiver configurado em Configurações › Integrações."
         />
       </div>
 

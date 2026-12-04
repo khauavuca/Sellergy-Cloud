@@ -61,7 +61,6 @@ const NAV_GESTAO = [
     ],
   },
   { to: '/app/pagamentos', label: 'Pagamentos', icon: CreditCard, modulo: 'PAGAMENTOS' },
-  { to: '/app/recebimentos', label: 'Conta de recebimento', icon: Wallet, modulo: 'PAGAMENTOS' },
   { to: '/app/comissoes', label: 'Comissões', icon: Percent, modulo: 'FINANCEIRO' },
   { to: '/app/fiscal', label: 'Fiscal', icon: Receipt, modulo: 'FISCAL' },
   {
@@ -143,7 +142,6 @@ const TITULOS = {
   '/app/pedidos': { titulo: 'Pedidos', breadcrumb: 'Operação' },
   '/app/pacotes': { titulo: 'Pacotes', breadcrumb: 'Operação' },
   '/app/agenda/encaixe': { titulo: 'Lista de espera', breadcrumb: 'Operação · Agenda' },
-  '/app/recebimentos': { titulo: 'Conta de recebimento', breadcrumb: 'Gestão' },
   '/app/comissoes': { titulo: 'Comissões', breadcrumb: 'Gestão' },
   '/app/fiscal/ativar': { titulo: 'Configurar nota fiscal', breadcrumb: 'Gestão · Fiscal' },
   '/app/importar': { titulo: 'Importar planilha', breadcrumb: 'Conta' },

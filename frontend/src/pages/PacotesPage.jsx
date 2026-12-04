@@ -638,7 +638,7 @@ function ModalVenderConteudo({ isOpen, modelo, cliente, pagamentoConfigurado, ex
               <input type="radio" name="forma" value={v} checked={form.forma === v} disabled={v === 'PIX' && !pagamentoConfigurado} onChange={() => setForm({ ...form, forma: v })} className="mt-1" />
               <span>
                 <span className="block text-sm font-semibold text-[var(--text-main)]">{t}</span>
-                <span className="block text-xs text-[var(--text-muted)]">{v === 'PIX' && !pagamentoConfigurado ? 'Configure o recebimento em Pagamentos para cobrar por Pix.' : d}</span>
+                <span className="block text-xs text-[var(--text-muted)]">{v === 'PIX' && !pagamentoConfigurado ? 'Configure o recebimento em Configurações › Integrações para cobrar por Pix.' : d}</span>
               </span>
             </label>
           ))}

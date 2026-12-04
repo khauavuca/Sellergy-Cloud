@@ -179,7 +179,7 @@ export default function LojaOnlineConfig({ podeEditar }) {
             <p className="text-sm text-[var(--text-muted)] mt-1">Quando você aceita o pedido, o Pix sai pela sua conta conectada e o pedido anda sozinho quando o pagamento cai.</p>
           ) : (
             <p className="text-sm text-[var(--warning-text)] mt-1">
-              Nenhuma forma de receber conectada. Abra a <Link to="/app/recebimentos" className="underline font-semibold">Conta de recebimento</Link> ou conecte em <Link to="/app/pagamentos" className="underline font-semibold">Pagamentos</Link>. Sem isso, só dá pra marcar como pago na mão.
+              Nenhuma forma de receber conectada. Conecte sua conta em <Link to="/app/configuracoes?secao=recebimento" className="underline font-semibold">Configurações › Integrações</Link>. Sem isso, só dá pra marcar como pago na mão.
             </p>
           )}
         </div>

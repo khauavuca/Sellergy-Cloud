@@ -405,7 +405,7 @@ function ModalAgendamentoConteudo({ isOpen, onClose, ag, inicial, variacoes = []
                     </label>
                   ) : (
                     <p className="m-0 text-xs text-[var(--text-secondary)]">
-                      Este serviço pede sinal de {sinalInfo.pct}% ({fmtBRL(sinalInfo.valor)}), mas o recebimento por Pix não está configurado. O horário será marcado sem sinal. Configure em <Link to="/app/pagamentos" className="font-semibold underline">Pagamentos</Link>.
+                      Este serviço pede sinal de {sinalInfo.pct}% ({fmtBRL(sinalInfo.valor)}), mas o recebimento por Pix não está configurado. O horário será marcado sem sinal. Configure em <Link to="/app/configuracoes?secao=recebimento" className="font-semibold underline">Configurações › Integrações</Link>.
                     </p>
                   ))}
                   {pedeCpfSinal && (

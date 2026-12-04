@@ -210,7 +210,7 @@ export default function ClientDashboardPage() {
     atencao.push({ chave: 'sinal', tag: 'Sinal', variant: 'danger', texto: `${plural(m.sinaisPendentes, 'sinal', 'sinais')} por Pix ainda não ${m.sinaisPendentes === 1 ? 'pago' : 'pagos'} hoje`, link: '/app/agenda' });
   }
   if (aReceber?.quantidade > 0) {
-    atencao.push({ chave: 'pix', tag: 'Pix', variant: 'danger', texto: `${plural(aReceber.quantidade, 'Pix pendente', 'Pix pendentes')} · ${fmtBRL(aReceber.valor)}`, link: '/app/recebimentos' });
+    atencao.push({ chave: 'pix', tag: 'Pix', variant: 'danger', texto: `${plural(aReceber.quantidade, 'Pix pendente', 'Pix pendentes')} · ${fmtBRL(aReceber.valor)}`, link: '/app/pagamentos' });
   }
   if (m.abaixoMinimo.length > 0) {
     const primeiro = m.abaixoMinimo[0];

@@ -180,7 +180,7 @@ const ATALHOS = [
   { to: '/app/financeiro/contas-pagar', rotulo: 'Contas a pagar' },
   { to: '/app/financeiro/categorias', rotulo: 'Categorias' },
   { to: '/app/comissoes', rotulo: 'Comissões' },
-  { to: '/app/recebimentos', rotulo: 'Recebimentos' },
+  { to: '/app/pagamentos', rotulo: 'Cobranças' },
   { to: '/app/relatorios', rotulo: 'Relatórios' },
 ];
 

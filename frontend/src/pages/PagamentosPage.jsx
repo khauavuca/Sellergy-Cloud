@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { CreditCard, Plus, RefreshCw, QrCode, Link as LinkIcon, Lock, Copy, ExternalLink } from 'lucide-react';
 import {
   Button, Badge, EmptyState, Input, Select, Drawer, useToast, BotaoExportar,
@@ -77,12 +78,8 @@ const plural = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
 
 export default function PagamentosPage() {
   const toast = useToast();
-  const [comChave, setComChave] = useState([]);
   const [cobrancas, setCobrancas] = useState([]);
   const [carregando, setCarregando] = useState(true);
-  const [salvando, setSalvando] = useState(false);
-  const [form, setForm] = useState({ provedor: '', chave: '', segredoWebhook: '', ativo: true });
-  const [erroChave, setErroChave] = useState(null);
   const [drawerAberto, setDrawerAberto] = useState(false);
   const [configAtiva, setConfigAtiva] = useState(false);
   const [provedorSalvo, setProvedorSalvo] = useState('');
@@ -97,16 +94,9 @@ export default function PagamentosPage() {
         pagamentosService.obterConfig().catch(() => null),
         pagamentosService.listarCobrancas().catch(() => []),
       ]);
-      setComChave(cfg?.provedoresComChave || []);
       setCobrancas(cobs);
       setConfigAtiva(!!(cfg?.provedor && cfg?.ativo));
       setProvedorSalvo(cfg?.provedor || '');
-      setForm({
-        provedor: cfg?.provedor || '',
-        chave: '',
-        segredoWebhook: '',
-        ativo: cfg?.ativo ?? true,
-      });
     } finally {
       setCarregando(false);
     }
@@ -123,38 +113,12 @@ export default function PagamentosPage() {
       icon={Plus}
       onClick={() => setDrawerAberto(true)}
       disabled={!configAtiva}
-      title={!configAtiva ? 'Salve a configuração (provedor + ativo) antes de cobrar' : undefined}
+      title={!configAtiva ? 'Conecte sua conta em Configurações › Integrações antes de cobrar' : undefined}
     >
       Nova cobrança
     </Button>,
     [configAtiva]
   );
-
-  const temChaveSalva = !!form.provedor && comChave.includes(form.provedor);
-
-  const salvarConfig = async () => {
-    if (!form.provedor) return toast.error('Escolha um provedor.');
-    if (form.ativo && !temChaveSalva && !form.chave.trim()) {
-      setErroChave('Cole a chave do provedor.');
-      return toast.error('Cole a chave do provedor.');
-    }
-    setErroChave(null);
-    setSalvando(true);
-    try {
-      const salvo = await pagamentosService.salvarConfig(form);
-      setConfigAtiva(!!(salvo?.provedor && salvo?.ativo));
-      setProvedorSalvo(salvo?.provedor || form.provedor);
-      if (salvo?.chaveConfigurada) setComChave((l) => (l.includes(form.provedor) ? l : [...l, form.provedor]));
-      setForm((f) => ({ ...f, chave: '', segredoWebhook: '' }));
-      toast.success(salvo?.contaProvedor ? `Chave conferida (conta ${salvo.contaProvedor}). Configuração salva.` : 'Configuração de pagamento salva.');
-    } catch (e) {
-      const msg = e.response?.data?.erro || 'Falha ao salvar configuração.';
-      if (e.response?.data?.campos?.includes('chave')) setErroChave(msg);
-      toast.error(msg);
-    } finally {
-      setSalvando(false);
-    }
-  };
 
   const sincronizar = async (id) => {
     try {
@@ -310,15 +274,7 @@ export default function PagamentosPage() {
           <>
             <DetalheCobranca cobranca={selecionada} carregando={carregando} onSincronizar={sincronizar} />
             <LinhaDoTempo cobranca={selecionada} />
-            <ProvedorConfig
-              form={form}
-              setForm={setForm}
-              temChaveSalva={temChaveSalva}
-              erroChave={erroChave}
-              salvando={salvando}
-              configAtiva={configAtiva}
-              onSalvar={salvarConfig}
-            />
+            <ResumoRecebimento provedor={provedorSalvo} ativo={configAtiva} carregando={carregando} />
           </>
         }
       >
@@ -584,85 +540,27 @@ function LinhaDoTempo({ cobranca: c }) {
   );
 }
 
-// --- Coluna direita: configuração do provedor (PSP) ---
-function ProvedorConfig({ form, setForm, temChaveSalva, erroChave, salvando, configAtiva, onSalvar }) {
-  const ajuda = AJUDA_CHAVE[form.provedor];
+// --- Coluna direita: resumo do recebimento (a chave fica em Configurações) ---
+function ResumoRecebimento({ provedor, ativo, carregando }) {
+  if (carregando) return null;
   return (
-    <Painel
-      titulo="Provedor de pagamento"
-      subtitulo={configAtiva ? 'Ativo: cobranças liberadas' : 'Inativo: cole a chave e ative para cobrar'}
-    >
+    <Painel titulo="Recebimento" subtitulo={provedor && ativo ? 'Cobranças liberadas' : 'Conecte sua conta para cobrar'}>
       <div className="flex flex-col gap-3">
-        <Select
-          label="Provedor"
-          size="sm"
-          aria-label="Provedor"
-          value={form.provedor}
-          onChange={(e) => setForm({ ...form, provedor: e.target.value, chave: '', segredoWebhook: '' })}
-          placeholder="Selecione..."
-          options={PROVEDORES.map((p) => ({ value: p.id, label: p.nome }))}
-        />
-
-        {form.provedor && (
-          <>
-            <Input
-              label={ajuda?.rotulo || 'Chave do provedor'}
-              type="password"
-              size="sm"
-              autoComplete="off"
-              value={form.chave}
-              onChange={(e) => setForm({ ...form, chave: e.target.value })}
-              placeholder={temChaveSalva ? 'Chave salva. Cole outra só se quiser trocar' : ajuda?.exemplo || 'Cole a chave aqui'}
-              error={erroChave || undefined}
-            />
-            {ajuda?.onde && <p className="m-0 text-xs text-[var(--text-muted)]">{ajuda.onde}</p>}
-            {temChaveSalva && !form.chave && (
-              <p className="m-0 text-xs text-[var(--success-text)] inline-flex items-center gap-1.5">
-                <Lock size={11} aria-hidden="true" /> Chave salva e cifrada.
-              </p>
-            )}
-          </>
-        )}
-
-        <p className="m-0 text-xs text-[var(--text-muted)] inline-flex items-center gap-1.5">
-          <Lock size={11} aria-hidden="true" /> O Pix cai na conta dona da chave. Ela fica cifrada e não aparece de novo na tela.
+        <p className="m-0 text-[13px] text-[var(--text-secondary)]">
+          {provedor
+            ? `Conta conectada: ${NOME_PROVEDOR[provedor] || provedor}${ativo ? '' : ' (desligada)'}.`
+            : 'Nenhuma conta conectada ainda. Use a conta que você já tem no Mercado Pago, Asaas ou Pagar.me.'}
         </p>
-
-        <div className="flex items-center justify-between gap-3">
-          <label className="inline-flex items-center gap-2 text-[13px] text-[var(--text-secondary)] cursor-pointer">
-            <input
-              type="checkbox"
-              checked={form.ativo}
-              onChange={(e) => setForm({ ...form, ativo: e.target.checked })}
-            />
-            Ativo
-          </label>
-          <Button variant="primary" size="sm" onClick={onSalvar} loading={salvando} disabled={!form.provedor} className="h-9">
-            Salvar configuração
-          </Button>
-        </div>
+        <Link
+          to="/app/configuracoes?secao=recebimento"
+          className="inline-flex items-center justify-center h-9 px-3 rounded-lg border border-[var(--border-main)] text-[13px] font-semibold text-[var(--text-main)] hover:border-[var(--primary)]"
+        >
+          {provedor ? 'Trocar conta ou chave' : 'Conectar conta'}
+        </Link>
       </div>
     </Painel>
   );
 }
-
-const AJUDA_CHAVE = {
-  MERCADO_PAGO: {
-    rotulo: 'Access Token do Mercado Pago',
-    exemplo: 'APP_USR-...',
-    onde: 'No Mercado Pago: Suas integrações › sua aplicação › Credenciais de produção › Access Token. Não use a Public Key.',
-  },
-  ASAAS: {
-    rotulo: 'Chave de API do Asaas',
-    exemplo: '$aact_...',
-    onde: 'No Asaas: Integrações › Chave de API.',
-  },
-  PAGARME: {
-    rotulo: 'Chave secreta do Pagar.me',
-    exemplo: 'sk_...',
-    onde: 'No Pagar.me: Configurações › Chaves › Chave secreta.',
-  },
-};
 
 // --- Drawer "Nova cobrança" ---
 function NovaCobrancaDrawer({ aberto, onClose, onCriada, exigeCpf = false }) {

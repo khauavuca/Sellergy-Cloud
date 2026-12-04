@@ -163,8 +163,8 @@ export default function AdminIntegracoesPage() {
             )}
             <Painel titulo="Ficam em cada cliente">
               <div className="flex flex-col gap-2.5 text-[13px] text-[var(--text-secondary)] leading-relaxed">
-                <p className="m-0"><strong className="text-[var(--text-main)]">Pagamento</strong> (Mercado Pago, Asaas, Pagar.me): o Pix cai na conta de quem é dono da chave.</p>
-                <p className="m-0"><strong className="text-[var(--text-main)]">WhatsApp oficial</strong>: cada cliente usa o app dele na Meta. Ele mesmo cola os dados na tela Bots, ou você cadastra em Clientes › Integrações.</p>
+                <p className="m-0"><strong className="text-[var(--text-main)]">Pagamento</strong> (Mercado Pago, Asaas, Pagar.me): o próprio cliente cola a chave em Configurações › Integrações. O Pix cai na conta dele.</p>
+                <p className="m-0"><strong className="text-[var(--text-main)]">WhatsApp oficial</strong>: cada cliente usa o app dele na Meta. Ele mesmo cola os dados na tela Bots.</p>
                 <Link to="/admin/clientes" className="text-[13px] font-semibold">Ir para Clientes</Link>
               </div>
             </Painel>

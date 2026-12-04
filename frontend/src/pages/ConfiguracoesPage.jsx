@@ -4,7 +4,7 @@ import clsx from 'clsx';
 import {
   Sun, Moon, Upload, ImageIcon, Trash2, Save, Building2, AlertCircle, Clock, Bell,
   Users, CreditCard, LayoutGrid, CalendarDays, BellRing, Link2, MessageCircle,
-  BookOpen, RotateCcw, Receipt, FileUp, Palette, ArrowUpRight
+  BookOpen, RotateCcw, Receipt, FileUp, Palette, ArrowUpRight, Wallet
 } from 'lucide-react';
 import api from '../services/api';
 import { reduzirImagem } from '../utils/reduzirImagem';
@@ -17,6 +17,7 @@ import { useUiStore } from '../store/ui.store';
 import { useResumoConta } from '../components/conta/useResumoConta';
 import ProntidaoNegocio from '../components/configuracoes/ProntidaoNegocio';
 import BlocoOnline from '../components/configuracoes/BlocoOnline';
+import BlocoRecebimento from '../components/configuracoes/BlocoRecebimento';
 import {
   BlocoLembretes, BlocoLinkAgendamento, PreviaLembrete, LinhaOpcao
 } from '../components/configuracoes/BlocosAtendimento';
@@ -50,6 +51,7 @@ export default function ConfiguracoesPage() {
   const podeVerCatalogo = !!user?.modulosLiberados?.CATALOGO;
   const temAgenda = !!user?.modulosLiberados?.AGENDA;
   const temVendas = !!user?.modulosLiberados?.VENDAS;
+  const temPagamentos = !!user?.modulosLiberados?.PAGAMENTOS;
 
   // Monta o menu (só com o que esta conta tem).
   const grupos = [
@@ -69,7 +71,6 @@ export default function ConfiguracoesPage() {
         temAgenda && { id: 'agenda', rotulo: 'Agenda e sinal', icone: CalendarDays },
         temAgenda && { id: 'lembretes', rotulo: 'Lembretes', icone: BellRing },
         (temAgenda || temVendas) && { id: 'link', rotulo: 'Agenda e loja online', icone: Link2 },
-        { href: '/app/bots', rotulo: 'WhatsApp e bot', icone: MessageCircle },
       ].filter(Boolean),
     },
     {
@@ -77,9 +78,16 @@ export default function ConfiguracoesPage() {
       itens: [
         { id: 'catalogo', rotulo: 'Catálogo', icone: BookOpen },
         { id: 'devolucao', rotulo: 'Devoluções e aluguel', icone: RotateCcw },
-        { href: '/app/fiscal/ativar', rotulo: 'Nota fiscal', icone: Receipt },
         { href: '/app/importar', rotulo: 'Importar planilha', icone: FileUp },
-      ],
+      ].filter(Boolean),
+    },
+    {
+      titulo: 'Integrações',
+      itens: [
+        temPagamentos && { id: 'recebimento', rotulo: 'Pagamento (Pix)', icone: Wallet },
+        { href: '/app/bots', rotulo: 'WhatsApp e bot', icone: MessageCircle },
+        { href: '/app/fiscal/ativar', rotulo: 'Nota fiscal', icone: Receipt },
+      ].filter(Boolean),
     },
     {
       titulo: 'Sistema',
@@ -163,6 +171,14 @@ export default function ConfiguracoesPage() {
             )
           )}
 
+          {secao === 'recebimento' && (
+            podeEditarOperacao ? (
+              <BlocoRecebimento toast={toast} />
+            ) : (
+              <AvisoPainel titulo="Recebimento">Apenas o dono da conta ou administradores podem conectar a conta de recebimento.</AvisoPainel>
+            )
+          )}
+
           {secao === 'catalogo' && (
             podeVerCatalogo ? (
               <BlocoCatalogo toast={toast} />
@@ -203,7 +219,12 @@ export default function ConfiguracoesPage() {
 }
 
 // Dica da coluna direita, por seção.
+function abrirSecaoRecebimento(navigate) {
+  navigate('/app/configuracoes?secao=recebimento');
+}
+
 const AJUDA = {
+  recebimento: { titulo: 'Como funciona', texto: 'Você usa a conta que já tem no Mercado Pago, Asaas ou Pagar.me. O sistema gera o Pix por ela, o dinheiro cai direto nessa conta e a cobrança se confirma sozinha quando o cliente paga. As taxas são as do seu provedor.' },
   negocio: { titulo: 'Onde isso aparece', texto: 'O nome e a logo substituem "Sellergy Cloud" no menu lateral que você e a sua equipe veem. Sua foto e seus dados pessoais ficam em Meu perfil.' },
   horario: { titulo: 'Pra que serve', texto: 'Define quando a loja está aberta. O bot do WhatsApp atende 24 h; o caixa automático do bot fecha e reabre às 00:01 todos os dias.' },
   modulos: { titulo: 'Quem libera', texto: 'Os módulos são liberados pelo administrador conforme o seu plano. Pra trocar de plano, abra Meu plano.' },
@@ -870,7 +891,7 @@ function BlocoAgendaSinal({ toast }) {
                 <AlertCircle size={16} className="flex-shrink-0 mt-0.5" aria-hidden="true" />
                 <div className="text-[13px]">
                   O recebimento por Pix ainda não está configurado, então nenhum sinal é cobrado (os horários são marcados normalmente).{' '}
-                  <button type="button" className="font-semibold underline min-h-[44px]" onClick={() => navigate('/app/pagamentos')}>Configurar em Pagamentos</button>
+                  <button type="button" className="font-semibold underline min-h-[44px]" onClick={() => abrirSecaoRecebimento(navigate)}>Configurar o recebimento</button>
                 </div>
               </div>
             )}

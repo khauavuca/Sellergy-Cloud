@@ -146,7 +146,7 @@ export default function AgendaPage() {
         toast.success(`Agendamento criado. Sinal de ${fmtBRL(r.data.sinal.valor)} enviado por Pix; vence às ${fmtHora(r.data.sinal.expiraEm)}.`);
       } else if (r.data?.sinalMotivo) {
         const motivos = {
-          SEM_PAGAMENTO: 'sem sinal: o recebimento por Pix não está configurado em Pagamentos',
+          SEM_PAGAMENTO: 'sem sinal: o recebimento por Pix não está configurado (Configurações › Integrações)',
           MUITO_PERTO: 'sem sinal: o horário está muito perto pra esperar o Pix',
           SEM_SINAL: 'sem sinal: o valor ficou abaixo de R$ 1,00',
           FALHA_COBRANCA: 'sem sinal: não foi possível gerar o Pix agora',

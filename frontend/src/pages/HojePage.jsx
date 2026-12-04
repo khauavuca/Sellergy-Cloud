@@ -112,7 +112,7 @@ function CobrarRapido({ pagamentoConfigurado, exigeCpf = false, aoMudar }) { // 
     return (
       <Painel titulo="Cobrar rápido" subtitulo="Pix na hora, com QR Code">
         <p className="m-0 text-[13px] text-[var(--text-secondary)]">Pra gerar Pix na hora, ative o recebimento por Pix uma vez.</p>
-        <Link to="/app/pagamentos" className="mt-3 inline-flex items-center justify-center h-10 px-4 rounded-lg bg-[var(--primary)] text-[var(--text-on-primary)] text-sm font-semibold">
+        <Link to="/app/configuracoes?secao=recebimento" className="mt-3 inline-flex items-center justify-center h-10 px-4 rounded-lg bg-[var(--primary)] text-[var(--text-on-primary)] text-sm font-semibold">
           Ativar Pix
         </Link>
       </Painel>

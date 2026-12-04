@@ -21,7 +21,7 @@ const PASSOS = Object.freeze({
   primeiroAgendamento: { titulo: 'Marque o primeiro atendimento', rota: '/app/agenda', concluido: (c) => c.agendamentos > 0 },
   primeiraVenda: { titulo: 'Registre a primeira venda', rota: '/app/vendas', concluido: (c) => c.vendas > 0 },
   whatsapp: { titulo: 'Conecte o WhatsApp do negócio', rota: '/app/bots', concluido: (c) => c.whatsappConectado },
-  pagamento: { titulo: 'Ative o recebimento por Pix e link', rota: '/app/pagamentos', concluido: (c) => c.pagamentoConfigurado },
+  pagamento: { titulo: 'Ative o recebimento por Pix e link', rota: '/app/configuracoes?secao=recebimento', concluido: (c) => c.pagamentoConfigurado },
   linkAgendamento: { titulo: 'Divulgue seu link de agendamento', rota: '/app/agenda', concluido: (c) => c.agendamentosPeloLink > 0 },
 });
 

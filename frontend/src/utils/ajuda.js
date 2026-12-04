@@ -34,7 +34,6 @@ const POR_ROTA = {
   '/app/financeiro/categorias': 'financeiro/',
   '/app/comissoes': 'financeiro/calcular-comissoes',
   '/app/pagamentos': 'pagamentos/cobrar-pelo-sistema',
-  '/app/recebimentos': 'pagamentos/abrir-conta-de-recebimento',
   '/app/fiscal': 'fiscal/emitir-nota-fiscal',
   '/app/fiscal/ativar': 'fiscal/configurar-nota-fiscal',
   '/app/relatorios': 'relatorios/',
