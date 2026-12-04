@@ -21,3 +21,13 @@ test('avisoFormatoMercadoPago aceita Access Token e recusa Public Key', () => {
   assert.ok(avisoFormatoMercadoPago('APP_USR-pub'.replace('APP_USR-', '')));
   assert.ok(avisoFormatoMercadoPago('abc123clientsecret'));
 });
+
+test('mascararChave mostra so o comeco e o fim', () => {
+  const { mascararChave } = require('./chaveDoCliente');
+  const m = mascararChave('APP_USR-1234567890-abcdefghij-wxyz');
+  assert.ok(m.startsWith('APP_USR-12'));
+  assert.ok(m.endsWith('wxyz'));
+  assert.ok(!m.includes('567890'));
+  assert.strictEqual(mascararChave('curta12'), '••••••12');
+  assert.strictEqual(mascararChave(''), null);
+});

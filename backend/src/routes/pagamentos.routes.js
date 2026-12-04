@@ -42,14 +42,11 @@ roteador.get('/config', async (req, res) => {
     });
     // exigeCpfCnpj: a tela de Nova cobranca mostra o campo CPF/CNPJ (Asaas).
     // Quais provedores ja tem chave guardada (a tela mostra "chave salva" sem o segredo).
-    const chaves = await prisma.credencial.findMany({
-      where: { clienteId: req.usuario.clienteId, tipo: { in: Object.values(TIPO_CREDENCIAL_POR_PROVEDOR) } },
-      select: { tipo: true },
-    });
-    const tiposComChave = new Set(chaves.map((c) => c.tipo));
-    const provedoresComChave = PROVEDORES.filter((p) => tiposComChave.has(TIPO_CREDENCIAL_POR_PROVEDOR[p]));
-    if (!config) return res.json({ provedor: null, credencialId: null, ativo: false, provedoresComChave });
-    res.json({ ...config, exigeCpfCnpj: exigeCpfCnpj(config.provedor), provedoresComChave });
+    // chavesMascaradas: so o comeco e o fim de cada chave, pra tela mostrar qual esta salva.
+    const chavesMascaradas = await chaveDoCliente.chavesMascaradas(req.usuario.clienteId);
+    const provedoresComChave = PROVEDORES.filter((p) => chavesMascaradas[p]);
+    if (!config) return res.json({ provedor: null, credencialId: null, ativo: false, provedoresComChave, chavesMascaradas });
+    res.json({ ...config, exigeCpfCnpj: exigeCpfCnpj(config.provedor), provedoresComChave, chavesMascaradas });
   } catch (e) {
     console.error('[pagamentos/config get]', e);
     res.status(500).json({ erro: 'Erro ao carregar configuracao de pagamento.' });
@@ -113,7 +110,8 @@ roteador.put('/config', async (req, res) => {
       update: dados,
       select: { provedor: true, credencialId: true, ativo: true, atualizadoEm: true },
     });
-    res.json({ ...config, chaveConfigurada: !!config.credencialId, contaProvedor });
+    const mascaras = await chaveDoCliente.chavesMascaradas(clienteId);
+    res.json({ ...config, chaveConfigurada: !!config.credencialId, contaProvedor, chaveMascarada: mascaras[provedor] || null });
   } catch (e) {
     console.error('[pagamentos/config put]', e);
     res.status(500).json({ erro: 'Erro ao salvar configuracao de pagamento.' });

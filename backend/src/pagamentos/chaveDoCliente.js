@@ -3,7 +3,7 @@
 // (rota com papel privilegiado). A chave vai cifrada pro cofre; nunca volta pra tela.
 
 const prisma = require('../prisma');
-const { cifrarPayload } = require('../cripto/cofreCredenciais');
+const { cifrarPayload, decifrarPayload } = require('../cripto/cofreCredenciais');
 const { validarPayload, SCHEMA_POR_TIPO } = require('../credenciaisCore');
 const { TIPO_CREDENCIAL_POR_PROVEDOR } = require('../adapters/pagamento');
 const { fetchComRetentativa } = require('../utils/httpSeguro');
@@ -82,4 +82,33 @@ async function gravarChave({ clienteId, provedor, tipo, payload, usuarioId }) {
   return nova.id;
 }
 
-module.exports = { montarPayload, avisoFormatoMercadoPago, testarChave, gravarChave };
+/** Regra pura: mostra so o comeco e o fim da chave (APP_USR-12•••••abcd). */
+function mascararChave(chave) {
+  const c = String(chave || '');
+  if (!c) return null;
+  if (c.length <= 12) return `••••••${c.slice(-2)}`;
+  return `${c.slice(0, 10)}••••••${c.slice(-4)}`;
+}
+
+/** { MERCADO_PAGO: 'APP_USR-12••••••abcd', ... } das chaves que o cliente ja salvou. */
+async function chavesMascaradas(clienteId) {
+  const tipos = Object.values(TIPO_CREDENCIAL_POR_PROVEDOR);
+  const linhas = await prisma.credencial.findMany({
+    where: { clienteId, tipo: { in: tipos } }, orderBy: { criadoEm: 'desc' },
+  });
+  const saida = {};
+  for (const [provedor, tipo] of Object.entries(TIPO_CREDENCIAL_POR_PROVEDOR)) {
+    const linha = linhas.find((l) => l.tipo === tipo);
+    if (!linha || saida[provedor]) continue;
+    try {
+      const dados = decifrarPayload(clienteId, linha);
+      const campo = SCHEMA_POR_TIPO[tipo].obrigatorios[0];
+      saida[provedor] = mascararChave(dados?.[campo]) || '••••••';
+    } catch {
+      saida[provedor] = '••••••';
+    }
+  }
+  return saida;
+}
+
+module.exports = { montarPayload, avisoFormatoMercadoPago, testarChave, gravarChave, mascararChave, chavesMascaradas };

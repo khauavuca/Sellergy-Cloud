@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import clsx from 'clsx';
-import { Lock, CheckCircle2, ExternalLink } from 'lucide-react';
+import { Lock, CheckCircle2, ExternalLink, Pencil } from 'lucide-react';
 import pagamentosService from '../../services/pagamentosService';
 import { Button, Input, Badge, Switch, Painel } from '../ui';
 
@@ -58,12 +58,15 @@ export default function BlocoRecebimento({ toast }) {
   const [chave, setChave] = useState('');
   const [ativo, setAtivo] = useState(true);
   const [erroChave, setErroChave] = useState(null);
+  const [mascaras, setMascaras] = useState({});
+  const [editando, setEditando] = useState(false);
 
   useEffect(() => {
     pagamentosService.obterConfig()
       .then((cfg) => {
         setSalvo({ provedor: cfg?.provedor || '', ativo: !!cfg?.ativo });
         setComChave(cfg?.provedoresComChave || []);
+        setMascaras(cfg?.chavesMascaradas || {});
         setProvedor(cfg?.provedor || '');
         setAtivo(cfg?.provedor ? !!cfg.ativo : true);
       })
@@ -73,11 +76,14 @@ export default function BlocoRecebimento({ toast }) {
 
   const info = PROVEDORES_PAGAMENTO.find((p) => p.id === provedor);
   const temChaveSalva = !!provedor && comChave.includes(provedor);
+  const travada = temChaveSalva && !editando;
+  const mascara = mascaras[provedor] || '••••••';
 
   const escolher = (id) => {
     setProvedor(id);
     setChave('');
     setErroChave(null);
+    setEditando(false);
   };
 
   const salvar = async () => {
@@ -92,7 +98,9 @@ export default function BlocoRecebimento({ toast }) {
       const r = await pagamentosService.salvarConfig({ provedor, ativo, chave });
       setSalvo({ provedor: r.provedor, ativo: !!r.ativo });
       if (r.chaveConfigurada) setComChave((l) => (l.includes(provedor) ? l : [...l, provedor]));
+      if (r.chaveMascarada) setMascaras((m) => ({ ...m, [provedor]: r.chaveMascarada }));
       setChave('');
+      setEditando(false);
       toast.success(r.contaProvedor ? `Chave conferida (conta ${r.contaProvedor}). Recebimento salvo.` : 'Recebimento salvo.');
     } catch (e) {
       const msg = e.response?.data?.erro || 'Não deu pra salvar. Tente de novo.';
@@ -146,28 +154,51 @@ export default function BlocoRecebimento({ toast }) {
             </div>
           </div>
 
-          {info && (
+          {info && travada && (
             <div>
-              <p className="m-0 mb-2 text-[13px] font-semibold text-[var(--text-main)]">2. Cole o {info.rotulo}</p>
+              <p className="m-0 mb-2 text-[13px] font-semibold text-[var(--text-main)]">2. {info.rotulo}</p>
+              <div className="flex items-center gap-2">
+                <div className="flex-1 min-w-0 h-11 px-3 flex items-center gap-2 rounded-lg border border-[var(--border-main)] bg-[var(--bg-subtle)]">
+                  <Lock size={13} className="text-[var(--text-muted)] flex-shrink-0" aria-hidden="true" />
+                  <span className="font-mono text-[13px] text-[var(--text-main)] truncate" aria-label="Chave salva">{mascara}</span>
+                </div>
+                <Button variant="secondary" icon={Pencil} onClick={() => setEditando(true)} className="h-11">Editar</Button>
+              </div>
+              <p className="m-0 mt-2 text-xs text-[var(--text-muted)]">Chave salva e cifrada. Só o começo e o fim aparecem aqui.</p>
+            </div>
+          )}
+
+          {info && !travada && (
+            <div>
+              <p className="m-0 mb-2 text-[13px] font-semibold text-[var(--text-main)]">2. {temChaveSalva ? `Trocar o ${info.rotulo}` : `Cole o ${info.rotulo}`}</p>
               <ol className="m-0 mb-3 pl-5 text-[13px] text-[var(--text-secondary)] flex flex-col gap-1">
                 {info.passos.map((t) => <li key={t}>{t}</li>)}
               </ol>
               <a href={info.link} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--primary)] mb-3">
                 Abrir o {info.nome} <ExternalLink size={12} aria-hidden="true" />
               </a>
+              {temChaveSalva && (
+                <p className="m-0 mb-2 text-xs text-[var(--text-muted)]">
+                  Chave atual: <span className="font-mono text-[var(--text-main)]">{mascara}</span>
+                </p>
+              )}
               <Input
-                label={info.rotulo}
+                label={temChaveSalva ? `Novo ${info.rotulo}` : info.rotulo}
                 type="password"
                 autoComplete="off"
                 value={chave}
                 onChange={(e) => setChave(e.target.value)}
-                placeholder={temChaveSalva ? 'Chave salva. Cole outra só se quiser trocar' : info.exemplo}
+                placeholder={temChaveSalva ? mascara : info.exemplo}
                 error={erroChave || undefined}
               />
-              <p className="m-0 mt-2 text-xs text-[var(--text-muted)] inline-flex items-center gap-1.5">
-                <Lock size={11} aria-hidden="true" />
-                {temChaveSalva && !chave ? 'Chave salva e cifrada. Ela não aparece de novo na tela.' : 'A chave fica cifrada e não aparece de novo na tela.'}
-              </p>
+              <div className="mt-2 flex items-center justify-between gap-2">
+                <p className="m-0 text-xs text-[var(--text-muted)] inline-flex items-center gap-1.5">
+                  <Lock size={11} aria-hidden="true" /> A chave fica cifrada e não aparece inteira de novo.
+                </p>
+                {temChaveSalva && (
+                  <Button variant="ghost" size="sm" onClick={() => { setEditando(false); setChave(''); setErroChave(null); }}>Cancelar</Button>
+                )}
+              </div>
             </div>
           )}
 
@@ -177,7 +208,7 @@ export default function BlocoRecebimento({ toast }) {
                 <Switch checked={ativo} onChange={setAtivo} aria-label="Cobranças ativas" />
                 3. Cobranças ativas
               </label>
-              <Button variant="primary" onClick={salvar} loading={salvando}>Salvar e conferir</Button>
+              <Button variant="primary" onClick={salvar} loading={salvando}>{chave.trim() ? 'Salvar e conferir' : 'Salvar'}</Button>
             </div>
           )}
 
