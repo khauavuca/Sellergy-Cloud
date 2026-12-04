@@ -11,11 +11,13 @@
 const consultarEstoque = require('./consultarEstoque');
 const gerarCobrancaPix = require('./gerarCobrancaPix');
 const enviarCatalogo = require('./enviarCatalogo');
+const agendar = require('./agendar');
 
 const REGISTRO = {
   [consultarEstoque.chave]: consultarEstoque,
   [gerarCobrancaPix.chave]: gerarCobrancaPix,
   [enviarCatalogo.chave]: enviarCatalogo,
+  [agendar.chave]: agendar,
 };
 
 /**
@@ -26,7 +28,9 @@ const REGISTRO = {
  */
 function ferramentasDoBot(acoesPermitidas) {
   const chaves = Array.isArray(acoesPermitidas) ? acoesPermitidas : [];
-  const ativas = chaves.map((c) => REGISTRO[c]).filter(Boolean);
+  // Um modulo pode trazer varias ferramentas (ex.: AGENDAR = listar, horarios, marcar).
+  const ativas = chaves.map((c) => REGISTRO[c]).filter(Boolean)
+    .flatMap((m) => (Array.isArray(m.ferramentas) ? m.ferramentas : [m]));
 
   return {
     // undefined (nao []) quando nao ha nenhuma — o adapter so manda "tools" no

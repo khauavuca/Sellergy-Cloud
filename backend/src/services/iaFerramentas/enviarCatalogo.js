@@ -9,6 +9,7 @@ const { resolverPrecoVenda } = require('../../produto');
 const { montarHtml, renderizarPdf } = require('../catalogoPdf');
 const { upload, urlAssinada } = require('../../storage/minio');
 const { enviarDocumento } = require('../whatsappCloud');
+const { linksPublicos } = require('../linksPublicos');
 
 const chave = 'CATALOGO';
 
@@ -31,7 +32,7 @@ const definicao = {
   type: 'function',
   function: {
     name: 'enviar_catalogo',
-    description: 'Monta e envia o catalogo completo de produtos/servicos em PDF pro cliente. Use quando o cliente pedir pra ver o catalogo, os produtos, os precos, ou "o que voces vendem/fazem".',
+    description: 'Devolve o link do catalogo online (ou envia o PDF, se a loja nao tiver site) pro cliente. Use quando o cliente pedir pra ver o catalogo, os produtos, os precos, ou "o que voces vendem/fazem".',
     parameters: { type: 'object', properties: {}, required: [] },
   },
 };
@@ -41,6 +42,13 @@ const definicao = {
  * @param {{clienteId:string, botId:string, phoneNumberId:string, token:string, telefoneCliente:string}} contexto
  */
 async function executar(_argumentos, { clienteId, phoneNumberId, token, telefoneCliente }) {
+  // Loja online no ar: manda o link do site (funciona em qualquer canal,
+  // inclusive QR Code). O PDF fica so pra quem nao tem a loja online.
+  const { catalogo } = await linksPublicos(clienteId).catch(() => ({ catalogo: null }));
+  if (catalogo) {
+    return { sucesso: true, link: catalogo, instrucao: 'Mande este link na resposta pro cliente ver os produtos e fazer o pedido.' };
+  }
+
   if (!phoneNumberId || !token || !telefoneCliente) {
     // Contexto de envio ausente (ex.: chamado fora de um webhook real, como
     // em testes) — nao tenta enviar, devolve erro tratavel.
