@@ -28,6 +28,7 @@ const EMPRESA_VAZIA = {
 const mascaraCnpj = (v) => String(v || '').replace(/\D/g, '').slice(0, 14)
   .replace(/^(\d{2})(\d)/, '$1.$2').replace(/^(\d{2})\.(\d{3})(\d)/, '$1.$2.$3')
   .replace(/\.(\d{3})(\d)/, '.$1/$2').replace(/(\d{4})(\d)/, '$1-$2');
+const mascaraCep = (v) => String(v || '').replace(/\D/g, '').slice(0, 8).replace(/^(\d{5})(\d)/, '$1-$2');
 const fmtData = (d) => (d ? new Date(d).toLocaleDateString('pt-BR') : '');
 const erroDe = (e, padrao) => e?.response?.data?.erro || padrao;
 
@@ -115,8 +116,13 @@ export default function AssistenteFiscalPage() {
   const [erroCarga, setErroCarga] = useState(null);
   const [passo, setPasso] = useState(1);
   const [empresa, setEmpresa] = useState(EMPRESA_VAZIA);
-  const [config, setConfig] = useState({ serie: '1', proximoNumero: '1', csc: '', cscId: '', emitirAutomatico: false });
+  const [config, setConfig] = useState({
+    serie: '1', proximoNumero: '1', csc: '', cscId: '', emitirAutomatico: false,
+    itemListaServico: '', aliquotaIss: '', ncmPadrao: '', cfopPadrao: '5102',
+  });
   const [camposErro, setCamposErro] = useState([]);
+  const [mensagensErro, setMensagensErro] = useState({});
+  const topoRef = useRef(null);
   const [salvando, setSalvando] = useState(false);
   const [arquivo, setArquivo] = useState(null);
   const [senhaCert, setSenhaCert] = useState('');
@@ -136,6 +142,7 @@ export default function AssistenteFiscalPage() {
         ...EMPRESA_VAZIA,
         ...Object.fromEntries(Object.keys(EMPRESA_VAZIA).map((k) => [k, c[k] ?? ''])),
         cnpj: mascaraCnpj(c.cnpj || e.sugestaoCnpj || ''),
+        cep: mascaraCep(c.cep || ''),
         credencialId: c.credencialId || e.emissores?.[0]?.credencialId || '',
       });
       setConfig({
@@ -144,6 +151,10 @@ export default function AssistenteFiscalPage() {
         csc: c.temCsc ? c.csc : '',
         cscId: c.cscId || '',
         emitirAutomatico: c.emitirAutomatico === true,
+        itemListaServico: c.tributacao?.itemListaServico || '',
+        aliquotaIss: c.tributacao?.aliquotaIss != null ? String(c.tributacao.aliquotaIss).replace('.', ',') : '',
+        ncmPadrao: c.tributacao?.ncmPadrao || '',
+        cfopPadrao: c.tributacao?.cfopPadrao || '5102',
       });
     }
   }, []);
@@ -163,19 +174,28 @@ export default function AssistenteFiscalPage() {
     carregar();
   }, [carregar]);
 
+  useEffect(() => {
+    topoRef.current?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+  }, [passo]);
+
+  const limparErros = () => { setCamposErro([]); setMensagensErro({}); };
+
   const tratarErro = (e, padrao) => {
     const d = e?.response?.data;
     if (d?.codigo === 'PLANO_SEM_RECURSO') toast.error('Nota fiscal está no plano Profissional e no Negócio.');
     else toast.error(d?.erro || padrao);
     setCamposErro(Array.isArray(d?.campos) ? d.campos : []);
+    setMensagensErro(d?.mensagens && typeof d.mensagens === 'object' ? d.mensagens : {});
   };
 
   const salvarEmpresa = async () => {
     setSalvando(true);
-    setCamposErro([]);
+    limparErros();
     try {
       const r = await api.put('/fiscal/assistente/empresa', { ...empresa, credencialId: empresa.credencialId || undefined });
       aplicarEstado(r.data);
+      if (r.data?.config?.municipio) setEmpresa((x) => ({ ...x, municipio: r.data.config.municipio }));
+      toast.success('Dados da empresa salvos.');
       setPasso(2);
     } catch (e) {
       tratarErro(e, 'Não foi possível salvar.');
@@ -208,11 +228,12 @@ export default function AssistenteFiscalPage() {
 
   const salvarConfig = async () => {
     setSalvando(true);
-    setCamposErro([]);
+    limparErros();
     try {
       const r = await api.put('/fiscal/assistente/configuracao', config);
       aplicarEstado(r.data);
       setConfig((c) => ({ ...c, csc: r.data.config?.temCsc ? r.data.config.csc : '' }));
+      toast.success('Configuração salva.');
       setPasso(4);
     } catch (e) {
       tratarErro(e, 'Não foi possível salvar.');
@@ -261,8 +282,18 @@ export default function AssistenteFiscalPage() {
 
   const pend = estado.pendencias;
   const feitos = [!pend.empresa.length, !pend.certificado.length, !pend.configuracao.length, estado.ativo];
-  const setE = (k) => (e) => setEmpresa((x) => ({ ...x, [k]: k === 'cnpj' ? mascaraCnpj(e.target.value) : e.target.value }));
-  const err = (k) => (camposErro.includes(k) ? 'Confira este campo' : undefined);
+  const tirarErro = (k) => {
+    if (!camposErro.includes(k)) return;
+    setCamposErro((l) => l.filter((x) => x !== k));
+    setMensagensErro((m) => { const n = { ...m }; delete n[k]; return n; });
+  };
+  const setE = (k) => (e) => {
+    const v = e.target.value;
+    tirarErro(k);
+    setEmpresa((x) => ({ ...x, [k]: k === 'cnpj' ? mascaraCnpj(v) : k === 'cep' ? mascaraCep(v) : v }));
+  };
+  const setC = (k) => (e) => { tirarErro(k); setConfig((c) => ({ ...c, [k]: e.target.value })); };
+  const err = (k) => (camposErro.includes(k) ? (mensagensErro[k] || 'Confira este campo.') : undefined);
   const tipos = estado.tipos || [];
   const qtdFeitos = feitos.filter(Boolean).length;
   const faltaPorPasso = [pend.empresa, pend.certificado, pend.configuracao, [...pend.emissor, 'nota de teste e ativação']];
@@ -320,6 +351,7 @@ export default function AssistenteFiscalPage() {
 
   return (
     <Pagina>
+      <span ref={topoRef} aria-hidden="true" className="block -mt-4 h-0" />
       <p className="text-[13px] text-[var(--text-muted)]">
         Faça uma vez. Depois a nota sai sozinha em cada venda paga.{' '}
         <Link to="/app/fiscal" className="font-semibold text-[var(--primary)] hover:underline">Ver notas fiscais</Link>
@@ -351,15 +383,15 @@ export default function AssistenteFiscalPage() {
                   {estado.regimes.map((r) => <option key={r} value={r}>{r}</option>)}
                 </select>
               </Campo>
-              <Campo id="f-razao" rotulo="Razão social" erro={err('razaoSocial')}><input id="f-razao" className={classeCampo(err('razaoSocial'))} value={empresa.razaoSocial} onChange={setE('razaoSocial')} /></Campo>
-              <Campo id="f-fantasia" rotulo="Nome fantasia (opcional)"><input id="f-fantasia" className={classeCampo()} value={empresa.nomeFantasia} onChange={setE('nomeFantasia')} /></Campo>
+              <Campo id="f-razao" rotulo="Razão social" erro={err('razaoSocial')}><input id="f-razao" className={classeCampo(err('razaoSocial'))} value={empresa.razaoSocial} onChange={setE('razaoSocial')} placeholder="Ex.: Studio Bella Estética Ltda" autoComplete="organization" /></Campo>
+              <Campo id="f-fantasia" rotulo="Nome fantasia (opcional)"><input id="f-fantasia" className={classeCampo()} value={empresa.nomeFantasia} onChange={setE('nomeFantasia')} placeholder="Ex.: Studio Bella" /></Campo>
               {tipos.includes('NFSE') && (
-                <Campo id="f-im" rotulo="Inscrição municipal" ajuda="Está no alvará ou no site da prefeitura."><input id="f-im" className={classeCampo()} value={empresa.inscricaoMunicipal} onChange={setE('inscricaoMunicipal')} /></Campo>
+                <Campo id="f-im" rotulo="Inscrição municipal" ajuda="Está no alvará ou no site da prefeitura." erro={err('inscricaoMunicipal')}><input id="f-im" className={classeCampo(err('inscricaoMunicipal'))} value={empresa.inscricaoMunicipal} onChange={setE('inscricaoMunicipal')} placeholder="Ex.: 1234567" /></Campo>
               )}
               {tipos.includes('NFCE') && (
-                <Campo id="f-ie" rotulo="Inscrição estadual" ajuda='Se não tiver, escreva "ISENTO".'><input id="f-ie" className={classeCampo()} value={empresa.inscricao} onChange={setE('inscricao')} /></Campo>
+                <Campo id="f-ie" rotulo="Inscrição estadual" ajuda='Se não tiver, escreva "ISENTO".' erro={err('inscricao')}><input id="f-ie" className={classeCampo(err('inscricao'))} value={empresa.inscricao} onChange={setE('inscricao')} placeholder="Só números ou ISENTO" /></Campo>
               )}
-              <Campo id="f-email" rotulo="E-mail da empresa (opcional)" erro={err('emailEmitente')}><input id="f-email" type="email" className={classeCampo(err('emailEmitente'))} value={empresa.emailEmitente} onChange={setE('emailEmitente')} /></Campo>
+              <Campo id="f-email" rotulo="E-mail da empresa (opcional)" erro={err('emailEmitente')}><input id="f-email" type="email" className={classeCampo(err('emailEmitente'))} value={empresa.emailEmitente} onChange={setE('emailEmitente')} placeholder="contato@suaempresa.com.br" autoComplete="email" /></Campo>
               {estado.emissores.length > 1 && (
                 <Campo id="f-emissor" rotulo="Emissor da nota">
                   <select id="f-emissor" className={classeCampo()} value={empresa.credencialId} onChange={setE('credencialId')}>
@@ -371,15 +403,15 @@ export default function AssistenteFiscalPage() {
             <div className="px-4 pb-4">
               <p className="text-xs font-semibold text-[var(--text-muted)] mb-2.5">Endereço</p>
               <div className="grid gap-3.5" style={grade(220)}>
-                <Campo id="f-cep" rotulo="CEP" erro={err('cep')}><input id="f-cep" inputMode="numeric" className={classeCampo(err('cep'))} value={empresa.cep} onChange={setE('cep')} /></Campo>
-                <Campo id="f-log" rotulo="Rua / avenida" erro={err('logradouro')}><input id="f-log" className={classeCampo(err('logradouro'))} value={empresa.logradouro} onChange={setE('logradouro')} /></Campo>
+                <Campo id="f-cep" rotulo="CEP" erro={err('cep')}><input id="f-cep" inputMode="numeric" className={classeCampo(err('cep'))} value={empresa.cep} onChange={setE('cep')} placeholder="00000-000" autoComplete="postal-code" /></Campo>
+                <Campo id="f-log" rotulo="Rua / avenida" erro={err('logradouro')}><input id="f-log" className={classeCampo(err('logradouro'))} value={empresa.logradouro} onChange={setE('logradouro')} placeholder="Ex.: Avenida Goiás" /></Campo>
                 <div className="grid grid-cols-2 gap-3.5">
-                  <Campo id="f-num" rotulo="Número" erro={err('numero')}><input id="f-num" className={classeCampo(err('numero'))} value={empresa.numero} onChange={setE('numero')} /></Campo>
-                  <Campo id="f-comp" rotulo="Complemento"><input id="f-comp" className={classeCampo()} value={empresa.complemento} onChange={setE('complemento')} /></Campo>
+                  <Campo id="f-num" rotulo="Número" erro={err('numero')}><input id="f-num" className={classeCampo(err('numero'))} value={empresa.numero} onChange={setE('numero')} placeholder="Ex.: 120 ou S/N" /></Campo>
+                  <Campo id="f-comp" rotulo="Complemento"><input id="f-comp" className={classeCampo()} value={empresa.complemento} onChange={setE('complemento')} placeholder="Sala, loja, bloco…" /></Campo>
                 </div>
-                <Campo id="f-bairro" rotulo="Bairro"><input id="f-bairro" className={classeCampo()} value={empresa.bairro} onChange={setE('bairro')} /></Campo>
+                <Campo id="f-bairro" rotulo="Bairro" erro={err('bairro')}><input id="f-bairro" className={classeCampo(err('bairro'))} value={empresa.bairro} onChange={setE('bairro')} placeholder="Ex.: Setor Bueno" /></Campo>
                 <div className="grid grid-cols-[1fr_5.5rem] gap-3.5">
-                  <Campo id="f-mun" rotulo="Cidade" erro={err('municipio')}><input id="f-mun" className={classeCampo(err('municipio'))} value={empresa.municipio} onChange={setE('municipio')} /></Campo>
+                  <Campo id="f-mun" rotulo="Cidade" erro={err('municipio')}><input id="f-mun" className={classeCampo(err('municipio'))} value={empresa.municipio} onChange={setE('municipio')} placeholder="Ex.: Goiânia" /></Campo>
                   <Campo id="f-uf" rotulo="UF" erro={err('uf')}>
                     <select id="f-uf" className={classeCampo(err('uf'))} value={empresa.uf} onChange={setE('uf')}>
                       <option value="">--</option>
@@ -428,7 +460,7 @@ export default function AssistenteFiscalPage() {
                   <span className="text-[13px] text-[var(--text-secondary)] truncate max-w-full">{arquivo ? arquivo.name : 'Nenhum arquivo escolhido'}</span>
                 </div>
                 <Campo id="f-senha-cert" rotulo="Senha do certificado" className="max-w-sm">
-                  <input id="f-senha-cert" type="password" autoComplete="off" className={classeCampo()} value={senhaCert} onChange={(e) => setSenhaCert(e.target.value)} />
+                  <input id="f-senha-cert" type="password" autoComplete="off" className={classeCampo()} value={senhaCert} onChange={(e) => setSenhaCert(e.target.value)} placeholder="A senha que veio com o certificado" />
                 </Campo>
                 {erroCert && <p role="alert" className="text-[13px] text-[var(--danger-text)]">{erroCert}</p>}
                 <div>
@@ -445,16 +477,36 @@ export default function AssistenteFiscalPage() {
         {passo === 3 && (
           <Painel titulo="Como a nota sai" subtitulo="Série, numeração e emissão automática." acoes={<Badge variant="neutral">Passo 3 de 4</Badge>} semPadding>
             <div className="p-4 grid gap-3.5" style={grade(240)}>
-              <Campo id="f-serie" rotulo="Série" erro={err('serie')}><input id="f-serie" inputMode="numeric" className={classeCampo(err('serie'))} value={config.serie} onChange={(e) => setConfig((c) => ({ ...c, serie: e.target.value }))} /></Campo>
-              <Campo id="f-prox" rotulo="Próximo número" erro={err('proximoNumero')} ajuda="Se já emitia em outro sistema, continue de onde parou."><input id="f-prox" inputMode="numeric" className={classeCampo(err('proximoNumero'))} value={config.proximoNumero} onChange={(e) => setConfig((c) => ({ ...c, proximoNumero: e.target.value }))} /></Campo>
+              <Campo id="f-serie" rotulo="Série" erro={err('serie')}><input id="f-serie" inputMode="numeric" className={classeCampo(err('serie'))} value={config.serie} onChange={setC('serie')} placeholder="1" /></Campo>
+              <Campo id="f-prox" rotulo="Próximo número" erro={err('proximoNumero')} ajuda="Se já emitia em outro sistema, continue de onde parou."><input id="f-prox" inputMode="numeric" className={classeCampo(err('proximoNumero'))} value={config.proximoNumero} onChange={setC('proximoNumero')} placeholder="1" /></Campo>
               {tipos.includes('NFCE') && (
                 <Campo id="f-csc" rotulo="CSC da NFC-e" erro={err('csc')} ajuda="Código que a SEFAZ te deu, no site da SEFAZ do seu estado.">
-                  <input id="f-csc" autoComplete="off" className={classeCampo(err('csc'))} value={config.csc} onChange={(e) => setConfig((c) => ({ ...c, csc: e.target.value }))} />
+                  <input id="f-csc" autoComplete="off" className={classeCampo(err('csc'))} value={config.csc} onChange={setC('csc')} placeholder="Código de 16 a 36 letras e números" />
                 </Campo>
               )}
               {tipos.includes('NFCE') && (
                 <Campo id="f-csc-id" rotulo="ID do CSC" erro={err('cscId')} ajuda="O número que a SEFAZ mostra junto com o CSC (ex.: 000001).">
-                  <input id="f-csc-id" inputMode="numeric" autoComplete="off" className={classeCampo(err('cscId'))} value={config.cscId} onChange={(e) => setConfig((c) => ({ ...c, cscId: e.target.value }))} />
+                  <input id="f-csc-id" inputMode="numeric" autoComplete="off" className={classeCampo(err('cscId'))} value={config.cscId} onChange={setC('cscId')} placeholder="000001" />
+                </Campo>
+              )}
+              {tipos.includes('NFSE') && (
+                <Campo id="f-lc116" rotulo="Código do serviço (LC 116)" erro={err('itemListaServico')} ajuda="Peça ao contador. Ex.: 06.01 salão e barbearia, 06.02 estética.">
+                  <input id="f-lc116" inputMode="decimal" className={classeCampo(err('itemListaServico'))} value={config.itemListaServico} onChange={setC('itemListaServico')} placeholder="Ex.: 06.02" />
+                </Campo>
+              )}
+              {tipos.includes('NFSE') && (
+                <Campo id="f-iss" rotulo="Alíquota do ISS em % (opcional)" erro={err('aliquotaIss')} ajuda="Se não souber, deixe vazio e confirme com o contador.">
+                  <input id="f-iss" inputMode="decimal" className={classeCampo(err('aliquotaIss'))} value={config.aliquotaIss} onChange={setC('aliquotaIss')} placeholder="Ex.: 2" />
+                </Campo>
+              )}
+              {tipos.includes('NFCE') && (
+                <Campo id="f-ncm" rotulo="NCM dos produtos" erro={err('ncmPadrao')} ajuda="Código fiscal do tipo de produto que você mais vende. Peça ao contador.">
+                  <input id="f-ncm" inputMode="numeric" className={classeCampo(err('ncmPadrao'))} value={config.ncmPadrao} onChange={setC('ncmPadrao')} placeholder="Ex.: 3304.99.90" />
+                </Campo>
+              )}
+              {tipos.includes('NFCE') && (
+                <Campo id="f-cfop" rotulo="CFOP" erro={err('cfopPadrao')} ajuda="5102 é a venda de mercadoria comprada para revender (o mais comum).">
+                  <input id="f-cfop" inputMode="numeric" className={classeCampo(err('cfopPadrao'))} value={config.cfopPadrao} onChange={setC('cfopPadrao')} placeholder="5102" />
                 </Campo>
               )}
             </div>

@@ -96,7 +96,11 @@ async function sincronizarEmpresa({ clienteId, config, tipos, certificado = null
       data: { clienteId, nome: 'Focus NFe (Sellergy)', tipo: 'FOCUS_NFE_KEY', descricao: MARCA_REVENDA, ...cifra },
       select: { id: true },
     })).id;
-  await prisma.configuracaoFiscal.update({ where: { clienteId }, data: { provedor: 'FOCUS_NFE', credencialId } });
+  // Codigo IBGE da cidade: a Focus devolve no cadastro; usa se ainda nao temos.
+  const trib = config.tributacao && typeof config.tributacao === 'object' ? config.tributacao : {};
+  const tributacao = !trib.codigoMunicipio && /^\d{7}$/.test(String(resultado.codigoMunicipio || ''))
+    ? { tributacao: { ...trib, codigoMunicipio: String(resultado.codigoMunicipio) } } : {};
+  await prisma.configuracaoFiscal.update({ where: { clienteId }, data: { provedor: 'FOCUS_NFE', credencialId, ...tributacao } });
   return { credencialId, simulado };
 }
 

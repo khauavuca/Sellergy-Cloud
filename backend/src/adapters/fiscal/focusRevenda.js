@@ -71,6 +71,9 @@ function explicarErroFocus(status, corpo) {
   const texto = msgs.join(' ').toLowerCase();
   if (/certificado.*(vencid|expirad)/.test(texto)) return 'O emissor recusou: o certificado está vencido.';
   if (/certificado.*cnpj|cnpj.*certificado/.test(texto)) return 'O emissor recusou: o certificado é de outro CNPJ.';
+  // "Houve um erro ao instalar o certificado. Verifique se a senha esta correta e se o arquivo..."
+  // A senha ja foi conferida aqui antes (abrimos o .pfx): o problema e o certificado em si.
+  if (/instalar o certificado/.test(texto)) return 'O emissor não aceitou este certificado. Use o certificado A1 (e-CNPJ) emitido por uma certificadora oficial (ICP-Brasil).';
   if (/senha/.test(texto)) return 'O emissor recusou a senha do certificado.';
   if (status === 401 || status === 403) return 'A conta de notas da Sellergy recusou o acesso. Avise o suporte.';
   if (msgs.length) return `O emissor recusou: ${msgs.slice(0, 2).join(' ')}`.slice(0, 300);
@@ -105,7 +108,8 @@ async function salvarEmpresaFocus({ masterToken, empresaId = null, corpo, fetchF
     tokenProducao = tokenProducao || consulta?.tokenProducao || null;
     tokenHomologacao = tokenHomologacao || consulta?.tokenHomologacao || null;
   }
-  return { ok: true, empresaId: id, tokenProducao, tokenHomologacao };
+  const codigoMunicipio = j?.codigo_municipio ? String(j.codigo_municipio) : null;
+  return { ok: true, empresaId: id, tokenProducao, tokenHomologacao, ...(codigoMunicipio ? { codigoMunicipio } : {}) };
 }
 
 /** GET /v2/empresas/{id} — so pra buscar os tokens. Falha = null. */

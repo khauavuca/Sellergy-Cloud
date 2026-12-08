@@ -21,7 +21,7 @@ test('passo Empresa valida CNPJ, regime e endereco', () => {
   assert.ok(ruim.campos.includes('regime'));
   const ok = a.validarEmpresa({
     cnpj: '11.222.333/0001-81', razaoSocial: 'Lumi Estética Ltda', regime: 'Simples Nacional',
-    uf: 'sp', cep: '01310-100', municipio: 'São Paulo', logradouro: 'Av. Paulista', numero: '1000',
+    uf: 'sp', cep: '01310-100', municipio: 'São Paulo', logradouro: 'Av. Paulista', numero: '1000', bairro: 'Bela Vista',
   });
   assert.strictEqual(ok.dados.cnpj, '11222333000181');
   assert.strictEqual(ok.dados.uf, 'SP');
@@ -30,15 +30,16 @@ test('passo Empresa valida CNPJ, regime e endereco', () => {
 
 test('passo Configuracao exige CSC so quando emite NFC-e', () => {
   assert.ok(a.validarConfiguracao({ serie: '1', proximoNumero: '1' }, { tipos: ['NFCE'] }).campos.includes('csc'));
-  const ok = a.validarConfiguracao({ serie: '001', proximoNumero: '152', emitirAutomatico: true }, { tipos: ['NFSE'] });
+  const ok = a.validarConfiguracao({ serie: '001', proximoNumero: '152', emitirAutomatico: true, itemListaServico: '0602' }, { tipos: ['NFSE'] });
   assert.deepStrictEqual(ok.dados, { serie: '1', proximoNumero: 152, csc: null, cscId: null, emitirAutomatico: true });
+  assert.deepStrictEqual(ok.tributacao, { itemListaServico: '06.02' });
 });
 
 test('NFC-e pede o ID do CSC junto com o codigo e completa com zeros', () => {
-  const semId = a.validarConfiguracao({ serie: '1', proximoNumero: '1', csc: 'ABCDEF0123456789' }, { tipos: ['NFCE'] });
+  const semId = a.validarConfiguracao({ serie: '1', proximoNumero: '1', csc: 'ABCDEF0123456789', ncmPadrao: '33049990' }, { tipos: ['NFCE'] });
   assert.ok(semId.campos.includes('cscId'));
   assert.match(semId.erro, /ID do CSC/);
-  const ok = a.validarConfiguracao({ serie: '1', proximoNumero: '1', csc: 'ABCDEF0123456789', cscId: '1' }, { tipos: ['NFCE'] });
+  const ok = a.validarConfiguracao({ serie: '1', proximoNumero: '1', csc: 'ABCDEF0123456789', cscId: '1', ncmPadrao: '33049990' }, { tipos: ['NFCE'] });
   assert.strictEqual(ok.dados.cscId, '000001');
   const p = a.pendencias({ csc: 'ABCDEF0123456789', serie: '1', proximoNumero: 1 }, { tipos: ['NFCE'] });
   assert.ok(p.configuracao.includes('ID do CSC'));
@@ -52,7 +53,8 @@ test('pendencias por passo e liberacao da nota de teste', () => {
   assert.strictEqual(vazio.prontoParaTeste, false);
   const cheio = a.pendencias({
     provedor: 'FOCUS_NFE', cnpj: '11222333000181', razaoSocial: 'X', regime: 'MEI', logradouro: 'R', numero: '1',
-    municipio: 'SP', uf: 'SP', cep: '01310100', inscricaoMunicipal: '123', certificadoRef: 'FOCUS_NFE:empresa:1',
+    municipio: 'SP', uf: 'SP', cep: '01310100', bairro: 'Centro', inscricaoMunicipal: '123', certificadoRef: 'FOCUS_NFE:empresa:1',
+    tributacao: { codigoMunicipio: '3550308', itemListaServico: '06.02' },
     certificadoValidoAte: new Date(Date.now() + 86400000), serie: '1', proximoNumero: 1,
   }, { tipos: ['NFSE'], temCredencial: true });
   assert.strictEqual(cheio.prontoParaTeste, true);
@@ -92,7 +94,8 @@ test('referencia simulada: com o modo real ligado, pede o reenvio do certificado
   const { validarProntidaoProducao } = require('../utils/validacaoFiscal');
   const base = {
     cnpj: '11222333000181', razaoSocial: 'Lumi', regime: 'MEI', logradouro: 'Rua', numero: '1', municipio: 'SP', uf: 'SP',
-    cep: '01310100', inscricaoMunicipal: '123', serie: '1', proximoNumero: 1, provedor: 'FOCUS_NFE',
+    cep: '01310100', bairro: 'Centro', inscricaoMunicipal: '123', serie: '1', proximoNumero: 1, provedor: 'FOCUS_NFE',
+    tributacao: { codigoMunicipio: '3550308', itemListaServico: '06.02' },
     certificadoRef: 'simulado:FOCUS_NFE:empresa:11222333000181', credencialId: 'c1',
   };
   assert.strictEqual(ehRefSimulada(base.certificadoRef), true);

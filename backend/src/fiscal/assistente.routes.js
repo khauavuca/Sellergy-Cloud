@@ -23,6 +23,7 @@ const {
 const emissaoRealLigada = () => String(process.env.FISCAL_LIVE || '').toLowerCase() === 'true';
 const { credencialValida, emitirNotaDeTeste } = require('./emissao');
 const revenda = require('./revenda');
+const { codigoMunicipio } = require('../utils/ibge');
 
 const roteador = express.Router();
 
@@ -35,6 +36,7 @@ const CAMPOS = {
   logradouro: true, numero: true, complemento: true, bairro: true, municipio: true, uf: true, cep: true,
   certificadoRef: true, certificadoValidoAte: true, certificadoTitular: true,
   csc: true, cscId: true, serie: true, proximoNumero: true, emitirAutomatico: true, ambiente: true, ativo: true,
+  tributacao: true,
 };
 
 /**
@@ -118,10 +120,23 @@ roteador.get('/', async (req, res) => {
 roteador.put('/empresa', async (req, res) => {
   try {
     const clienteId = req.usuario.clienteId;
-    const v = assistente.validarEmpresa(req.body || {});
-    if (v.erro) return res.status(422).json({ erro: v.erro, campos: v.campos });
+    const cli = await prisma.cliente.findUnique({ where: { id: clienteId }, select: { segmento: true } });
+    const v = assistente.validarEmpresa(req.body || {}, { tipos: assistente.tiposPorSegmento(cli?.segmento) });
+    if (v.erro) return res.status(422).json({ erro: v.erro, campos: v.campos, mensagens: v.mensagens });
 
-    const atual = await prisma.configuracaoFiscal.findUnique({ where: { clienteId }, select: { provedor: true, credencialId: true, cnpj: true } });
+    // Codigo IBGE da cidade (a nota exige; o cliente so digita o nome).
+    const ibge = await codigoMunicipio(v.dados.municipio, v.dados.uf);
+    if (ibge.naoEncontrado) {
+      const msg = `Não achamos "${v.dados.municipio}" em ${v.dados.uf}. Confira o nome da cidade (com acento, ex.: Goiânia) e a UF.`;
+      return res.status(422).json({ erro: msg, campos: ['municipio'], mensagens: { municipio: msg } });
+    }
+
+    const atual = await prisma.configuracaoFiscal.findUnique({ where: { clienteId }, select: { provedor: true, credencialId: true, cnpj: true, tributacao: true } });
+    const tributacaoAtual = atual?.tributacao && typeof atual.tributacao === 'object' ? atual.tributacao : {};
+    if (ibge.codigo) {
+      v.dados.municipio = ibge.nome; // grafia oficial
+      v.dados.tributacao = { ...tributacaoAtual, codigoMunicipio: ibge.codigo };
+    }
     let { provedor, credencialId } = atual || {};
     if (req.body?.credencialId) {
       const cred = await prisma.credencial.findFirst({ where: { id: req.body.credencialId, clienteId }, select: { id: true, tipo: true } });
@@ -241,8 +256,12 @@ roteador.put('/configuracao', async (req, res) => {
       corpo.csc = atual?.csc || '';
     }
     const v = assistente.validarConfiguracao(corpo, { tipos: ctx.tipos });
-    if (v.erro) return res.status(422).json({ erro: v.erro, campos: v.campos });
-    const salva = await prisma.configuracaoFiscal.update({ where: { clienteId }, data: v.dados });
+    if (v.erro) return res.status(422).json({ erro: v.erro, campos: v.campos, mensagens: v.mensagens });
+    const tributacaoAtual = ctx.config.tributacao && typeof ctx.config.tributacao === 'object' ? ctx.config.tributacao : {};
+    const salva = await prisma.configuracaoFiscal.update({
+      where: { clienteId },
+      data: { ...v.dados, tributacao: { ...tributacaoAtual, ...v.tributacao } },
+    });
     // Conta da Sellergy: o CSC da NFC-e fica no cadastro da empresa no emissor.
     if (ctx.emissorModo === 'SELLERGY' && ctx.temRevenda) {
       await revenda.sincronizarEmpresa({ clienteId, config: salva, tipos: ctx.tipos });
