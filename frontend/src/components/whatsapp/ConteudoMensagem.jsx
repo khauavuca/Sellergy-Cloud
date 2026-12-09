@@ -18,6 +18,46 @@ function duracao(s) {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 }
 
+// Foto da conversa: clica e abre grande por cima do painel, sem sair dele.
+function FotoAmpliavel({ url, urlBaixar, alt }) {
+  const [aberta, setAberta] = useState(false);
+
+  useEffect(() => {
+    if (!aberta) return undefined;
+    const fechar = (e) => { if (e.key === 'Escape') setAberta(false); };
+    window.addEventListener('keydown', fechar);
+    return () => window.removeEventListener('keydown', fechar);
+  }, [aberta]);
+
+  return (
+    <>
+      <button type="button" onClick={() => setAberta(true)} className="block p-0 border-0 bg-transparent cursor-zoom-in" aria-label="Ver foto maior">
+        <img src={url} alt={alt} loading="lazy" className="max-h-72 max-w-full rounded-lg object-cover" />
+      </button>
+      {aberta && createPortal(
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={alt}
+          onClick={() => setAberta(false)}
+          className="fixed inset-0 z-[1000] flex items-center justify-center bg-black/85 p-4 sm:p-10"
+        >
+          <div className="absolute top-3 right-3 flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
+            <a href={urlBaixar} className="h-10 px-3 inline-flex items-center gap-1.5 rounded-full bg-white/10 text-white text-[13px] font-semibold no-underline hover:bg-white/20">
+              <Download size={16} aria-hidden="true" /> Baixar
+            </a>
+            <button type="button" onClick={() => setAberta(false)} aria-label="Fechar" className="h-10 w-10 inline-flex items-center justify-center rounded-full bg-white/10 text-white hover:bg-white/20">
+              <X size={20} aria-hidden="true" />
+            </button>
+          </div>
+          <img src={url} alt={alt} onClick={(e) => e.stopPropagation()} className="max-h-full max-w-full object-contain rounded-lg shadow-2xl" />
+        </div>,
+        document.body
+      )}
+    </>
+  );
+}
+
 export default function ConteudoMensagem({ m, conversaId }) {
   const temArquivo = Boolean(m.midiaMime);
   const url = temArquivo ? urlMidia(conversaId, m.id) : null;
@@ -36,9 +76,7 @@ export default function ConteudoMensagem({ m, conversaId }) {
     case 'IMAGEM':
       return (
         <div>
-          <a href={url} target="_blank" rel="noopener noreferrer" className="block">
-            <img src={url} alt={m.texto || 'Foto'} loading="lazy" className="max-h-72 max-w-full rounded-lg object-cover" />
-          </a>
+          <FotoAmpliavel url={url} urlBaixar={urlMidia(conversaId, m.id, true)} alt={m.texto || 'Foto'} />
           {m.extra?.visualizacaoUnica && <div className="text-[11px] text-[var(--text-muted)] mt-0.5">Visualização única</div>}
           {legenda}
         </div>
