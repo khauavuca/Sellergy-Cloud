@@ -14,7 +14,7 @@ import {
   Button, IconButton, Input, Textarea, Select, Switch,
   UploadImagem, InputDuracao, LabelAjuda,
 } from '../ui';
-import Modal from '../Modal';
+import Modal, { RodapeModal } from '../Modal';
 import catalogoService from '../../services/catalogoService';
 import { VISIBILIDADES } from './constantes';
 
@@ -53,7 +53,7 @@ function errosDaApi(e) {
 const PRECO_VALIDO = /^\d{1,7}([.,]\d{1,2})?$/;
 
 export default function FormServico({
-  produto, categorias = [], especialistas = [], onSalvar, onCancelar, onExcluir, compacto = false, onAlterou, temps,
+  produto, categorias = [], especialistas = [], onSalvar, onCancelar, onExcluir, compacto = false, onAlterou, temps, secaoExtra = null,
   onCriarCategoria, onEuAtendo,
 }) {
   const [form, setFormBruto] = useState(() => formInicialProduto(produto));
@@ -184,7 +184,7 @@ export default function FormServico({
   const erroGeral = erros._geral || erros.duracaoMin || erros.descricao || erros.visibilidade || erros.imagemUrl;
 
   return (
-    <form onSubmit={handleSubmit} className={compacto ? 'space-y-3.5' : 'space-y-4'} noValidate>
+    <form id={`form-servico-${idBase}`} onSubmit={handleSubmit} className={compacto ? 'space-y-3.5' : 'space-y-4'} noValidate>
       <div className={compacto ? 'flex items-start gap-3' : 'flex items-start gap-4'}>
         <UploadImagem
           imagemUrl={form.imagemUrl || null}
@@ -404,10 +404,21 @@ export default function FormServico({
           <Button variant="primary" size="sm" type="submit" loading={salvando}>Salvar</Button>
         </div>
       ) : (
-        <div className="flex justify-end gap-2 pt-2">
-          <Button variant="secondary" onClick={onCancelar} type="button">Cancelar</Button>
-          <Button variant="primary" type="submit" loading={salvando}>{produto ? 'Salvar' : 'Criar serviço'}</Button>
-        </div>
+        <>
+          {secaoExtra}
+          {/* Rodape preso no fim da janela: salvar sem precisar rolar. */}
+          <RodapeModal>
+            {produto && onExcluir && (
+              <Button variant="ghost" type="button" icon={Trash2} onClick={onExcluir} disabled={salvando}>Excluir</Button>
+            )}
+            {produto && form.visibilidade !== 'ARQUIVADO' && (
+              <Button variant="secondary" type="button" onClick={() => enviar({ visibilidade: 'ARQUIVADO' })} disabled={salvando}>Arquivar</Button>
+            )}
+            <span className="flex-1" />
+            <Button variant="secondary" onClick={onCancelar} type="button">Cancelar</Button>
+            <Button variant="primary" type="submit" form={`form-servico-${idBase}`} loading={salvando}>{produto ? 'Salvar' : 'Criar serviço'}</Button>
+          </RodapeModal>
+        </>
       )}
     </form>
   );
@@ -415,7 +426,7 @@ export default function FormServico({
 
 // Modal de cadastro/edicao. Abre sempre com estado novo (o form remonta a
 // cada abertura pela `key`). Fechar pelo X tambem limpa as imagens temp.
-export function ModalServico({ isOpen, onClose, produto, categorias, especialistas, onSalvar, onCriarCategoria, onEuAtendo }) {
+export function ModalServico({ isOpen, onClose, produto, categorias, especialistas, onSalvar, onCriarCategoria, onEuAtendo, onExcluir, extra }) {
   if (!isOpen) return null;
   return (
     <ModalServicoConteudo
@@ -427,11 +438,13 @@ export function ModalServico({ isOpen, onClose, produto, categorias, especialist
       onSalvar={onSalvar}
       onCriarCategoria={onCriarCategoria}
       onEuAtendo={onEuAtendo}
+      onExcluir={onExcluir}
+      extra={extra}
     />
   );
 }
 
-function ModalServicoConteudo({ onClose, produto, categorias, especialistas, onSalvar, onCriarCategoria, onEuAtendo }) {
+function ModalServicoConteudo({ onClose, produto, categorias, especialistas, onSalvar, onCriarCategoria, onEuAtendo, onExcluir, extra }) {
   // Imagens temp subidas no modo criacao; fechar sem salvar (X ou Cancelar)
   // remove as orfas (best-effort). Em edicao o upload e direto no produto.
   const temps = useRef([]);
@@ -466,6 +479,8 @@ function ModalServicoConteudo({ onClose, produto, categorias, especialistas, onS
         temps={controleTemps}
         onCriarCategoria={onCriarCategoria}
         onEuAtendo={onEuAtendo}
+        onExcluir={onExcluir}
+        secaoExtra={extra}
       />
     </Modal>
   );

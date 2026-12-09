@@ -13,7 +13,7 @@ import {
   Tooltip, Switch,
   Pagina, FaixaNumeros, Numero, ColunasPagina, Painel, BarraFerramentas,
 } from '../components/ui';
-import Modal from '../components/Modal';
+import Modal, { RodapeModal } from '../components/Modal';
 import catalogoService from '../services/catalogoService';
 import { useAcaoTopo } from '../hooks/useAcaoTopo';
 import { AbasEstoque, BuscaEstoque } from '../components/estoque/NavEstoque';
@@ -299,12 +299,12 @@ export default function EstoquePage() {
       </FaixaNumeros>
 
       <ColunasPagina
-        lateral={
+        lateral={aba !== 'produtos' && (
           <LateralEstoque
             reposicao={carregado ? reposicao : null}
             onRepor={abrirReposicao}
           />
-        }
+        )}
       >
         <Painel semPadding>
           <BarraFerramentas>
@@ -363,12 +363,12 @@ export default function EstoquePage() {
                       const cat = categorias.find((c) => c.id === v.produto?.categoriaId);
                       const situacao = situacaoEstoque(v);
                       return (
-                        <tr key={v.id} className="hover:bg-[var(--bg-subtle)]">
+                        <tr key={v.id} onClick={() => setModalEditarVar({ open: true, variacao: v })} className="cursor-pointer hover:bg-[var(--bg-subtle)]">
                           <td className={TD}>
                             <div className="flex items-center gap-2.5 min-w-[180px]">
                               <Miniatura url={v.imagemUrl || v.produto?.imagemUrl} />
                               <div className="min-w-0">
-                                <div className="font-semibold text-[var(--text-main)] truncate">{v.produto?.nome}</div>
+                                <button type="button" onClick={(e) => { e.stopPropagation(); setModalEditarVar({ open: true, variacao: v }); }} className="block max-w-full p-0 bg-transparent border-0 text-left font-semibold text-[var(--text-main)] truncate hover:text-[var(--primary)] hover:underline cursor-pointer">{v.produto?.nome}</button>
                                 {(!ehVariacaoPadrao(v.nome) || v.sku) && (
                                   <div className="text-xs text-[var(--text-muted)] truncate">
                                     {!ehVariacaoPadrao(v.nome) && v.nome}
@@ -386,7 +386,7 @@ export default function EstoquePage() {
                           <td className={`${TD} text-right tabular-nums text-[var(--success-text)] whitespace-nowrap`}>{fmtBRL((v.preco || 0) - (v.precoCusto || 0))}</td>
                           <td className={`${TD} text-right tabular-nums font-semibold text-[var(--text-main)] whitespace-nowrap`}>{fmtBRL(v.estoqueAtual * (v.precoCusto || 0))}</td>
                           <td className={TD}><Badge variant={situacao.variant} size="sm">{situacao.rotulo}</Badge></td>
-                          <td className={`${TD} text-right`}>
+                          <td className={`${TD} text-right`} onClick={(e) => e.stopPropagation()}>
                             <Dropdown trigger={<IconButton icon={MoreHorizontal} size="sm" variant="ghost" ariaLabel={`Ações de ${v.produto?.nome}`} />} align="right">
                               <DropdownItem
                                 icon={ArrowLeftRight}
@@ -757,7 +757,7 @@ function ModalMovimentacao({ isOpen, onClose, variacoes, onSalvar, variacaoIdIni
 
   return (
     <Modal isOpen={isOpen} onClose={onClose} title="Registrar movimentação" description="Compra, devolução, reserva ou ajuste manual. Venda é pela tela de Vendas." size="lg">
-      <form onSubmit={handleSubmit} className="space-y-4">
+      <form id="form-movimentacao" onSubmit={handleSubmit} className="space-y-4">
         <Select
           label="Produto"
           value={form.variacaoId}
@@ -867,10 +867,10 @@ function ModalMovimentacao({ isOpen, onClose, variacoes, onSalvar, variacaoIdIni
           }
         />
 
-        <div className="flex justify-end gap-2 pt-2">
+        <RodapeModal>
           <Button variant="secondary" onClick={onClose} type="button">Cancelar</Button>
-          <Button variant="primary" type="submit" disabled={salvando}>{salvando ? 'Registrando...' : 'Registrar'}</Button>
-        </div>
+          <Button variant="primary" type="submit" form="form-movimentacao" disabled={salvando}>{salvando ? 'Registrando...' : 'Registrar'}</Button>
+        </RodapeModal>
       </form>
     </Modal>
   );
@@ -1078,7 +1078,7 @@ function ModalEditarVariacao({ isOpen, onClose, variacao, onSucesso }) {
 
   return (
     <Modal isOpen={isOpen} onClose={onClose} title="Editar produto" description={variacao.produto?.nome} size="lg">
-      <form onSubmit={handleSubmit} className="space-y-4">
+      <form id="form-editar-produto" onSubmit={handleSubmit} className="space-y-4">
         <div className="flex items-start gap-4">
           <UploadImagem
             imagemUrl={form.imagemUrl || null}
@@ -1132,10 +1132,10 @@ function ModalEditarVariacao({ isOpen, onClose, variacao, onSucesso }) {
 
         <BlocoDevolucao form={form} setForm={setForm} />
 
-        <div className="flex justify-end gap-2 pt-2">
+        <RodapeModal>
           <Button variant="secondary" onClick={onClose} type="button">Cancelar</Button>
-          <Button variant="primary" type="submit" loading={salvando}>Salvar</Button>
-        </div>
+          <Button variant="primary" type="submit" form="form-editar-produto" loading={salvando}>Salvar</Button>
+        </RodapeModal>
       </form>
     </Modal>
   );
@@ -1261,7 +1261,7 @@ function ModalProduto({ isOpen, onClose, categorias, onSalvar }) {
 
   return (
     <Modal isOpen={isOpen} onClose={handleClose} title="Novo produto" description="Cadastre o produto com nome, foto, preço e quantidade — tudo em uma tela." size="2xl">
-      <form onSubmit={handleSubmit} className="space-y-5">
+      <form id="form-novo-produto" onSubmit={handleSubmit} className="space-y-5">
         {/* Banner amigavel quando nao tem categoria cadastrada — com link direto
             pra tela de cadastro. Encurta a rota (1 click vs ter que voltar). */}
         {categorias.length === 0 && (
@@ -1379,10 +1379,10 @@ function ModalProduto({ isOpen, onClose, categorias, onSalvar }) {
           </div>
         </div>
 
-        <div className="flex justify-end gap-2 pt-2">
+        <RodapeModal>
           <Button variant="secondary" onClick={handleClose} type="button">Cancelar</Button>
-          <Button variant="primary" type="submit">Criar produto</Button>
-        </div>
+          <Button variant="primary" type="submit" form="form-novo-produto">Criar produto</Button>
+        </RodapeModal>
       </form>
     </Modal>
   );

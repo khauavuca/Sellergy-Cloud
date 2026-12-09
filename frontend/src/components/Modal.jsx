@@ -1,5 +1,6 @@
 import { X } from 'lucide-react';
-import { useEffect, useId, useRef } from 'react';
+import { createContext, useContext, useEffect, useId, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import clsx from 'clsx';
 
 /**
@@ -11,9 +12,20 @@ import clsx from 'clsx';
  */
 const FOCAVEIS = 'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
+// Faixa de botoes presa no fim da janela (fora da area que rola). Use
+// <RodapeModal> dentro do conteudo; os botoes de envio precisam de form="id".
+const RodapeCtx = createContext(null);
+
+export function RodapeModal({ children }) {
+  const slot = useContext(RodapeCtx);
+  if (!slot) return <div className="flex flex-wrap items-center justify-end gap-2 pt-2">{children}</div>;
+  return createPortal(children, slot);
+}
+
 export default function Modal({ isOpen, onClose, title, description, children, size = 'md', fecharAoClicarFora = false }) {
   const caixa = useRef(null);
   const idTitulo = useId();
+  const [slotRodape, setSlotRodape] = useState(null);
 
   // Foco preso na janela: ao abrir, o foco entra nela (o que se digita nunca
   // cai num campo escondido atras); Tab circula so dentro; ao fechar, volta
@@ -129,8 +141,15 @@ export default function Modal({ isOpen, onClose, title, description, children, s
         )}
 
         <div className={clsx('overflow-y-auto flex-1', ehGrande ? 'px-8 py-6' : 'px-6 py-5')}>
-          {children}
+          <RodapeCtx.Provider value={slotRodape}>{children}</RodapeCtx.Provider>
         </div>
+        <div
+          ref={setSlotRodape}
+          className={clsx(
+            'empty:hidden flex-shrink-0 flex flex-wrap items-center justify-end gap-2 border-t border-[var(--border-main)] bg-[var(--bg-card)]',
+            ehGrande ? 'px-8 py-4' : 'px-6 py-3.5'
+          )}
+        />
       </div>
     </div>
   );

@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useRef } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import {
   Plus, Package, Edit2, Trash2, MoreHorizontal, Tag,
 } from 'lucide-react';
@@ -9,7 +9,7 @@ import {
   Pagina, FaixaNumeros, Numero, ColunasPagina, Painel, BarraFerramentas,
 } from '../components/ui';
 import { useAcaoTopo } from '../hooks/useAcaoTopo';
-import FormServico, { ModalServico } from '../components/catalogo/FormServico';
+import { ModalServico } from '../components/catalogo/FormServico';
 import { VISIBILIDADES } from '../components/catalogo/constantes';
 import { ModalCategoriaServico, ModalVariacao } from '../components/catalogo/ModaisCatalogo';
 import PainelPacotes from '../components/catalogo/PainelPacotes';
@@ -73,12 +73,8 @@ export default function CatalogoPage() {
   const [modalVariacao, setModalVariacao] = useState({ open: false, data: null, produtoId: null });
   const [modalCatServico, setModalCatServico] = useState(false);
 
-  // Servico aberto no editor da coluna da direita (substitui o antigo drawer).
+  // Servico aberto na janela de edicao (clique na linha).
   const [selId, setSelId] = useState(null);
-  // Muda a cada recarga: remonta o formulario do editor com os dados novos.
-  const [versao, setVersao] = useState(0);
-  const [salvoId, setSalvoId] = useState(null);
-  const editorRef = useRef(null);
 
   // Pacotes (so leitura aqui; a gestao fica na tela Pacotes).
   const [pacModelos, setPacModelos] = useState([]);
@@ -117,7 +113,6 @@ export default function CatalogoPage() {
       // Catalogo so lista servicos. Produtos fisicos sao no Estoque.
       // Filtro local pra blindar contra dados legados/criados por outras vias.
       setProdutos((r.data || []).filter((p) => p.tipo === 'SERVICO'));
-      setVersao((v) => v + 1);
     } catch {
       setProdutos([]);
     } finally {
@@ -175,10 +170,10 @@ export default function CatalogoPage() {
     });
   }, [produtos, busca, filtroVis, filtroCat]);
 
-  // Selecionado: o escolhido (se ainda existe) ou o 1o da lista filtrada.
+  // Aberto na janela de edicao (some se for excluido).
   const selecionado = useMemo(
-    () => produtos.find((p) => p.id === selId) || filtrados[0] || null,
-    [produtos, filtrados, selId]
+    () => (selId ? produtos.find((p) => p.id === selId) || null : null),
+    [produtos, selId]
   );
 
   const numeros = useMemo(() => {
@@ -198,14 +193,7 @@ export default function CatalogoPage() {
   const abrirNovo = () => setModalProduto({ open: true, data: null });
   useAcaoTopo(<Button size="sm" icon={Plus} onClick={abrirNovo}>Novo serviço</Button>, []);
 
-  const escolher = (p) => {
-    setSelId(p.id);
-    setSalvoId(null);
-    // Tela estreita: o editor fica embaixo da lista; leva a pessoa ate ele.
-    if (typeof window !== 'undefined' && window.innerWidth < 1100) {
-      requestAnimationFrame(() => editorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
-    }
-  };
+  const escolher = (p) => setSelId(p.id);
 
   // Erro sobe pro formulario, que mostra no proprio campo.
   const handleSalvar = async (dados) => {
@@ -226,7 +214,7 @@ export default function CatalogoPage() {
     }
     toast.success(dados.id ? 'Serviço atualizado' : 'Serviço criado');
     setModalProduto({ open: false, data: null });
-    if (produtoId) { setSelId(produtoId); setSalvoId(produtoId); }
+    setSelId(null);
     carregar();
   };
 
@@ -276,62 +264,38 @@ export default function CatalogoPage() {
 
   const nomeCategoria = (id) => categorias.find((c) => c.id === id)?.nome;
 
-  const lateral = selecionado ? (
-    <div ref={editorRef} className="flex flex-col gap-4 scroll-mt-4">
-      <Painel
-        titulo="Editar serviço"
-        subtitulo={[selecionado.categoria?.nome || nomeCategoria(selecionado.categoriaId), `${selecionado.variacoes?.length || 0} variação(ões)`].filter(Boolean).join(' · ')}
-        acoes={salvoId === selecionado.id
-          ? <Badge variant="success" size="sm">Salvo</Badge>
-          : <Badge variant="neutral" size="sm">Sem alterações salvas</Badge>}
-      >
-        <FormServico
-          key={`${selecionado.id}-${versao}`}
-          compacto
-          produto={selecionado}
-          categorias={categorias}
-          especialistas={especialistas}
-          onSalvar={handleSalvar}
-          onCriarCategoria={criarCategoriaRapida}
-          onEuAtendo={euMesmoAtendo}
-          onExcluir={() => handleExcluir(selecionado)}
-          onAlterou={() => { if (salvoId) setSalvoId(null); }}
-        />
-      </Painel>
-
-      <Painel
-        titulo="Preço e variações"
-        subtitulo="O preço e o custo ficam em cada variação."
-        acoes={<Button variant="secondary" size="sm" icon={Plus} onClick={() => setModalVariacao({ open: true, data: null, produtoId: selecionado.id })}>Adicionar</Button>}
-        semPadding
-      >
-        {!selecionado.variacoes || selecionado.variacoes.length === 0 ? (
-          <p className="m-0 px-4 py-4 text-[13px] text-[var(--text-muted)]">Sem variações. Adicione uma pra definir o preço.</p>
-        ) : (
-          selecionado.variacoes.map((v) => (
-            <div key={v.id} className="flex items-center gap-2 px-4 py-2.5 border-b border-[var(--border-subtle)] last:border-b-0 text-[13px]">
-              <div className="flex-1 min-w-0">
-                <div className="font-semibold text-[var(--text-main)] [overflow-wrap:anywhere]">{v.nome}</div>
-                <div className="text-xs text-[var(--text-muted)]">
-                  {[fmtDuracao(v.duracaoMin), Number(v.precoCusto) > 0 ? `custo ${fmtBRL(v.precoCusto)}` : null, v.sku ? `SKU ${v.sku}` : null].filter(Boolean).join(' · ')}
-                </div>
+  // Precos e variacoes do servico aberto: vao dentro da janela de edicao.
+  const secaoVariacoes = selecionado ? (
+    <section className="mt-6 rounded-xl border border-[var(--border-main)]" aria-label="Preço e variações">
+      <div className="flex items-center gap-2 px-4 py-3 border-b border-[var(--border-subtle)]">
+        <div className="flex-1 min-w-0">
+          <p className="m-0 text-sm font-semibold text-[var(--text-main)]">Preço e variações</p>
+          <p className="m-0 text-xs text-[var(--text-muted)]">O preço e o custo ficam em cada variação.</p>
+        </div>
+        <Button variant="secondary" size="sm" icon={Plus} onClick={() => setModalVariacao({ open: true, data: null, produtoId: selecionado.id })}>Adicionar</Button>
+      </div>
+      {!selecionado.variacoes || selecionado.variacoes.length === 0 ? (
+        <p className="m-0 px-4 py-4 text-[13px] text-[var(--text-muted)]">Sem variações. Adicione uma pra definir o preço.</p>
+      ) : (
+        selecionado.variacoes.map((v) => (
+          <div key={v.id} className="flex items-center gap-2 px-4 py-2.5 border-b border-[var(--border-subtle)] last:border-b-0 text-[13px]">
+            <div className="flex-1 min-w-0">
+              <div className="font-semibold text-[var(--text-main)] [overflow-wrap:anywhere]">{v.nome}</div>
+              <div className="text-xs text-[var(--text-muted)]">
+                {[fmtDuracao(v.duracaoMin), Number(v.precoCusto) > 0 ? `custo ${fmtBRL(v.precoCusto)}` : null, v.sku ? `SKU ${v.sku}` : null].filter(Boolean).join(' · ')}
               </div>
-              <span className="font-semibold tabular-nums text-[var(--text-main)] whitespace-nowrap">{fmtBRL(v.preco)}</span>
-              <Dropdown trigger={<IconButton icon={MoreHorizontal} variant="ghost" size="sm" ariaLabel={`Ações da variação ${v.nome}`} />}>
-                <DropdownItem icon={Edit2} onClick={() => setModalVariacao({ open: true, data: v, produtoId: selecionado.id })}>Editar</DropdownItem>
-                <DropdownDivider />
-                <DropdownItem icon={Trash2} variant="danger" onClick={() => handleExcluirVariacao(v)}>Excluir</DropdownItem>
-              </Dropdown>
             </div>
-          ))
-        )}
-      </Painel>
-    </div>
-  ) : !carregando && (
-    <Painel titulo="Editar serviço">
-      <p className="m-0 text-[13px] text-[var(--text-muted)]">Escolha um serviço na lista pra editar aqui.</p>
-    </Painel>
-  );
+            <span className="font-semibold tabular-nums text-[var(--text-main)] whitespace-nowrap">{fmtBRL(v.preco)}</span>
+            <Dropdown trigger={<IconButton icon={MoreHorizontal} variant="ghost" size="sm" ariaLabel={`Ações da variação ${v.nome}`} />}>
+              <DropdownItem icon={Edit2} onClick={() => setModalVariacao({ open: true, data: v, produtoId: selecionado.id })}>Editar</DropdownItem>
+              <DropdownDivider />
+              <DropdownItem icon={Trash2} variant="danger" onClick={() => handleExcluirVariacao(v)}>Excluir</DropdownItem>
+            </Dropdown>
+          </div>
+        ))
+      )}
+    </section>
+  ) : null;
 
   return (
     <Pagina>
@@ -372,7 +336,7 @@ export default function CatalogoPage() {
         )}
       </FaixaNumeros>
 
-      <ColunasPagina lateral={lateral} larguraLateral={340}>
+      <ColunasPagina>
         <Painel semPadding>
           <h2 className="sr-only">Lista de serviços</h2>
           <BarraFerramentas>
@@ -483,7 +447,21 @@ export default function CatalogoPage() {
         />
       </ColunasPagina>
 
-      {/* Modal Produto (novo serviço). Editar e excluir ficam no editor da direita. */}
+      {/* Editar: clique na linha abre a janela, com salvar sempre visível. */}
+      <ModalServico
+        isOpen={Boolean(selecionado)}
+        onClose={() => setSelId(null)}
+        produto={selecionado}
+        categorias={categorias}
+        especialistas={especialistas}
+        onSalvar={handleSalvar}
+        onCriarCategoria={criarCategoriaRapida}
+        onEuAtendo={euMesmoAtendo}
+        onExcluir={() => handleExcluir(selecionado)}
+        extra={secaoVariacoes}
+      />
+
+      {/* Novo serviço. */}
       <ModalServico
         isOpen={modalProduto.open}
         onClose={() => setModalProduto({ open: false, data: null })}

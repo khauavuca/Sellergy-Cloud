@@ -9,7 +9,7 @@ import {
   Badge, Button, Card, EmptyState, Input, Select, useToast,
   Pagina, FaixaNumeros, Numero, ColunasPagina, Painel, LinhaInfo, BarraFerramentas, AbasPilula,
 } from '../components/ui';
-import Modal from '../components/Modal';
+import Modal, { RodapeModal } from '../components/Modal';
 import { useAcaoTopo } from '../hooks/useAcaoTopo';
 import { formatarTelefoneBR } from '../utils/formatTelefone';
 import { formatarCpfCnpj, erroCpfCnpj, limparCpfCnpj } from '../utils/cpfCnpj';
@@ -226,7 +226,8 @@ export default function PacotesPage() {
     .filter((c) => !termo
       || c.cliente.nome.toLowerCase().includes(termo)
       || (digitosBusca && String(c.cliente.telefone || '').replace(/\D/g, '').includes(digitosBusca)));
-  const sel = todosLista.find((c) => c.id === selId) || linhas[0] || null;
+  // Pacote aberto na janela (clique na linha).
+  const sel = selId ? todosLista.find((c) => c.id === selId) || null : null;
 
   // Números do topo (tudo calculado das listas carregadas)
   const sessoesARealizar = ativosLista.reduce((s, c) => s + (c.saldo || 0), 0);
@@ -251,12 +252,6 @@ export default function PacotesPage() {
 
   const lateral = (
     <>
-      <DetalhePacote
-        c={sel} agora={agora} modelo={sel ? modelos.find((m) => m.id === sel.modeloId) : null}
-        podeRenovar={!!sel && (sel.acabando || sel.status !== 'ATIVO') && sel.status !== 'CANCELADO' && !!modeloAtivoDe(sel)}
-        onRenovar={renovar} onPix={reenviarPix} onCancelar={cancelar}
-      />
-
       <Painel
         titulo="Pacotes acabando"
         acoes={<Badge variant="warning">{acabandoLista.length}</Badge>}
@@ -393,9 +388,9 @@ export default function PacotesPage() {
                     const d = diasAte(c.validoAte, agora);
                     const td = `px-4 py-2.5 border-b border-[var(--border-subtle)] whitespace-nowrap ${ativa ? 'bg-[var(--primary-soft)]' : ''}`;
                     return (
-                      <tr key={c.id}>
+                      <tr key={c.id} onClick={() => setSelId(c.id)} className="cursor-pointer hover:bg-[var(--bg-subtle)]">
                         <td className={td}>
-                          <button type="button" onClick={() => setSelId(c.id)} className="font-semibold text-[var(--text-main)] hover:text-[var(--primary)] hover:underline text-left" aria-label={`Ver pacote de ${c.cliente.nome}`}>{c.cliente.nome}</button>
+                          <button type="button" onClick={(e) => { e.stopPropagation(); setSelId(c.id); }} className="font-semibold text-[var(--text-main)] hover:text-[var(--primary)] hover:underline text-left" aria-label={`Ver pacote de ${c.cliente.nome}`}>{c.cliente.nome}</button>
                         </td>
                         <td className={`${td} text-[var(--text-secondary)]`}>{c.pacote}</td>
                         <td className={td}><BarraSessoes c={c} /></td>
@@ -417,6 +412,12 @@ export default function PacotesPage() {
         </Painel>
       </ColunasPagina>
 
+      <DetalhePacote
+        c={sel} agora={agora} modelo={sel ? modelos.find((m) => m.id === sel.modeloId) : null}
+        podeRenovar={!!sel && (sel.acabando || sel.status !== 'ATIVO') && sel.status !== 'CANCELADO' && !!modeloAtivoDe(sel)}
+        onRenovar={(c) => { setSelId(null); renovar(c); }} onPix={reenviarPix} onCancelar={cancelar}
+        onFechar={() => setSelId(null)}
+      />
       <ModalModelo
         isOpen={modalModelo.open} modelo={modalModelo.modelo}
         onClose={() => setModalModelo({ open: false, modelo: null })}
@@ -433,27 +434,24 @@ export default function PacotesPage() {
   );
 }
 
-/** Coluna da direita: o pacote da cliente selecionada na tabela. */
-function DetalhePacote({ c, agora, modelo, podeRenovar, onRenovar, onPix, onCancelar }) {
-  if (!c) {
-    return (
-      <Painel titulo="Pacote selecionado">
-        <p className="m-0 text-[13px] text-[var(--text-muted)]">Escolha uma cliente na tabela pra ver o saldo, a validade e as ações do pacote.</p>
-      </Painel>
-    );
-  }
+/** Janela com o pacote da cliente clicada na tabela. */
+function DetalhePacote({ c, agora, modelo, podeRenovar, onRenovar, onPix, onCancelar, onFechar }) {
+  if (!c) return null;
   const st = situacao(c);
   const d = diasAte(c.validoAte, agora);
   const livres = c.saldo - (c.reservados || 0);
   return (
-    <Painel
-      titulo={c.cliente.nome}
-      subtitulo={c.cliente.telefone ? formatarTelefoneBR(c.cliente.telefone) : undefined}
-      acoes={<Badge variant={st.variant}>{st.label}</Badge>}
-      semPadding
+    <Modal
+      isOpen
+      onClose={onFechar}
+      fecharAoClicarFora
+      title={c.cliente.nome}
+      description={c.cliente.telefone ? formatarTelefoneBR(c.cliente.telefone) : undefined}
+      size="md"
     >
-      <div className="px-4 py-3 border-b border-[var(--border-subtle)]">
-        <div className="text-sm font-semibold text-[var(--text-main)]">{c.pacote}</div>
+      <div className="-mx-6 -my-5">
+      <div className="px-6 py-4 border-b border-[var(--border-subtle)]">
+        <div className="flex items-center gap-2"><span className="flex-1 text-sm font-semibold text-[var(--text-main)]">{c.pacote}</span><Badge variant={st.variant}>{st.label}</Badge></div>
         <div className="text-xs text-[var(--text-muted)] mt-0.5">Restam {c.saldo} de {c.sessoesTotal} sessões</div>
         <div className="flex flex-wrap gap-1.5 mt-2.5" role="img" aria-label={`${c.sessoesUsadas} de ${c.sessoesTotal} sessões usadas`}>
           {Array.from({ length: c.sessoesTotal }, (_, n) => (
@@ -470,7 +468,8 @@ function DetalhePacote({ c, agora, modelo, podeRenovar, onRenovar, onPix, onCanc
       <LinhaInfo rotulo="Pagamento" valor={`${textoPagamento(c)} · ${fmtBRL(c.valor)}`} />
       <LinhaInfo rotulo="Marcadas na agenda" valor={plural(c.reservados || 0, 'sessão', 'sessões')} />
 
-      <div className="px-4 py-3 flex flex-col gap-2">
+      </div>
+      <RodapeModal>
         {c.status === 'ATIVO' && livres > 0 && (
           <Link
             to="/app/agenda"
@@ -479,6 +478,7 @@ function DetalhePacote({ c, agora, modelo, podeRenovar, onRenovar, onPix, onCanc
             <CalendarPlus size={16} aria-hidden="true" /> Agendar próxima sessão
           </Link>
         )}
+        <span className="flex-1" />
         <div className="flex flex-wrap gap-2">
           {podeRenovar && <Button variant="secondary" size="sm" icon={RefreshCw} onClick={() => onRenovar(c)}>Renovar</Button>}
           {c.status === 'ATIVO' && c.parcelasPagas < c.parcelas && (
@@ -488,8 +488,8 @@ function DetalhePacote({ c, agora, modelo, podeRenovar, onRenovar, onPix, onCanc
             <Button variant="danger-soft" size="sm" icon={XCircle} aria-label={`Cancelar pacote de ${c.cliente.nome}`} onClick={() => onCancelar(c)}>Cancelar pacote</Button>
           )}
         </div>
-      </div>
-    </Painel>
+      </RodapeModal>
+    </Modal>
   );
 }
 
@@ -539,7 +539,7 @@ function ModalModeloConteudo({ isOpen, modelo, onClose, onSalvo }) {
 
   return (
     <Modal isOpen={isOpen} onClose={onClose} title={modelo ? 'Editar pacote' : 'Novo pacote'} description={modelo ? 'Mudanças valem pra próximas vendas; quem já comprou mantém o que comprou.' : 'O que você vai vender: serviço, quantas sessões, preço e validade.'} size="lg">
-      <form onSubmit={salvar} className="space-y-4">
+      <form id="form-pacote" onSubmit={salvar} className="space-y-4">
         <Input label="Nome do pacote" placeholder="Ex.: Drenagem 10 sessões" value={form.nome || ''} onChange={(e) => setForm({ ...form, nome: e.target.value })} error={erro('nome')} required />
         <Select label="Serviço" value={form.produtoId || ''} onChange={(e) => setForm({ ...form, produtoId: e.target.value })} placeholder={servicos.length ? 'Escolha o serviço' : 'Cadastre um serviço no Catálogo antes'} options={servicos.map((s) => ({ value: s.id, label: s.nome }))} error={erro('produtoId')} />
         <div className="grid gap-4 sm:grid-cols-2">
@@ -548,10 +548,10 @@ function ModalModeloConteudo({ isOpen, modelo, onClose, onSalvo }) {
           <Input label="Validade (dias)" type="number" min={7} max={1095} value={form.validadeDias || ''} onChange={(e) => setForm({ ...form, validadeDias: e.target.value })} error={erro('validadeDias')} required />
           <Input label="Intervalo mínimo entre sessões (dias)" type="number" min={0} max={180} value={form.intervaloMinDias || ''} onChange={(e) => setForm({ ...form, intervaloMinDias: e.target.value })} error={erro('intervaloMinDias')} hint="Vazio = sem intervalo" />
         </div>
-        <div className="flex justify-end gap-2 pt-2">
+        <RodapeModal>
           <Button variant="secondary" className="min-h-[44px]" onClick={onClose}>Cancelar</Button>
-          <Button type="submit" variant="primary" className="min-h-[44px]" loading={salvando}>Salvar</Button>
-        </div>
+          <Button type="submit" form="form-pacote" variant="primary" className="min-h-[44px]" loading={salvando}>Salvar</Button>
+        </RodapeModal>
       </form>
     </Modal>
   );
@@ -626,7 +626,7 @@ function ModalVenderConteudo({ isOpen, modelo, cliente, pagamentoConfigurado, ex
 
   return (
     <Modal isOpen={isOpen} onClose={onClose} title={`Vender ${modelo.nome}`} description={`${modelo.sessoes} sessões de ${modelo.servico} · ${fmtBRL(modelo.preco)} · validade ${textoValidade(modelo.validadeDias)}`} size="lg">
-      <form onSubmit={vender} className="space-y-4">
+      <form id="form-vender-pacote" onSubmit={vender} className="space-y-4">
         <div className="grid gap-4 sm:grid-cols-2">
           <Input label="Nome da cliente" value={form.nome || ''} onChange={(e) => setForm({ ...form, nome: e.target.value })} error={erro('nome')} required />
           <Input label="WhatsApp" inputMode="tel" maxLength={15} placeholder="(11) 98888-7777" value={form.telefone || ''} onChange={(e) => setForm({ ...form, telefone: formatarTelefoneBR(e.target.value) })} error={erro('telefone')} hint="Se já é cliente, o sistema acha pelo número." required />
@@ -659,10 +659,10 @@ function ModalVenderConteudo({ isOpen, modelo, cliente, pagamentoConfigurado, ex
             hint="O Asaas pede esse dado. Se a cliente já tem CPF na ficha, pode deixar em branco."
           />
         )}
-        <div className="flex justify-end gap-2 pt-2">
+        <RodapeModal>
           <Button variant="secondary" className="min-h-[44px]" onClick={onClose}>Cancelar</Button>
-          <Button type="submit" variant="primary" className="min-h-[44px]" loading={salvando}>{form.forma === 'PIX' ? 'Gerar Pix' : `Registrar venda de ${fmtBRL(modelo.preco)}`}</Button>
-        </div>
+          <Button type="submit" form="form-vender-pacote" variant="primary" className="min-h-[44px]" loading={salvando}>{form.forma === 'PIX' ? 'Gerar Pix' : `Registrar venda de ${fmtBRL(modelo.preco)}`}</Button>
+        </RodapeModal>
       </form>
     </Modal>
   );
