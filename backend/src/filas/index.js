@@ -155,8 +155,8 @@ function obterFilaBaileysComando() {
   return filaBaileysComando;
 }
 
-async function enfileirarComandoBaileys(acao, botId) {
-  await obterFilaBaileysComando().add(acao, { acao, botId });
+async function enfileirarComandoBaileys(acao, botId, dados = {}) {
+  await obterFilaBaileysComando().add(acao, { ...dados, acao, botId });
 }
 
 // ==========================================

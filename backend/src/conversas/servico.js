@@ -80,6 +80,7 @@ function resumoConversa(c) {
     naoLidas: c.naoLidas,
     botPausado: c.botPausado,
     botPausadoAte: c.botPausadoAte,
+    bloqueado: Boolean(c.bloqueado),
     pausaAtiva: r.pausaAtiva(c),
     situacao: r.situacao(c),
   };
@@ -319,6 +320,33 @@ async function importarHistorico({ clienteId, botId = null, canal = 'BAILEYS', i
   return { conversasNovas, mensagensNovas };
 }
 
+/**
+ * Apaga a conversa (e as mensagens, em cascata) do sistema. Usado pelo
+ * "Apagar conversa" da tela e quando o dono apaga o chat no celular.
+ * Nao mexe no cadastro do cliente (lead), vendas nem agendamentos.
+ */
+async function apagarConversa({ clienteId, conversaId = null, telefone = null }) {
+  const where = conversaId
+    ? { id: conversaId, clienteId }
+    : { clienteId, telefone: r.chaveTelefone(telefone) || '__nenhum__' };
+  const alvo = await prisma.conversa.findFirst({ where, select: { id: true } });
+  if (!alvo) return false;
+  await prisma.conversa.delete({ where: { id: alvo.id } });
+  await publicar(clienteId, 'conversa_removida', { conversaId: alvo.id });
+  return true;
+}
+
+/** Marca/desmarca o contato como bloqueado (vale pra conversa do telefone). */
+async function marcarBloqueio({ clienteId, telefone, bloqueado }) {
+  const chave = r.chaveTelefone(telefone);
+  if (!chave) return null;
+  const c = await prisma.conversa.findUnique({ where: { clienteId_telefone: { clienteId, telefone: chave } } });
+  if (!c || c.bloqueado === Boolean(bloqueado)) return c;
+  const atualizada = await prisma.conversa.update({ where: { id: c.id }, data: { bloqueado: Boolean(bloqueado) } });
+  await publicar(clienteId, 'conversa_atualizada', { conversa: resumoConversa(atualizada) });
+  return atualizada;
+}
+
 module.exports = {
   importarHistorico,
   CANAL_EVENTOS,
@@ -330,5 +358,7 @@ module.exports = {
   acharLeadPorTelefone,
   resumoConversa,
   obterOuCriarConversa,
+  apagarConversa,
+  marcarBloqueio,
   CAMPOS_MENSAGEM,
 };

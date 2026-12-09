@@ -103,10 +103,11 @@ vigiarConsumidor(workerCampanhaBaileys, NOME_FILA_CAMPANHA_BAILEYS);
 const workerBaileysComando = new Worker(
   NOME_FILA_BAILEYS_COMANDO,
   async (job) => {
-    const { acao, botId } = job.data;
+    const { acao, botId, telefone } = job.data;
     console.log(`[worker:${NOME_FILA_BAILEYS_COMANDO}] processando "${acao}" pro bot ${botId}...`);
     if (acao === 'conectar') return gerenciadorConexaoBaileys.iniciarPareamento(botId);
     if (acao === 'desconectar') return gerenciadorConexaoBaileys.desconectar(botId);
+    if (acao === 'bloquear' || acao === 'desbloquear') return gerenciadorConexaoBaileys.bloquearContato(botId, telefone, acao === 'bloquear');
     console.error(`[worker:${NOME_FILA_BAILEYS_COMANDO}] acao desconhecida:`, acao);
   },
   { connection: criarConexaoRedis({ paraWorker: true }), concurrency: 2 },

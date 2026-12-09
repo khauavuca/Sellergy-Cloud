@@ -154,6 +154,37 @@ export default function WhatsAppPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selecionadaId]);
 
+  // Tira da lista (apagada aqui ou no celular); se estava aberta, fecha.
+  const removerDaLista = (id) => {
+    setLista((l) => ({ ...l, conversas: l.conversas.filter((c) => c.id !== id) }));
+    if (selecionadaRef.current === id) {
+      setParams({});
+      setPainel('lista');
+    }
+  };
+
+  const apagarConversa = async (c) => {
+    if (!confirm(`Apagar a conversa com ${c.nomeContato || c.telefone}? As mensagens somem do sistema (o cadastro do cliente fica). O chat no celular não é apagado.`)) return;
+    try {
+      await api.delete(`/conversas/${c.id}`);
+      removerDaLista(c.id);
+      toast.success('Conversa apagada.');
+    } catch (e) {
+      toast.error(erroDaApi(e, 'Não foi possível apagar a conversa.'));
+    }
+  };
+
+  const bloquearContato = async (c, bloquear) => {
+    if (bloquear && !confirm(`Bloquear ${c.nomeContato || c.telefone}? O contato não consegue mais mandar mensagem nem ligar para o seu WhatsApp.`)) return;
+    try {
+      await api.post(`/conversas/${c.id}/bloquear`, { bloquear });
+      setLista((l) => ({ ...l, conversas: l.conversas.map((x) => (x.id === c.id ? { ...x, bloqueado: bloquear } : x)) }));
+      toast.success(bloquear ? 'Contato bloqueado.' : 'Contato desbloqueado.');
+    } catch (e) {
+      toast.error(erroDaApi(e, 'Não foi possível mudar o bloqueio.'));
+    }
+  };
+
   const selecionar = (id) => {
     setParams({ c: id });
     setPainel('conversa');
@@ -203,6 +234,7 @@ export default function WhatsAppPage() {
       setMensagens((m) => ({ ...m, itens: m.itens.map((x) => (x.id === mensagem.id ? { ...x, ...mensagem } : x)) }));
     },
     onConversa: ({ conversa }) => aplicarConversa(conversa),
+    onRemovida: ({ conversaId }) => removerDaLista(conversaId),
   });
 
   // ---------- ações ----------
@@ -292,6 +324,9 @@ export default function WhatsAppPage() {
         selecionadaId={selecionadaId}
         onSelecionar={selecionar}
         canal={canal}
+        podeEditar={podeResponder}
+        onApagar={apagarConversa}
+        onBloquear={bloquearContato}
       />
       <ConversaAberta
         // celular: só no painel "conversa"; tablet: some quando a ficha abre; computador largo: sempre.

@@ -371,6 +371,43 @@ roteador.post('/abrir', responder, async (req, res) => {
   }
 });
 
+// ---------- apagar e bloquear (menu ⋮ do contato) ----------
+
+// Apaga a conversa e as mensagens só no sistema (o chat no celular fica).
+roteador.delete('/:id', responder, async (req, res) => {
+  try {
+    const conversa = await conversaDoNegocio(req);
+    if (!conversa) return naoEncontrada(res);
+    await conversas.apagarConversa({ clienteId: req.usuario.clienteId, conversaId: conversa.id });
+    res.json({ ok: true });
+  } catch (e) {
+    erro500(res, 'apagar', e);
+  }
+});
+
+// Bloqueia/desbloqueia no WhatsApp do número por QR Code (o worker, que
+// segura a conexão, faz o bloqueio e marca a conversa quando der certo).
+roteador.post('/:id/bloquear', responder, async (req, res) => {
+  try {
+    const conversa = await conversaDoNegocio(req);
+    if (!conversa) return naoEncontrada(res);
+    const bloquear = req.body?.bloquear !== false;
+    const bot = await prisma.bot.findFirst({
+      where: {
+        clienteId: req.usuario.clienteId, provedorCanal: 'BAILEYS', status: 'ONLINE',
+        ...(conversa.botId ? { id: conversa.botId } : {}),
+      },
+      select: { id: true },
+    }) || await prisma.bot.findFirst({ where: { clienteId: req.usuario.clienteId, provedorCanal: 'BAILEYS', status: 'ONLINE' }, select: { id: true } });
+    if (!bot) return res.status(422).json({ erro: 'Bloquear só funciona com o número conectado por QR Code.' });
+    const { enfileirarComandoBaileys } = require('../filas');
+    await enfileirarComandoBaileys(bloquear ? 'bloquear' : 'desbloquear', bot.id, { telefone: conversa.telefoneEnvio || conversa.telefone });
+    res.json({ ok: true, bloqueado: bloquear });
+  } catch (e) {
+    erro500(res, 'bloquear', e);
+  }
+});
+
 // ---------- responder ----------
 
 roteador.post('/:id/mensagens', responder, async (req, res) => {

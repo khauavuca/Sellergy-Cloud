@@ -2206,6 +2206,8 @@ model Conversa {
   // botPausado = ate alguem devolver ao bot.
   botPausado          Boolean   @default(false)
   botPausadoAte       DateTime?
+  // Contato bloqueado no WhatsApp do numero (pelo sistema ou pelo celular).
+  bloqueado           Boolean   @default(false)
   criadoEm            DateTime  @default(now())
   atualizadoEm        DateTime  @updatedAt
 

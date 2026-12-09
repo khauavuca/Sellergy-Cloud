@@ -13,7 +13,7 @@ const sessaoUsuario = require('../seguranca/sessaoUsuario');
 const { podeVerConversas } = require('./regras');
 const { CANAL_EVENTOS } = require('./servico');
 
-const TIPOS = new Set(['conversa_mensagem', 'conversa_mensagem_status', 'conversa_atualizada']);
+const TIPOS = new Set(['conversa_mensagem', 'conversa_mensagem_status', 'conversa_atualizada', 'conversa_removida']);
 
 /** Decide a sala do socket (ou null). Exportada pra teste. */
 async function salaPermitida(dadosToken, { carregarUsuario = sessaoUsuario.carregarUsuario, carregarCliente } = {}) {

@@ -1,12 +1,13 @@
 import clsx from 'clsx';
-import { MessageCircle } from 'lucide-react';
-import { Badge, SearchBar, Button } from '../ui';
+import { Ban, MessageCircle, MoreVertical, Trash2, UserCheck } from 'lucide-react';
+import { Badge, SearchBar, Button, Dropdown, DropdownItem, DropdownDivider } from '../ui';
 import { FILTROS, SITUACOES, NOME_CANAL, horaCurta, iniciais, nomeDaConversa, formatarTelefone } from './util';
 
 /** Coluna da esquerda: busca, filtros e a lista de conversas. */
 export default function ListaConversas({
   conversas, contagens, carregando, temMais, carregandoMais, onMais,
   busca, onBusca, filtro, onFiltro, selecionadaId, onSelecionar, canal, className,
+  podeEditar = false, onApagar, onBloquear,
 }) {
   return (
     <section
@@ -73,13 +74,13 @@ export default function ListaConversas({
               const ativa = c.id === selecionadaId;
               const sit = SITUACOES[c.situacao] || SITUACOES.BOT;
               return (
-                <li key={c.id}>
+                <li key={c.id} className="relative group">
                   <button
                     type="button"
                     onClick={() => onSelecionar(c.id)}
                     aria-current={ativa ? 'true' : undefined}
                     className={clsx(
-                      'w-full flex gap-2.5 items-start px-3.5 py-3 border-b border-[var(--border-subtle)] text-left transition-colors',
+                      'w-full flex gap-2.5 items-start pl-3.5 py-3 border-b', podeEditar ? 'pr-10' : 'pr-3.5', 'border-b border-[var(--border-subtle)] text-left transition-colors',
                       ativa ? 'bg-[var(--primary-soft)] shadow-[inset_3px_0_0_var(--primary)]' : 'hover:bg-[var(--bg-subtle)]'
                     )}
                   >
@@ -97,6 +98,7 @@ export default function ListaConversas({
                       </span>
                       <span className="flex items-center gap-1.5 mt-0.5">
                         <Badge size="sm" variant={sit.variant}>{sit.rotulo}</Badge>
+                        {c.bloqueado && <Badge size="sm" variant="danger">Bloqueado</Badge>}
                         {c.canal && <span className="text-[11px] text-[var(--text-muted)]">{c.canal === 'BAILEYS' ? 'QR Code' : 'Oficial'}</span>}
                       </span>
                     </span>
@@ -106,6 +108,28 @@ export default function ListaConversas({
                       </span>
                     )}
                   </button>
+                  {podeEditar && (
+                    <Dropdown
+                      className="!absolute top-2 right-1.5"
+                      trigger={(
+                        <button
+                          type="button"
+                          aria-label={`Opções da conversa com ${nome}`}
+                          className="w-7 h-7 rounded-md grid place-items-center text-[var(--text-muted)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-main)]"
+                        >
+                          <MoreVertical size={16} aria-hidden="true" />
+                        </button>
+                      )}
+                    >
+                      {c.canal === 'BAILEYS' && (
+                        <DropdownItem icon={c.bloqueado ? UserCheck : Ban} onClick={() => onBloquear?.(c, !c.bloqueado)}>
+                          {c.bloqueado ? 'Desbloquear contato' : 'Bloquear contato'}
+                        </DropdownItem>
+                      )}
+                      {c.canal === 'BAILEYS' && <DropdownDivider />}
+                      <DropdownItem icon={Trash2} variant="danger" onClick={() => onApagar?.(c)}>Apagar conversa</DropdownItem>
+                    </Dropdown>
+                  )}
                 </li>
               );
             })}

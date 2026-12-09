@@ -196,6 +196,43 @@ async function resolverTelefone(sock, key = {}) {
   }
 }
 
+/** Telefone de um jid de chat (numero ou LID, consultando o mapa da sessao). */
+async function telefoneDoJid(sock, jid) {
+  return resolverTelefone(sock, { remoteJid: String(jid || '') });
+}
+
+// Dono apagou/limpou o chat no celular: some do sistema tambem (a conversa e
+// as mensagens; o cadastro do cliente fica).
+async function tratarChatsApagados(bot, sock, jids) {
+  for (const jid of jids || []) {
+    const telefone = await telefoneDoJid(sock, jid);
+    if (!telefone) continue;
+    await conversas.apagarConversa({ clienteId: bot.clienteId, telefone })
+      .catch((e) => console.error('[baileys/chats.delete]', e?.message));
+  }
+}
+
+// Bloqueio feito no celular (ou pelo sistema) volta como blocklist.update.
+async function tratarBloqueios(bot, sock, { blocklist = [], type } = {}) {
+  for (const jid of blocklist) {
+    const telefone = await telefoneDoJid(sock, jid);
+    if (!telefone) continue;
+    await conversas.marcarBloqueio({ clienteId: bot.clienteId, telefone, bloqueado: type !== 'remove' })
+      .catch((e) => console.error('[baileys/blocklist]', e?.message));
+  }
+}
+
+/** Bloqueia/desbloqueia o contato no WhatsApp do numero (pedido da tela). */
+async function bloquearContato(botId, telefone, bloquear) {
+  const sock = obterSocket(botId);
+  if (!sock) throw new Error('Numero desconectado.');
+  const digitos = String(telefone || '').replace(/D/g, '');
+  if (digitos.length < 10) throw new Error('Telefone invalido.');
+  await sock.updateBlockStatus(`${digitos}@s.whatsapp.net`, bloquear ? 'block' : 'unblock');
+  const bot = await prisma.bot.findUnique({ where: { id: botId }, select: { clienteId: true } });
+  if (bot) await conversas.marcarBloqueio({ clienteId: bot.clienteId, telefone: digitos, bloqueado: bloquear });
+}
+
 async function registrarOptOut(clienteId, telefone) {
   await prisma.optOutWhatsapp.upsert({
     where: { clienteId_telefone: { clienteId, telefone } },
@@ -425,6 +462,19 @@ async function abrirConexao(botId) {
     tratarMensagemRecebida(bot, upsert).catch((e) => console.error(`[baileys] erro no messages.upsert (bot ${botId}):`, e?.message));
   });
 
+  // Chat apagado ou limpo no celular -> some do sistema.
+  sock.ev.on('chats.delete', (jids) => {
+    tratarChatsApagados(bot, sock, jids).catch((e) => console.error('[baileys/chats.delete]', e?.message));
+  });
+  sock.ev.on('messages.delete', (item) => {
+    if (item && 'all' in item && item.all && item.jid) {
+      tratarChatsApagados(bot, sock, [item.jid]).catch((e) => console.error('[baileys/messages.delete]', e?.message));
+    }
+  });
+  sock.ev.on('blocklist.update', (info) => {
+    tratarBloqueios(bot, sock, info).catch((e) => console.error('[baileys/blocklist]', e?.message));
+  });
+
   sock.ev.on('messages.update', (atualizacoes) => {
     for (const { key, update } of atualizacoes || []) {
       if (update?.pollUpdates && key?.fromMe) {
@@ -452,6 +502,10 @@ async function abrirConexao(botId) {
     if (connection === 'open') {
       tentativas.delete(botId);
       qrDesde.delete(botId);
+      // Quem ja estava bloqueado no celular aparece como bloqueado no sistema.
+      sock.fetchBlocklist?.()
+        .then((lista) => tratarBloqueios(bot, sock, { blocklist: lista || [], type: 'add' }))
+        .catch((e) => console.error('[baileys/blocklist] busca inicial', e?.message));
       const numero = sock.user?.id?.split(':')[0] || null;
       const gravou = await gravarNumeroConectado(bot, numero);
       if (!gravou) {
@@ -548,5 +602,6 @@ async function limparEnquetesAntigas() {
 }
 
 module.exports = {
+  bloquearContato,
   telefoneDaMensagem, resolverTelefone, iniciarPareamento, desconectar, reconectarBotsPareados, obterSocket, registrarEnquete, limparEnquetesAntigas, textoDaMensagem, qrAbandonado, versaoWhatsappWeb,
   _limparCacheVersao: () => { cacheVersaoWa = { em: 0, versao: null }; } };
