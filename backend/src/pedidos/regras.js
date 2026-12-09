@@ -155,10 +155,59 @@ function recalcularPedido(itens, variacoes, regras) {
 // Contato
 // ---------------------------------------------------------------------
 
+const limpo = (v, max = 120) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, max) : '');
+const SEM_NUMERO = /^(s\/?n|sem( n[uú]mero)?)$/i;
+
 /**
- * @returns {{nome:string, telefone:string, cpf:string|null, endereco:string|null, observacao:string|null}}
+ * Endereco de entrega por partes (loja online). CEP, rua, bairro, cidade e UF
+ * obrigatorios; numero OU (sem numero) quadra e lote. "SN", "sn" ou "sem" no
+ * numero vale como sem numero. PURA.
+ * @returns {{ dados: Object|null, texto: string|null, campos: string[] }}
  */
-function validarContato({ nome, telefone, cpf, endereco, observacao }, { exigeCpf = false, entrega = 'RETIRADA' } = {}) {
+function validarEnderecoDados(e) {
+  const campos = [];
+  if (!e || typeof e !== 'object') return { dados: null, texto: null, campos: ['endereco'] };
+  const cep = String(e.cep || '').replace(/\D/g, '');
+  const rua = limpo(e.rua);
+  let numero = limpo(e.numero, 20);
+  let semNumero = e.semNumero === true;
+  if (SEM_NUMERO.test(numero)) { semNumero = true; numero = ''; }
+  const quadra = limpo(e.quadra, 20);
+  const lote = limpo(e.lote, 20);
+  const complemento = limpo(e.complemento, 80);
+  const bairro = limpo(e.bairro, 80);
+  const cidade = limpo(e.cidade, 80);
+  const uf = limpo(e.uf, 2).toUpperCase();
+  const referencia = limpo(e.referencia, 160);
+  if (cep.length !== 8) campos.push('cep');
+  if (rua.length < 2) campos.push('rua');
+  if (semNumero) {
+    if (!quadra) campos.push('quadra');
+    if (!lote) campos.push('lote');
+  } else if (!numero) campos.push('numero');
+  if (bairro.length < 2) campos.push('bairro');
+  if (cidade.length < 2) campos.push('cidade');
+  if (!/^[A-Z]{2}$/.test(uf)) campos.push('uf');
+  const dados = {
+    cep, rua, numero: semNumero ? null : numero, semNumero,
+    quadra: semNumero ? quadra : null, lote: semNumero ? lote : null,
+    complemento: complemento || null, bairro, cidade, uf, referencia: referencia || null,
+  };
+  const casa = semNumero ? `Qd. ${quadra}, Lt. ${lote}` : numero;
+  const texto = [
+    `${rua}, ${casa}${complemento ? ` - ${complemento}` : ''}`,
+    bairro,
+    `${cidade}/${uf}`,
+    `CEP ${cep.slice(0, 5)}-${cep.slice(5)}`,
+    referencia ? `Ref.: ${referencia}` : null,
+  ].filter(Boolean).join(' · ');
+  return { dados, texto, campos };
+}
+
+/**
+ * @returns {{nome:string, telefone:string, cpf:string|null, endereco:string|null, enderecoDados:Object|null, observacao:string|null}}
+ */
+function validarContato({ nome, telefone, cpf, endereco, enderecoDados, observacao }, { exigeCpf = false, entrega = 'RETIRADA' } = {}) {
   const campos = [];
   const nomeLimpo = typeof nome === 'string' ? nome.replace(/\s+/g, ' ').trim().slice(0, 80) : '';
   if (nomeLimpo.length < 2) campos.push('nome');
@@ -166,8 +215,14 @@ function validarContato({ nome, telefone, cpf, endereco, observacao }, { exigeCp
   if (tel.length < 10 || tel.length > 13) campos.push('telefone');
   const cpfDig = typeof cpf === 'string' ? cpf.replace(/\D/g, '') : '';
   if ((exigeCpf || cpfDig) && !validarCpf(cpfDig)) campos.push('cpf');
-  const end = typeof endereco === 'string' ? endereco.replace(/\s+/g, ' ').trim().slice(0, 240) : '';
-  if (entrega === 'ENTREGA' && end.length < 8) campos.push('endereco');
+  let end = typeof endereco === 'string' ? endereco.replace(/\s+/g, ' ').trim().slice(0, 240) : '';
+  let dadosEnd = null;
+  if (entrega === 'ENTREGA' && enderecoDados) {
+    // Loja online: endereco por partes (CEP, rua, numero ou quadra/lote...).
+    const v = validarEnderecoDados(enderecoDados);
+    campos.push(...v.campos);
+    if (!v.campos.length) { end = v.texto.slice(0, 400); dadosEnd = v.dados; }
+  } else if (entrega === 'ENTREGA' && end.length < 8) campos.push('endereco');
   const obs = typeof observacao === 'string' ? observacao.trim().slice(0, 300) : '';
   if (campos.length) throw new ErroPedido('Confira os campos destacados.', { campos });
   return {
@@ -175,6 +230,7 @@ function validarContato({ nome, telefone, cpf, endereco, observacao }, { exigeCp
     telefone: tel,
     cpf: cpfDig || null,
     endereco: entrega === 'ENTREGA' ? end : null,
+    enderecoDados: entrega === 'ENTREGA' ? dadosEnd : null,
     observacao: obs || null,
   };
 }
@@ -218,6 +274,7 @@ const textos = {
 };
 
 module.exports = {
+  validarEnderecoDados,
   STATUS,
   TRANSICOES,
   podeIr,

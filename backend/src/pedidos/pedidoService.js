@@ -126,6 +126,7 @@ async function criarPedido({ clienteId, origem, entrada, config, exigeCpf = fals
             total: calc.total,
             entrega: calc.entrega,
             endereco: contato.endereco,
+            ...(contato.enderecoDados ? { enderecoDados: contato.enderecoDados } : {}),
             observacao: contato.observacao,
             origem,
             status: STATUS.NOVO,

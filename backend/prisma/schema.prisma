@@ -2002,6 +2002,8 @@ model Pedido {
   total        Float
   entrega      String    @default("RETIRADA") // RETIRADA | ENTREGA
   endereco     String?
+  // Endereco por partes (loja online): cep, rua, numero|semNumero+quadra/lote, bairro, cidade, uf, referencia.
+  enderecoDados Json?
   observacao   String?
   origem       String    @default("CATALOGO") // CATALOGO | WHATSAPP | BALCAO
   status       String    @default("NOVO") // NOVO | AGUARDANDO_PAGAMENTO | PAGO | ENTREGUE | CANCELADO

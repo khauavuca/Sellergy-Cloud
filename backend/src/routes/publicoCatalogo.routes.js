@@ -230,6 +230,22 @@ roteador.get('/:slug', limitadorLeitura, async (req, res) => {
   }
 });
 
+// CEP -> endereco (ViaCEP), pela API pra nao depender do navegador do cliente.
+roteador.get('/cep/:cep', limitadorLeitura, async (req, res) => {
+  const cep = String(req.params.cep || '').replace(/\D/g, '');
+  if (cep.length !== 8) return res.status(422).json({ erro: 'CEP precisa ter 8 números.' });
+  try {
+    const { fetchComRetentativa } = require('../utils/httpSeguro');
+    const r = await fetchComRetentativa(`https://viacep.com.br/ws/${cep}/json/`, { method: 'GET' }, { timeoutMs: 6000, tentativas: 2 });
+    const j = r.ok ? await r.json() : null;
+    if (!j || j.erro) return res.json({ encontrado: false });
+    return res.json({ encontrado: true, rua: j.logradouro || '', bairro: j.bairro || '', cidade: j.localidade || '', uf: j.uf || '' });
+  } catch (e) {
+    console.error('[publico/cep]', e?.message);
+    return res.json({ encontrado: false, indisponivel: true });
+  }
+});
+
 roteador.post('/:slug/pedidos', limitadorEscrita, async (req, res) => {
   try {
     const loja = await lojaOnline(req.params.slug);
@@ -239,7 +255,7 @@ roteador.post('/:slug/pedidos', limitadorEscrita, async (req, res) => {
       clienteId: loja.cliente.id,
       origem: 'CATALOGO',
       entrada: {
-        itens: corpo.itens, entrega: corpo.entrega, endereco: corpo.endereco,
+        itens: corpo.itens, entrega: corpo.entrega, endereco: corpo.endereco, enderecoDados: corpo.enderecoDados,
         nome: corpo.nome, telefone: corpo.telefone, cpf: corpo.cpf, observacao: corpo.observacao,
       },
       config: loja.config,

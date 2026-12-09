@@ -7,6 +7,12 @@ import { ShoppingBag, Plus, Minus, Store, Bike, AlertCircle, Loader2, ArrowLeft,
 import clsx from 'clsx';
 import api from '../services/api';
 import { Button, Input, Textarea } from '../components/ui';
+import EnderecoEntrega from '../components/loja/EnderecoEntrega';
+
+const ENDERECO_VAZIO = {
+  cep: '', rua: '', numero: '', semNumero: false, quadra: '', lote: '',
+  complemento: '', bairro: '', cidade: '', uf: '', referencia: '',
+};
 import { fmtBRL, mascaraTelefone, mascaraCpf, erroDaApi } from '../components/pedidos/util';
 
 const chaveSacola = (slug) => `loja:${slug}:sacola`;
@@ -47,6 +53,7 @@ export default function LojaPage() {
   const [tela, setTela] = useState('loja');
   const [entrega, setEntrega] = useState('RETIRADA');
   const [form, setForm] = useState({ nome: '', telefone: '', cpf: '', endereco: '', observacao: '' });
+  const [endereco, setEndereco] = useState(ENDERECO_VAZIO);
   const [campos, setCampos] = useState([]);
   const [erro, setErro] = useState(null);
   const [enviando, setEnviando] = useState(false);
@@ -103,7 +110,7 @@ export default function LojaPage() {
       const r = await api.post(`/publico/loja/${slug}/pedidos`, {
         itens: linhas.map((l) => ({ variacaoId: l.id, quantidade: l.q })),
         entrega,
-        endereco: entrega === 'ENTREGA' ? form.endereco : undefined,
+        enderecoDados: entrega === 'ENTREGA' ? endereco : undefined,
         nome: form.nome,
         telefone: form.telefone,
         cpf: loja.pedeCpf ? form.cpf : undefined,
@@ -275,9 +282,7 @@ export default function LojaPage() {
               {loja.pedeCpf && (
                 <Input label="CPF" aria-label="CPF" inputMode="numeric" placeholder="000.000.000-00" value={form.cpf} onChange={(e) => setForm({ ...form, cpf: mascaraCpf(e.target.value) })} hint="Pedido pelo banco para gerar o Pix no seu nome." error={campos.includes('cpf') ? 'CPF inválido.' : undefined} required />
               )}
-              {entrega === 'ENTREGA' && (
-                <Input label="Endereço de entrega" aria-label="Endereço de entrega" placeholder="Rua, número, bairro" value={form.endereco} onChange={(e) => setForm({ ...form, endereco: e.target.value })} autoComplete="street-address" error={campos.includes('endereco') ? 'Informe rua, número e bairro.' : undefined} required />
-              )}
+              {entrega === 'ENTREGA' && <EnderecoEntrega valor={endereco} onChange={setEndereco} campos={campos} />}
               <Textarea label="Observação (opcional)" aria-label="Observação" rows={2} maxLength={300} value={form.observacao} onChange={(e) => setForm({ ...form, observacao: e.target.value })} />
             </section>
 
