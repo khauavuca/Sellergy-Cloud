@@ -29,6 +29,7 @@ const TIPOS_VALIDOS = new Set([
   'CONTA_PAGAR_VENCENDO',
   'DEVOLUCAO_PROXIMA',
   'GENERICA',
+  'ATENDENTE_SOLICITADO',
 ]);
 
 // Cria uma notificação se o usuário não tiver desativado o tipo.

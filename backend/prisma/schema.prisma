@@ -1739,6 +1739,7 @@ enum TipoNotificacao {
   CONTA_PAGAR_VENCENDO // contas a pagar com diaVencimento próximo
   DEVOLUCAO_PROXIMA // item alugado com devolução próxima/vencida
   GENERICA // tipo livre pra avisos avulsos
+  ATENDENTE_SOLICITADO // cliente pediu uma pessoa no WhatsApp (bot pausado)
 }
 
 model Notificacao {

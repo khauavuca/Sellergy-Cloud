@@ -12,6 +12,10 @@ const consultarEstoque = require('./consultarEstoque');
 const gerarCobrancaPix = require('./gerarCobrancaPix');
 const enviarCatalogo = require('./enviarCatalogo');
 const agendar = require('./agendar');
+const atendimento = require('./atendimento');
+
+// Sempre ligadas em todo bot com IA (frete e chamar atendente).
+const SEMPRE = [atendimento];
 
 const REGISTRO = {
   [consultarEstoque.chave]: consultarEstoque,
@@ -29,7 +33,7 @@ const REGISTRO = {
 function ferramentasDoBot(acoesPermitidas) {
   const chaves = Array.isArray(acoesPermitidas) ? acoesPermitidas : [];
   // Um modulo pode trazer varias ferramentas (ex.: AGENDAR = listar, horarios, marcar).
-  const ativas = chaves.map((c) => REGISTRO[c]).filter(Boolean)
+  const ativas = [...chaves.map((c) => REGISTRO[c]).filter(Boolean), ...SEMPRE]
     .flatMap((m) => (Array.isArray(m.ferramentas) ? m.ferramentas : [m]));
 
   return {

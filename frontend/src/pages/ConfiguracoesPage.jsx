@@ -761,6 +761,10 @@ const ROTULOS_NOTIFICACAO = {
     titulo: 'Avisos diversos',
     descricao: 'Mensagens gerais que não se encaixam nas outras categorias.',
   },
+  ATENDENTE_SOLICITADO: {
+    titulo: 'Cliente pediu atendente',
+    descricao: 'Avisa quando alguém pede para falar com uma pessoa no WhatsApp (o bot para de responder).',
+  },
 };
 
 function BlocoNotificacoes({ toast }) {

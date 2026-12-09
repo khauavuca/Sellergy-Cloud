@@ -122,7 +122,8 @@ async function processarMensagemRecebida({ bot, texto, de, faqs, canalContexto, 
     ? await carregarHistorico({ conversaId: registro?.conversa?.id, excluirId: registro?.mensagem?.id })
       .catch((e) => { console.error('[whatsappInbound historico]', e?.message); return []; })
     : [];
-  const resposta = await montarRespostaBot({ bot, texto, faqs, de, historico, canalContexto });
+  // conversaId vai pro contexto das ferramentas (ex.: chamar_atendente pausa o bot aqui).
+  const resposta = await montarRespostaBot({ bot, texto, faqs, de, historico, canalContexto: { ...canalContexto, conversaId: registro?.conversa?.id || null } });
 
   // Limite por contato pras respostas SEM IA (a IA ja passou pelo limite
   // dela no iaRouter): outro robo respondendo o menu/fallback em loop.

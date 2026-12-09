@@ -12,7 +12,7 @@ test('horaLegivel mostra dia e hora no fuso de Brasilia', () => {
 test('AGENDAR libera as 3 ferramentas pro bot', () => {
   assert.equal(chave, 'AGENDAR');
   const { tools } = ferramentasDoBot(['AGENDAR']);
-  assert.deepEqual(tools.map((t) => t.function.name), ['listar_servicos', 'horarios_livres', 'marcar_agendamento']);
+  assert.deepEqual(tools.map((t) => t.function.name), ['listar_servicos', 'horarios_livres', 'marcar_agendamento', 'calcular_frete', 'chamar_atendente']);
   assert.equal(ferramentas.length, 3);
 });
 
