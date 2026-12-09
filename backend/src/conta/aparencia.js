@@ -8,6 +8,8 @@ const opcao = (v, lista, padrao) => (lista.includes(v) ? v : padrao);
 const texto = (v, max) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, max) : '');
 const textoLongo = (v, max) => (typeof v === 'string' ? v.replace(/\r/g, '').trim().slice(0, max) : '');
 
+const semAssinatura = (u) => (typeof u === 'string' && u.startsWith('http') ? u.split('?')[0] : u);
+
 const FONTES_OK = ['padrao', 'elegante', 'moderna', 'arredondada', 'classica', 'manuscrita', 'luxo'];
 
 /** { 'Nome da categoria': url } — ate 30 banners, so imagem valida. */
@@ -17,7 +19,7 @@ function bannersLimpos(b, campos) {
   for (const [cat, url] of Object.entries(b).slice(0, 30)) {
     const nome = texto(cat, 60);
     if (!nome || !url) continue;
-    const v = validarImagem(url);
+    const v = validarImagem(semAssinatura(url));
     if (v.erro) { campos.push('banners'); continue; }
     saida[nome] = v.valor;
   }
@@ -66,7 +68,7 @@ function normalizarAparencia(tipo, e = {}) {
     campos.push(campo);
     return null;
   };
-  const capa = validarImagem(e.capa);
+  const capa = validarImagem(semAssinatura(e.capa));
   if (capa.erro) campos.push('capa');
   const insta = texto(e.instagram, 40).replace(/^@+/, '').replace(/^https?:\/\/(www\.)?instagram\.com\//i, '').replace(/\/.*$/, '');
   if (insta && !/^[a-z0-9._]{1,30}$/i.test(insta)) campos.push('instagram');

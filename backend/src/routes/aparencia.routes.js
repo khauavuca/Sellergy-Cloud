@@ -22,7 +22,8 @@ roteador.post('/imagem', requerPapelPrivilegiado, aceitarUmaImagem('imagem'), up
     if (!req.file) return res.status(400).json({ erro: 'Envie uma imagem.' });
     const key = `vitrine/${req.usuario.clienteId}/${crypto.randomBytes(8).toString('hex')}-${Date.now()}.${extensaoDeMime(req.file.mimetype)}`;
     const url = await upload({ key, body: req.file.buffer, contentType: req.file.mimetype });
-    return res.status(201).json({ url });
+    // imagemUrl: o middleware global devolve ja assinada (bucket privado).
+    return res.status(201).json({ imagemUrl: url });
   } catch (e) {
     console.error('[aparencia/imagem]', e);
     return res.status(500).json({ erro: 'Erro ao enviar a imagem.' });

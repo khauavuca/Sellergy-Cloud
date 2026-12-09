@@ -215,8 +215,16 @@ async function transformarUrlsAssinadas(obj) {
 
   const resultado = {};
   for (const [chave, valor] of Object.entries(obj)) {
-    if (chave === 'imagemUrl' && typeof valor === 'string') {
+    if ((chave === 'imagemUrl' || chave === 'capa') && typeof valor === 'string') {
       resultado[chave] = await assinarSeFor(valor);
+    } else if (chave === 'fotos' && Array.isArray(valor)) {
+      // Galeria do produto na loja online.
+      resultado[chave] = await Promise.all(valor.map((u) => (typeof u === 'string' ? assinarSeFor(u) : u)));
+    } else if (chave === 'banners' && valor && typeof valor === 'object' && !Array.isArray(valor)) {
+      // Banners das categorias da loja: { categoria: url }.
+      const b = {};
+      for (const [k, u] of Object.entries(valor)) b[k] = typeof u === 'string' ? await assinarSeFor(u) : u;
+      resultado[chave] = b;
     } else if (valor && typeof valor === 'object') {
       resultado[chave] = await transformarUrlsAssinadas(valor);
     } else {

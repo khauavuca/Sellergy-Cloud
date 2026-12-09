@@ -225,7 +225,7 @@ export default function BlocoVisual({ temLoja, temAgenda, slug, nome, logo, pode
       const fd = new FormData();
       fd.append('imagem', arquivo);
       const r = await api.post('/aparencia/imagem', fd, { headers: { 'Content-Type': 'multipart/form-data' } });
-      return r.data.url;
+      return r.data.imagemUrl;
     } catch (e) {
       toast?.error?.(e.response?.data?.erro || 'Não foi possível enviar a imagem.');
       return null;
