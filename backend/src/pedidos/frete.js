@@ -2,6 +2,7 @@
 // de carro (OSRM); se a rota falhar, linha reta x 1,3. Endereco -> coordenada
 // pelo OpenStreetMap (Nominatim), com o CEP (BrasilAPI) de reserva.
 const { fetchComRetentativa } = require('../utils/httpSeguro');
+const { mesmoTexto, linhaParaUf } = require('./freteRegioes');
 
 const AGENTE = 'SellergyCloud/1.0 (frete da loja online)';
 const MAX_FAIXAS = 10;
@@ -101,4 +102,34 @@ async function cotarFrete(config, endereco) {
   return { km, valor };
 }
 
-module.exports = { normalizarFaixas, valorPorFaixa, haversineKm, geocodificar, distanciaKm, cotarFrete };
+/** A loja cota o frete pelo endereco do cliente (km ou regiao)? */
+function cotaPeloEndereco(config) {
+  return config?.freteModo === 'DISTANCIA' || config?.freteRegioes?.ativo === true;
+}
+
+/**
+ * Frete da entrega pro endereco do cliente, numa conta so:
+ * - na cidade da loja: valor fixo ou faixa de km (como antes);
+ * - por distancia, quem cai numa faixa paga a faixa, mesmo em cidade vizinha;
+ * - fora disso, com "fora da cidade" ligado: a linha do estado/regiao.
+ * @returns {Promise<{ valor:number, km:number|null, zona:string, prazoDe?:number|null, prazoAte?:number|null } | { erro:string, codigo:string }>}
+ */
+async function cotarEntrega(config, endereco) {
+  const reg = config?.freteRegioes?.ativo ? config.freteRegioes : null;
+  const naCidade = !reg || (mesmoTexto(endereco?.cidade, reg.cidade) && String(endereco?.uf || '').toUpperCase() === reg.uf);
+  if (config?.freteModo === 'DISTANCIA') {
+    const c = await cotarFrete(config, endereco);
+    if (!c.erro) return { ...c, zona: 'CIDADE' };
+    if (!reg || naCidade || c.codigo === 'FRETE_SEM_CONFIG') return c;
+  } else if (naCidade) {
+    return { valor: Number(config?.freteEntrega) || 0, km: null, zona: 'CIDADE' };
+  }
+  const linha = linhaParaUf(reg, endereco?.uf);
+  if (!linha || !linha.ativo) {
+    const uf = String(endereco?.uf || '').toUpperCase();
+    return { erro: uf ? `A loja ainda não entrega em ${uf}.` : 'Informe o estado do endereço.', codigo: 'FORA_DA_AREA' };
+  }
+  return { valor: linha.valor, km: null, zona: linha.zona, prazoDe: linha.prazoDe, prazoAte: linha.prazoAte };
+}
+
+module.exports = { normalizarFaixas, valorPorFaixa, haversineKm, geocodificar, distanciaKm, cotarFrete, cotarEntrega, cotaPeloEndereco };

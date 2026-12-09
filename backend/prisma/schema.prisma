@@ -1249,6 +1249,11 @@ model ConfiguracaoCatalogo {
   freteModo         String             @default("FIXO")
   freteFaixas       Json?
   origemEntrega     Json?
+  // Fora da cidade (Correios/transportadora): { ativo, cidade, uf, linhas: {ESTADO,SE,S,CO,NE,N}, estados: {UF} }
+  // com { valor, prazoDe, prazoAte, ativo }. Ver pedidos/freteRegioes.js.
+  freteRegioes      Json?
+  // Frete gratis quando os produtos somam pelo menos isso (vale pra toda entrega).
+  freteGratisAcima  Float?
   pedidoMinimo      Float?
   // Pedido da loja ja sai com o Pix (sem a equipe aceitar). So vale com
   // recebimento conectado; se a cobranca falhar, cai no aceite manual.

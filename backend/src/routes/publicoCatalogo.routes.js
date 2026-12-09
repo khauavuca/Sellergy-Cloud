@@ -23,7 +23,7 @@ const { situacaoAssinatura } = require('../assinatura/situacao');
 const { criarPedido, aposPedidoDaLoja } = require('../pedidos/pedidoService');
 const { ErroPedido, nomeDaVariacao } = require('../pedidos/regras');
 const { aparenciaPublica } = require('../conta/aparencia');
-const { cotarFrete } = require('../pedidos/frete');
+const { cotarEntrega, cotaPeloEndereco } = require('../pedidos/frete');
 
 const roteador = express.Router();
 
@@ -229,6 +229,10 @@ roteador.get('/:slug', limitadorLeitura, async (req, res) => {
         // So o necessario pra mostrar "a partir de" e o limite.
         freteFaixas: config.aceitaEntrega && config.freteModo === 'DISTANCIA' && Array.isArray(config.freteFaixas) ? config.freteFaixas : [],
         pedidoMinimo: Number(config.pedidoMinimo) > 0 ? Number(config.pedidoMinimo) : null,
+        // Frete sai pelo endereco (km ou estado): a loja cota antes de fechar.
+        cotaPeloEndereco: Boolean(config.aceitaEntrega && cotaPeloEndereco(config)),
+        cidadeLoja: config.aceitaEntrega && config.freteRegioes?.ativo ? { cidade: config.freteRegioes.cidade, uf: config.freteRegioes.uf } : null,
+        freteGratisAcima: config.aceitaEntrega && Number(config.freteGratisAcima) > 0 ? Number(config.freteGratisAcima) : null,
       },
       pedeCpf: exigeCpf(cliente),
       categorias,
@@ -245,8 +249,8 @@ roteador.post('/:slug/frete', limitadorEscrita, async (req, res) => {
   try {
     const loja = await lojaOnline(req.params.slug);
     if (!loja) return indisponivel(res);
-    if (loja.config.freteModo !== 'DISTANCIA') return res.json({ valor: Number(loja.config.freteEntrega) || 0, km: null });
-    const r = await cotarFrete(loja.config, req.body?.enderecoDados || {});
+    if (!cotaPeloEndereco(loja.config)) return res.json({ valor: Number(loja.config.freteEntrega) || 0, km: null, zona: 'CIDADE' });
+    const r = await cotarEntrega(loja.config, req.body?.enderecoDados || {});
     if (r.erro) return res.status(422).json(r);
     return res.json(r);
   } catch (e) {

@@ -18,7 +18,9 @@
 
 const express = require('express');
 const { normalizarFaixas, geocodificar } = require('../pedidos/frete');
+const { normalizarRegioes } = require('../pedidos/freteRegioes');
 const prisma = require('../prisma');
+const { Prisma } = require('@prisma/client');
 const { paraNumero, lerDinheiro } = require('../utils/numero');
 const middlewareAutenticacao = require('../middlewares/auth.middleware');
 const {
@@ -106,6 +108,8 @@ async function lerLoja(clienteId) {
     freteModo: config?.freteModo === 'DISTANCIA' ? 'DISTANCIA' : 'FIXO',
     freteFaixas: Array.isArray(config?.freteFaixas) ? config.freteFaixas : [],
     origemEntrega: config?.origemEntrega || null,
+    freteRegioes: config?.freteRegioes || null,
+    freteGratisAcima: config?.freteGratisAcima ?? null,
     pedidoMinimo: config?.pedidoMinimo ?? null,
     ocultarSemEstoque: config ? config.ocultarSemEstoque : true,
     // So vale com recebimento conectado (sem ele o pedido espera o aceite).
@@ -150,6 +154,12 @@ roteador.put('/loja', requerPapelPrivilegiado, async (req, res) => {
     }
     if (b.freteEntrega !== undefined) data.freteEntrega = lerValor(b.freteEntrega, 'freteEntrega', campos);
     if (b.pedidoMinimo !== undefined) data.pedidoMinimo = lerValor(b.pedidoMinimo, 'pedidoMinimo', campos);
+    if (b.freteGratisAcima !== undefined) data.freteGratisAcima = lerValor(b.freteGratisAcima, 'freteGratisAcima', campos);
+    if (b.freteRegioes !== undefined) {
+      const rg = normalizarRegioes(b.freteRegioes);
+      if (rg.erro) return res.status(422).json({ erro: rg.erro, campos: ['freteRegioes'] });
+      data.freteRegioes = rg.regioes === null ? Prisma.DbNull : rg.regioes;
+    }
     if (b.freteModo !== undefined) {
       if (!['FIXO', 'DISTANCIA'].includes(b.freteModo)) campos.push('freteModo');
       else data.freteModo = b.freteModo;
@@ -181,6 +191,19 @@ roteador.put('/loja', requerPapelPrivilegiado, async (req, res) => {
     };
     if (!final.aceitaRetirada && !final.aceitaEntrega) {
       return res.status(422).json({ erro: 'Escolha pelo menos uma forma de entrega: retirada ou entrega.', campos: ['aceitaRetirada', 'aceitaEntrega'] });
+    }
+    // Um modo de frete por vez: por distancia so vale com faixas e o endereco
+    // de saida achado no mapa; sem isso toda entrega falharia na loja.
+    const modoFinal = data.freteModo ?? atual?.freteModo ?? 'FIXO';
+    if (modoFinal === 'DISTANCIA') {
+      const faixas = data.freteFaixas ?? atual?.freteFaixas;
+      const origem = data.origemEntrega ?? atual?.origemEntrega;
+      if (!Array.isArray(faixas) || !faixas.length) {
+        return res.status(422).json({ erro: 'Cadastre pelo menos uma faixa de km pra cobrar por distância.', campos: ['freteFaixas'] });
+      }
+      if (!origem?.lat) {
+        return res.status(422).json({ erro: 'Informe de onde saem as entregas pra cobrar por distância.', campos: ['origemEntrega'] });
+      }
     }
     if (data.pixAutomatico === true) {
       const pag = await prisma.configuracaoPagamento.findUnique({ where: { clienteId }, select: { ativo: true } });

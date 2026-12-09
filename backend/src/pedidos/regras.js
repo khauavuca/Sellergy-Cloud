@@ -147,6 +147,7 @@ function recalcularPedido(itens, variacoes, regras) {
     frete = Number.isFinite(manual) && manual >= 0 && regras.freteManual !== null && regras.freteManual !== undefined
       ? centavos(manual)
       : centavos(Number(regras.freteEntrega) || 0);
+    if (Number(regras.freteGratisAcima) > 0 && subtotal >= Number(regras.freteGratisAcima)) frete = 0;
   }
   return { entrega, itens: linhas, subtotal, frete, total: centavos(subtotal + frete) };
 }

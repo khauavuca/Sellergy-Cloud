@@ -168,7 +168,7 @@ export default function LojaOnlineConfig({ podeEditar }) {
         {!podeEditar && <p className="text-xs text-[var(--text-muted)] mt-3">Só o dono ou um administrador muda a loja.</p>}
       </Card>
 
-      <FreteConfig key={JSON.stringify([loja.freteModo, loja.freteFaixas, loja.origemEntrega, loja.freteEntrega, loja.aceitaEntrega])} loja={loja} salvar={salvar} salvando={salvando} podeEditar={podeEditar} />
+      <FreteConfig key={JSON.stringify([loja.freteModo, loja.freteFaixas, loja.origemEntrega, loja.freteEntrega, loja.aceitaEntrega, loja.freteRegioes, loja.freteGratisAcima])} loja={loja} salvar={salvar} salvando={salvando} podeEditar={podeEditar} />
 
       <Card padding="md">
         <h2 className="text-base font-semibold text-[var(--text-main)]">Link da loja</h2>

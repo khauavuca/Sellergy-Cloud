@@ -17,6 +17,7 @@ const ENDERECO_VAZIO = {
   complemento: '', bairro: '', cidade: '', uf: '', referencia: '',
 };
 import { fmtBRL, mascaraTelefone, mascaraCpf, erroDaApi } from '../components/pedidos/util';
+import { textoPrazo } from '../utils/freteRegioes';
 
 const chaveSacola = (slug) => `loja:${slug}:sacola`;
 
@@ -90,7 +91,12 @@ export default function LojaPage() {
   const qtdItens = linhas.reduce((t, l) => t + l.q, 0);
   const subtotal = linhas.reduce((t, l) => t + l.q * l.item.v.preco, 0);
   const porDistancia = loja?.entrega.freteModo === 'DISTANCIA';
-  const frete = entrega !== 'ENTREGA' ? 0 : porDistancia ? Number(cotacao.valor || 0) : Number(loja?.entrega.freteEntrega || 0);
+  // Frete pelo endereco (km ou estado): so fecha depois de cotar.
+  const cotaPeloEnd = loja?.entrega.cotaPeloEndereco ?? porDistancia;
+  const gratisAcima = loja?.entrega.freteGratisAcima || 0;
+  const freteGratis = gratisAcima > 0 && subtotal >= gratisAcima;
+  const freteBase = entrega !== 'ENTREGA' ? 0 : cotaPeloEnd ? Number(cotacao.valor || 0) : Number(loja?.entrega.freteEntrega || 0);
+  const frete = freteGratis ? 0 : freteBase;
   const menorFaixa = porDistancia && loja?.entrega.freteFaixas?.length ? Math.min(...loja.entrega.freteFaixas.map((x) => x.valor)) : null;
   const total = subtotal + frete;
   const minimo = loja?.entrega.pedidoMinimo || 0;
@@ -118,10 +124,10 @@ export default function LojaPage() {
   const entrar = () => { try { sessionStorage.setItem(`loja:${slug}:entrou`, '1'); } catch { /* ok */ } setAbertura(false); };
   const irPara = (cat) => document.getElementById(`cat-${encodeURIComponent(cat)}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 
-  // Frete por distancia: cota quando o endereco esta completo (com pausa pra digitar).
-  const enderecoCompleto = endereco.cep.replace(/D/g, '').length === 8 && endereco.rua.trim() && endereco.cidade.trim()
+  // Frete pelo endereco: cota quando o endereco esta completo (com pausa pra digitar).
+  const enderecoCompleto = endereco.cep.replace(/\D/g, '').length === 8 && endereco.rua.trim() && endereco.cidade.trim()
     && (endereco.semNumero ? endereco.quadra.trim() && endereco.lote.trim() : endereco.numero.trim());
-  const chaveCotacao = porDistancia && entrega === 'ENTREGA' && enderecoCompleto
+  const chaveCotacao = cotaPeloEnd && entrega === 'ENTREGA' && enderecoCompleto
     ? JSON.stringify([endereco.cep, endereco.rua, endereco.numero, endereco.bairro, endereco.cidade, endereco.uf]) : '';
   useEffect(() => {
     if (!chaveCotacao) return undefined;
@@ -129,13 +135,13 @@ export default function LojaPage() {
     const t = setTimeout(() => {
       setCotacao({ estado: 'calculando' });
       api.post(`/publico/loja/${slug}/frete`, { enderecoDados: endereco })
-        .then((r) => vivo && setCotacao({ estado: 'ok', km: r.data.km, valor: r.data.valor, chave: chaveCotacao }))
+        .then((r) => vivo && setCotacao({ estado: 'ok', km: r.data.km, valor: r.data.valor, prazo: textoPrazo(r.data.prazoDe, r.data.prazoAte), uf: r.data.km ? null : endereco.uf, chave: chaveCotacao }))
         .catch((e) => vivo && setCotacao({ estado: 'erro', erro: e.response?.data?.erro || 'Não deu pra calcular o frete agora.', chave: chaveCotacao }));
     }, 700);
     return () => { vivo = false; clearTimeout(t); };
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [chaveCotacao, slug]);
-  const freteOk = !porDistancia || entrega !== 'ENTREGA' || (cotacao.estado === 'ok' && cotacao.chave === chaveCotacao);
+  const freteOk = !cotaPeloEnd || entrega !== 'ENTREGA' || (cotacao.estado === 'ok' && cotacao.chave === chaveCotacao);
 
   const enviar = async (e) => {
     e.preventDefault();
@@ -186,8 +192,9 @@ export default function LojaPage() {
   const { negocio } = loja;
   const textoEntrega = [
     loja.entrega.aceitaRetirada ? 'Retire no local' : null,
-    loja.entrega.aceitaEntrega ? `receba em casa${porDistancia ? (menorFaixa !== null ? ` (frete a partir de ${fmtBRL(menorFaixa)})` : '') : loja.entrega.freteEntrega ? ` (${fmtBRL(loja.entrega.freteEntrega)})` : ''}` : null,
-  ].filter(Boolean).join(' ou ');
+    loja.entrega.aceitaEntrega ? `receba em casa${loja.entrega.cidadeLoja ? ' (frete pelo CEP)' : porDistancia ? (menorFaixa !== null ? ` (frete a partir de ${fmtBRL(menorFaixa)})` : '') : loja.entrega.freteEntrega ? ` (${fmtBRL(loja.entrega.freteEntrega)})` : ''}` : null,
+    gratisAcima > 0 ? `frete grátis acima de ${fmtBRL(gratisAcima)}` : null,
+  ].filter(Boolean).join(' ou ').replace(/ ou (frete grátis)/, ' · $1');
 
   return (
     <VisualPublico aparencia={{ ...ap, capa: null }} className="pb-24">
@@ -250,7 +257,7 @@ export default function LojaPage() {
                 <label className={clsx('flex items-center gap-3 p-3 min-h-11 rounded-xl border cursor-pointer', entrega === 'ENTREGA' ? 'border-[var(--primary)] bg-[var(--bg-subtle)]' : 'border-[var(--border-main)] bg-[var(--bg-card)]')}>
                   <input type="radio" name="entrega" value="ENTREGA" checked={entrega === 'ENTREGA'} onChange={() => setEntrega('ENTREGA')} />
                   <Bike size={16} className="text-[var(--text-muted)]" />
-                  <span className="text-sm text-[var(--text-main)]">Entrega · {porDistancia ? 'frete pela distância' : loja.entrega.freteEntrega ? fmtBRL(loja.entrega.freteEntrega) : 'grátis'}</span>
+                  <span className="text-sm text-[var(--text-main)]">Entrega · {freteGratis ? 'frete grátis' : loja.entrega.cidadeLoja ? 'frete pelo CEP' : porDistancia ? 'frete pela distância' : loja.entrega.freteEntrega ? fmtBRL(loja.entrega.freteEntrega) : 'grátis'}</span>
                 </label>
               )}
             </fieldset>
@@ -263,12 +270,12 @@ export default function LojaPage() {
                 <Input label="CPF" aria-label="CPF" inputMode="numeric" placeholder="000.000.000-00" value={form.cpf} onChange={(e) => setForm({ ...form, cpf: mascaraCpf(e.target.value) })} hint="Pedido pelo banco para gerar o Pix no seu nome." error={campos.includes('cpf') ? 'CPF inválido.' : undefined} required />
               )}
               {entrega === 'ENTREGA' && <EnderecoEntrega valor={endereco} onChange={setEndereco} campos={campos} />}
-              {entrega === 'ENTREGA' && porDistancia && (
+              {entrega === 'ENTREGA' && cotaPeloEnd && (
                 <p role="status" className={clsx('text-sm px-3 py-2.5 rounded-xl', cotacao.estado === 'erro' && cotacao.chave === chaveCotacao ? 'bg-[var(--danger-soft)] text-[var(--danger-text)]' : 'bg-[var(--bg-subtle)] text-[var(--text-secondary)]')}>
                   {!chaveCotacao ? 'Preencha o endereço para calcular o frete.'
                     : cotacao.estado === 'calculando' || cotacao.chave !== chaveCotacao ? 'Calculando o frete…'
                       : cotacao.estado === 'erro' ? cotacao.erro
-                        : `Entrega a ${String(cotacao.km).replace('.', ',')} km · ${cotacao.valor > 0 ? fmtBRL(cotacao.valor) : 'grátis'}`}
+                        : [cotacao.km ? `Entrega a ${String(cotacao.km).replace('.', ',')} km` : `Entrega pra ${cotacao.uf || 'seu endereço'}`, freteGratis || !(cotacao.valor > 0) ? 'frete grátis' : fmtBRL(cotacao.valor), cotacao.prazo].filter(Boolean).join(' · ')}
                 </p>
               )}
               <Textarea label="Observação (opcional)" aria-label="Observação" rows={2} maxLength={300} value={form.observacao} onChange={(e) => setForm({ ...form, observacao: e.target.value })} />
@@ -276,7 +283,8 @@ export default function LojaPage() {
 
             <section className="rounded-2xl border border-[var(--border-main)] bg-[var(--bg-card)] p-4 space-y-1.5 text-sm">
               <div className="flex justify-between text-[var(--text-secondary)]"><span>Produtos</span><span className="tabular-nums">{fmtBRL(subtotal)}</span></div>
-              {entrega === 'ENTREGA' && <div className="flex justify-between text-[var(--text-secondary)]"><span>Entrega{porDistancia && cotacao.km ? ` (${String(cotacao.km).replace('.', ',')} km)` : ''}</span><span className="tabular-nums">{porDistancia && !freteOk ? '—' : fmtBRL(frete)}</span></div>}
+              {entrega === 'ENTREGA' && <div className="flex justify-between text-[var(--text-secondary)]"><span>Entrega{porDistancia && cotacao.km ? ` (${String(cotacao.km).replace('.', ',')} km)` : ''}</span><span className="tabular-nums">{cotaPeloEnd && !freteOk ? '—' : freteGratis ? 'Grátis' : fmtBRL(frete)}</span></div>}
+              {entrega === 'ENTREGA' && gratisAcima > 0 && !freteGratis && <p className="text-xs text-[var(--text-muted)]">Faltam {fmtBRL(gratisAcima - subtotal)} pro frete grátis.</p>}
               <div className="flex justify-between font-semibold text-[var(--text-main)] text-base pt-1"><span>Total</span><span className="tabular-nums">{fmtBRL(total)}</span></div>
               {faltaMinimo > 0 && <p className="text-xs text-[var(--warning-text)]">O pedido mínimo é {fmtBRL(minimo)}. Faltam {fmtBRL(faltaMinimo)}.</p>}
             </section>
