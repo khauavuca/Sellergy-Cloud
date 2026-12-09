@@ -8,7 +8,7 @@ import clsx from 'clsx';
 import api from '../services/api';
 import { Button, Input, Textarea } from '../components/ui';
 import EnderecoEntrega from '../components/loja/EnderecoEntrega';
-import VisualPublico, { Apresentacao } from '../components/visual/VisualPublico';
+import VisualPublico, { Apresentacao, RodapeLoja } from '../components/visual/VisualPublico';
 import Vitrine, { Abertura, BarraLoja, DetalheProduto } from '../components/loja/Vitrine';
 const menorPreco = (p) => Math.min(...p.variacoes.map((v) => v.preco));
 
@@ -211,11 +211,14 @@ export default function LojaPage() {
       />
       {tela === 'loja' && (
         <>
-          <div className="max-w-3xl mx-auto px-4">
-            <p className="pt-3 text-xs text-[var(--text-muted)] first-letter:uppercase">{textoEntrega}</p>
-            <Apresentacao aparencia={ap.capa ? { ...ap, apresentacao: '' } : ap} />
-          </div>
+          {!ap.capa && ap.apresentacao && (
+            <div className="max-w-3xl mx-auto px-4">
+              <Apresentacao aparencia={ap} semContato />
+            </div>
+          )}
           <Vitrine loja={loja} ap={ap} sacola={sacola} ordenar={ordenar} onAbrir={setAberto} onAdicionar={(v) => definirQtd(v.id, (sacola[v.id] || 0) + 1, v.maximo)} />
+          {/* Como recebe, endereco e Instagram ficam no fim da pagina. */}
+          <RodapeLoja aparencia={ap} textoEntrega={textoEntrega} />
         </>
       )}
       {aberto && <DetalheProduto p={aberto} sacola={sacola} onFechar={() => setAberto(null)} onDefinir={definirQtd} />}

@@ -1,6 +1,6 @@
 // Moldura das paginas publicas (loja e agenda): aplica tema, fonte e cantos,
 // e mostra aviso, capa e apresentacao configurados em Configuracoes.
-import { MapPin, AtSign } from 'lucide-react';
+import { MapPin } from 'lucide-react';
 import clsx from 'clsx';
 import { temaPublico, ALTURA_CAPA, COR_AVISO, useFonteGoogle } from './temaPublico';
 
@@ -29,8 +29,30 @@ export default function VisualPublico({ aparencia = {}, className, children }) {
   );
 }
 
-/** Apresentacao, endereco e Instagram, abaixo do cabecalho. */
-export function Apresentacao({ aparencia = {} }) {
+/** Logo do Instagram (contorno), no tamanho do texto. */
+export function IconeInstagram({ size = 16 }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <rect x="2.5" y="2.5" width="19" height="19" rx="5.5" />
+      <circle cx="12" cy="12" r="4.2" />
+      <circle cx="17.4" cy="6.6" r="0.9" fill="currentColor" stroke="none" />
+    </svg>
+  );
+}
+
+/** Link pro perfil: mostra o nome escolhido (ou o @), abre o Instagram. */
+export function LinkInstagram({ aparencia = {}, className }) {
+  if (!aparencia.instagram) return null;
+  return (
+    <a href={`https://instagram.com/${aparencia.instagram}`} target="_blank" rel="noopener noreferrer" className={clsx('inline-flex items-center gap-1.5 min-h-6 font-semibold text-[var(--primary)] hover:underline', className)}>
+      <IconeInstagram size={15} />{aparencia.instagramNome || `@${aparencia.instagram}`}
+    </a>
+  );
+}
+
+/** Apresentacao, endereco e Instagram, abaixo do cabecalho (semContato: so o texto). */
+export function Apresentacao({ aparencia = {}, semContato = false }) {
+  if (semContato) aparencia = { ...aparencia, endereco: '', instagram: '' };
   if (!aparencia.apresentacao && !aparencia.endereco && !aparencia.instagram) return null;
   return (
     <div className="mt-4 space-y-2">
@@ -38,13 +60,25 @@ export function Apresentacao({ aparencia = {} }) {
       {(aparencia.endereco || aparencia.instagram) && (
         <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-[var(--text-muted)]">
           {aparencia.endereco && <span className="inline-flex items-center gap-1"><MapPin size={14} />{aparencia.endereco}</span>}
-          {aparencia.instagram && (
-            <a href={`https://instagram.com/${aparencia.instagram}`} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 min-h-6 font-semibold text-[var(--primary)]">
-              <AtSign size={14} />{aparencia.instagram}
-            </a>
-          )}
+          <LinkInstagram aparencia={aparencia} />
         </div>
       )}
     </div>
+  );
+}
+
+/** Rodape da loja: como recebe, endereco e Instagram, no fim da pagina. */
+export function RodapeLoja({ aparencia = {}, textoEntrega }) {
+  if (!textoEntrega && !aparencia.endereco && !aparencia.instagram) return null;
+  return (
+    <footer className="max-w-3xl mx-auto px-4 mt-10 pt-5 pb-4 border-t border-[var(--border-main)] space-y-2 text-sm text-[var(--text-muted)]">
+      {textoEntrega && <p className="first-letter:uppercase">{textoEntrega}</p>}
+      {(aparencia.endereco || aparencia.instagram) && (
+        <div className="flex flex-wrap gap-x-5 gap-y-1">
+          {aparencia.endereco && <span className="inline-flex items-center gap-1.5"><MapPin size={15} />{aparencia.endereco}</span>}
+          <LinkInstagram aparencia={aparencia} />
+        </div>
+      )}
+    </footer>
   );
 }

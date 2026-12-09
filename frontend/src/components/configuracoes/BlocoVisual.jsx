@@ -9,7 +9,7 @@ import catalogoService from '../../services/catalogoService';
 import { reduzirImagem } from '../../utils/reduzirImagem';
 import { prepararImagem } from '../../utils/prepararImagem';
 import { Button, Input, Select, Switch, Textarea, Painel } from '../ui';
-import VisualPublico, { Apresentacao } from '../visual/VisualPublico';
+import VisualPublico, { Apresentacao, RodapeLoja } from '../visual/VisualPublico';
 import { FONTES, useFonteGoogle } from '../visual/temaPublico';
 
 const CORES_PRONTAS = ['#136f4d', '#111827', '#4f24eb', '#be123c', '#c2410c', '#b45309', '#0e7490', '#7c3aed', '#db2777', '#57534e'];
@@ -147,10 +147,10 @@ function Previa({ tipo, ap, nome, logo, produtos }) {
             {logo ? <img src={logo} alt="" className="w-10 h-10 rounded-xl object-cover" /> : <div className="w-10 h-10 rounded-xl bg-[var(--primary)] text-[var(--text-on-primary)] grid place-items-center text-xs font-bold">{(nome || 'LO').slice(0, 2).toUpperCase()}</div>}
             <div className="min-w-0">
               <p className="text-base font-semibold truncate">{ap.titulo || nome || 'Seu negócio'}</p>
-              <p className="text-xs text-[var(--text-muted)]">{tipo === 'loja' ? 'Retire no local ou receba em casa' : 'Agende seu horário'}</p>
+              {tipo !== 'loja' && <p className="text-xs text-[var(--text-muted)]">Agende seu horário</p>}
             </div>
           </div>
-          <Apresentacao aparencia={ap} />
+          <Apresentacao aparencia={ap} semContato={tipo === 'loja'} />
           {tipo === 'loja' ? (
             <>
               {destaques.length > 0 && (
@@ -161,6 +161,7 @@ function Previa({ tipo, ap, nome, logo, produtos }) {
               )}
               <div className={clsx('gap-2 mt-3', lista ? 'flex flex-col' : clsx('grid', cols))}>{exemplo.map((p) => cartao(p))}</div>
               <div className="mt-4 rounded-xl bg-[var(--primary)] text-[var(--text-on-primary)] text-center text-sm font-semibold py-2.5">{ap.textoBotao || 'Enviar pedido'} · R$ 99,80</div>
+              <div className="-mx-4"><RodapeLoja aparencia={ap} textoEntrega="Retire no local ou receba em casa" /></div>
             </>
           ) : (
             <div className="mt-4 space-y-2">
@@ -349,7 +350,8 @@ export default function BlocoVisual({ temLoja, temAgenda, slug, nome, logo, pode
               <Input label="Nome no topo (opcional)" placeholder={nome || 'Nome do negócio'} maxLength={60} value={ap.titulo} onChange={(e) => set({ titulo: e.target.value })} hint="Vazio usa o nome da marca." />
               <Textarea label="Texto de boas-vindas" rows={3} maxLength={280} placeholder={tipo === 'loja' ? 'Ex.: Moda feminina com entrega em todo o Brasil.' : 'Ex.: Atendimento com hora marcada, sem fila.'} value={ap.apresentacao} onChange={(e) => set({ apresentacao: e.target.value })} />
               <div className="grid sm:grid-cols-2 gap-3">
-                <Input label="Instagram" placeholder="@seunegocio" value={ap.instagram} onChange={(e) => set({ instagram: e.target.value })} error={erro('instagram', 'Só o @ do perfil.')} />
+                <Input label="Link do Instagram" placeholder="https://instagram.com/seunegocio" value={ap.instagram && !/[/:]/.test(ap.instagram) ? `https://instagram.com/${ap.instagram}` : ap.instagram} onChange={(e) => set({ instagram: e.target.value })} error={erro('instagram', 'Cole o link do perfil, ex.: https://instagram.com/seunegocio')} />
+                <Input label="Nome que aparece no link" placeholder={ap.instagram ? 'Ex.: Fashion Oficial' : 'Cole o link acima primeiro'} maxLength={40} value={ap.instagramNome || ''} onChange={(e) => set({ instagramNome: e.target.value })} disabled={!ap.instagram} hint="Aparece com o ícone do Instagram no fim da loja. Vazio, mostra o @." />
                 <Input label="Endereço" placeholder="Rua, bairro, cidade" maxLength={120} value={ap.endereco} onChange={(e) => set({ endereco: e.target.value })} />
               </div>
             </section>

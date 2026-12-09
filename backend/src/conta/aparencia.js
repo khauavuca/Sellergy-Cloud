@@ -37,6 +37,8 @@ const PADRAO = {
   titulo: '',
   apresentacao: '',
   instagram: '',
+  // Texto do link do Instagram na loja (o link usa o perfil acima).
+  instagramNome: '',
   endereco: '',
   aviso: '',
   corAviso: 'destaque',
@@ -70,7 +72,8 @@ function normalizarAparencia(tipo, e = {}) {
   };
   const capa = validarImagem(semAssinatura(e.capa));
   if (capa.erro) campos.push('capa');
-  const insta = texto(e.instagram, 40).replace(/^@+/, '').replace(/^https?:\/\/(www\.)?instagram\.com\//i, '').replace(/\/.*$/, '');
+  // Aceita @perfil, perfil ou o link inteiro (https://www.instagram.com/perfil/?igsh=...).
+  const insta = texto(e.instagram, 200).replace(/^@+/, '').replace(/^(https?:\/\/)?(www\.|m\.)?instagram\.com\//i, '').replace(/[/?#].*$/, '');
   if (insta && !/^[a-z0-9._]{1,30}$/i.test(insta)) campos.push('instagram');
 
   const dados = {
@@ -84,6 +87,7 @@ function normalizarAparencia(tipo, e = {}) {
     titulo: texto(e.titulo, 60),
     apresentacao: textoLongo(e.apresentacao, 280),
     instagram: insta,
+    instagramNome: insta ? texto(e.instagramNome, 40) : '',
     endereco: texto(e.endereco, 120),
     aviso: texto(e.aviso, 140),
     corAviso: opcao(e.corAviso, ['destaque', 'alerta', 'neutro'], PADRAO.corAviso),
