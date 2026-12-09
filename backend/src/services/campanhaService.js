@@ -8,20 +8,31 @@ const { carregarCredencialDecifrada } = require('../credenciais');
 const { obterSocket } = require('./baileys/gerenciadorConexao');
 const { telefoneParaWhatsapp } = require('./whatsappDoTenant');
 const { camposUsados, textoQrCode, componentesMeta } = require('./campanhaTexto');
+const { descreverPresente, validadeCurta } = require('./campanhaPresente');
 
 /**
  * Dados do cliente pros campos entre colchetes ([nome], [ultimo servico],
  * [profissional], [cupom], [link de agendamento]). So busca o que o texto
  * usa; tudo filtrado pelo clienteId da campanha.
  */
-async function dadosDoCliente(campanha, lead, usados) {
+async function dadosDoCliente(campanha, lead, usados, codigo = null) {
   const dados = { nome: String(lead.nome || '').trim().split(/\s+/)[0] || '' };
-  if (usados.has('cupom')) dados.cupom = campanha.cupom?.codigo || '';
-  if (usados.has('link') || campanha.botao === 'MARCAR_HORARIO') {
+  if (usados.has('cupom')) dados.cupom = codigo || campanha.cupom?.codigo || '';
+  if (campanha.presente) {
+    dados.presente = descreverPresente(campanha.presente);
+    dados.validade = validadeCurta(campanha.presente);
+    dados.usos = campanha.presente.usosPorCliente;
+  }
+  const destino = campanha.destino || (campanha.botao === 'MARCAR_HORARIO' ? 'AGENDA' : null);
+  if (usados.has('link') || destino === 'AGENDA' || destino === 'LOJA') {
     const cliente = await prisma.cliente.findUnique({ where: { id: campanha.clienteId }, select: { slugPublico: true } });
     const base = (process.env.APP_URL_PUBLICA || '').replace(/\/$/, '');
-    dados.link = cliente?.slugPublico && base ? `${base}/agendar/${cliente.slugPublico}` : '';
+    const q = codigo ? `?p=${encodeURIComponent(codigo)}` : '';
+    dados.link = cliente?.slugPublico && base ? `${base}/agendar/${cliente.slugPublico}${q}` : '';
+    dados.linkLoja = cliente?.slugPublico && base ? `${base}/loja/${cliente.slugPublico}${q}` : '';
   }
+  dados.destino = destino;
+  dados.temPresente = !!(campanha.presente && codigo);
   if (usados.has('ultimoServico') || usados.has('profissional')) {
     const ultimo = await prisma.agendamento.findFirst({
       where: { clienteId: campanha.clienteId, leadId: lead.id, status: 'COMPLETED' },
@@ -64,7 +75,7 @@ async function processarEnvioCampanha(campanhaEnvioId) {
   const envio = await prisma.campanhaEnvio.findUnique({
     where: { id: campanhaEnvioId },
     include: {
-      campanha: { select: { id: true, clienteId: true, nomeTemplate: true, mensagem: true, botao: true, cupom: { select: { codigo: true } } } },
+      campanha: { select: { id: true, clienteId: true, nomeTemplate: true, mensagem: true, botao: true, destino: true, presente: true, cupom: { select: { codigo: true } } } },
       lead: { select: { id: true, nome: true, telefone: true } },
     },
   });
@@ -102,7 +113,7 @@ async function processarEnvioCampanha(campanhaEnvioId) {
     const socket = obterSocket(bot.id);
     if (!socket) throw new Error('WhatsApp Web nao esta conectado no momento.'); // retry do BullMQ
     const adapter = criarProvedorWhatsapp('BAILEYS', { modo: 'live', socket });
-    const dados = await dadosDoCliente(envio.campanha, envio.lead, camposUsados(envio.campanha.mensagem));
+    const dados = await dadosDoCliente(envio.campanha, envio.lead, camposUsados(envio.campanha.mensagem), envio.codigo);
     const texto = textoQrCode(envio.campanha.mensagem, dados, envio.campanha.botao);
     resultado = await adapter.enviarTexto({ para, texto, tipo: 'campanha' });
   } else {
@@ -119,7 +130,7 @@ async function processarEnvioCampanha(campanhaEnvioId) {
     });
     const usados = camposUsados(envio.campanha.mensagem);
     const componentes = usados.size
-      ? componentesMeta(envio.campanha.mensagem, await dadosDoCliente(envio.campanha, envio.lead, usados))
+      ? componentesMeta(envio.campanha.mensagem, await dadosDoCliente(envio.campanha, envio.lead, usados, envio.codigo))
       : undefined;
     resultado = await adapter.enviarTemplate({ para, nomeTemplate: envio.campanha.nomeTemplate, idioma: 'pt_BR', componentes });
   }

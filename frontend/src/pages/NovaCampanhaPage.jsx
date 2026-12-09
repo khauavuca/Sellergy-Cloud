@@ -1,11 +1,12 @@
 // Tela "Nova campanha" em 4 passos (Objetivo → Público → Mensagem → Envio),
-// com o resumo do envio e a prévia no celular à direita (mockup aprovado).
+// com o resumo do envio e a prévia no celular à direita (mockup aprovado em 10/12).
 // Cria pelo POST /campanhas; "Enviar agora" chama /:id/disparar e "Agendar"
-// chama /:id/agendar (o cron dispara na hora).
-import { useEffect, useRef, useState } from 'react';
+// chama /:id/agendar (o cron dispara na hora). O presente (desconto ou brinde)
+// vira um código pessoal por contato, que vai no link da mensagem.
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import clsx from 'clsx';
-import { Check, Info, Save } from 'lucide-react';
+import { Check, Gift, Info, Minus, Plus, Save, Search, Users } from 'lucide-react';
 import api from '../services/api';
 import {
   Button, Input, Select, Textarea, Switch, Badge, useToast, Pagina, ColunasPagina, Painel, LinhaInfo,
@@ -15,8 +16,8 @@ import { usePermissao } from '../hooks/usePermissao';
 import { useAuthStore } from '../store/auth.store';
 import PreviaCelular from '../components/campanhas/PreviaCelular';
 import {
-  SEGMENTOS, JANELAS, OBJETIVOS, BOTOES_MENSAGEM, VARIAVEIS, MAX_MENSAGEM, FORM_CAMPANHA_VAZIO,
-  fmtBRL, fmtNum, montarPrevia,
+  SEGMENTOS, JANELAS, OBJETIVOS, DESTINOS, VARIAVEIS, MAX_MENSAGEM, FORM_CAMPANHA_VAZIO,
+  fmtBRL, fmtNum, montarPrevia, textoVezes,
 } from '../components/campanhas/constantes';
 
 const PASSOS = ['Objetivo', 'Público', 'Mensagem', 'Envio'];
@@ -25,7 +26,10 @@ const RITMO = {
   OFICIAL: '1 a cada 3 segundos, pra proteger o número',
   QR_CODE: '1 a cada 25 a 55 segundos, das 8h às 20h, com limite por dia',
 };
+// Segundos médios entre uma mensagem e outra (pra estimar o fim).
+const SEGUNDOS_POR_MSG = { OFICIAL: 3, QR_CODE: 40 };
 const NOME_CANAL = { OFICIAL: 'Oficial', QR_CODE: 'WhatsApp Web' };
+const MAX_VEZES = 50;
 
 const hojeISO = () => new Date().toLocaleDateString('en-CA');
 const amanhaISO = () => new Date(Date.now() + 24 * 60 * 60 * 1000).toLocaleDateString('en-CA');
@@ -33,9 +37,22 @@ const quandoAgendado = (f) => (f.agendarData && f.agendarHora ? new Date(`${f.ag
 const fmtQuando = (d) => (d && !Number.isNaN(d.getTime())
   ? d.toLocaleString('pt-BR', { weekday: 'long', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
   : 'Escolha o dia e a hora');
+const fmtDiaMes = (iso) => (iso ? iso.split('-').reverse().slice(0, 2).join('/') : '');
+const numero = (t) => Number(String(t || '').replace(/\./g, '').replace(',', '.'));
 
-/** Cartão de opção (objetivo, botão, quando enviar). */
-function Opcao({ ativo, titulo, desc, onClick, disabled }) {
+/** "~9 min", "~2,4 h" ou "~3 dias" (o WhatsApp Web só envia das 8h às 20h). */
+function duracaoEnvio(qtd, canal) {
+  if (!qtd || !canal) return '—';
+  const seg = qtd * (SEGUNDOS_POR_MSG[canal] || 40);
+  if (seg < 60) return 'menos de 1 min';
+  if (seg < 3600) return `~${Math.round(seg / 60)} min`;
+  const horas = seg / 3600;
+  if (canal === 'QR_CODE' && horas > 12) return `~${Math.ceil(horas / 12)} dias (das 8h às 20h)`;
+  return `~${String(Math.round(horas * 10) / 10).replace('.', ',')} h`;
+}
+
+/** Cartão de opção (objetivo, destino, quando enviar). */
+function Opcao({ ativo, titulo, desc, onClick, disabled, icone: Icone }) {
   return (
     <button
       type="button"
@@ -51,6 +68,7 @@ function Opcao({ ativo, titulo, desc, onClick, disabled }) {
         disabled && 'opacity-50 cursor-not-allowed'
       )}
     >
+      {Icone && <Icone size={16} aria-hidden="true" className="mt-0.5 flex-shrink-0 text-[var(--text-muted)]" />}
       <span className="min-w-0">
         <strong className="block text-[13px] text-[var(--text-main)]">{titulo}</strong>
         <span className="block text-xs text-[var(--text-muted)] [overflow-wrap:anywhere]">{desc}</span>
@@ -76,6 +94,15 @@ function Linha({ children, className }) {
   );
 }
 
+function Rotulo({ titulo, desc }) {
+  return (
+    <span className="flex-1 min-w-[180px]">
+      <strong className="block">{titulo}</strong>
+      {desc && <span className="block text-xs text-[var(--text-muted)]">{desc}</span>}
+    </span>
+  );
+}
+
 export default function NovaCampanhaPage() {
   const toast = useToast();
   const navigate = useNavigate();
@@ -84,11 +111,14 @@ export default function NovaCampanhaPage() {
   const podeDisparar = usePermissao('CRM', 'editar');
   const user = useAuthStore((s) => s.user);
   const remetente = user?.branding?.nome || 'Sua loja';
-  const podeCupom = ['CLIENT', 'ADMINISTRADOR', 'ADMIN'].includes(user?.perfil);
+  const podePresente = ['CLIENT', 'ADMINISTRADOR', 'ADMIN'].includes(user?.perfil);
 
   const [form, setForm] = useState(() => ({ ...FORM_CAMPANHA_VAZIO, ...(location.state?.form || {}) }));
   const [passo, setPasso] = useState(location.state?.form ? 3 : 1);
   const [publico, setPublico] = useState({ carregando: true, dados: null });
+  const [lista, setLista] = useState({ aberta: false, carregando: false, contatos: [], total: 0, chave: '' });
+  const [busca, setBusca] = useState('');
+  const [brindes, setBrindes] = useState(null);
   const [salvando, setSalvando] = useState(false);
   const [filtroGasto, setFiltroGasto] = useState(() => !!location.state?.form?.gastoMinimo);
   const textoRef = useRef(null);
@@ -97,6 +127,7 @@ export default function NovaCampanhaPage() {
 
   // Quantos recebem / ficam de fora, por qual canal e número (dado do backend).
   const gastoEfetivo = filtroGasto ? form.gastoMinimo : '';
+  const chavePublico = JSON.stringify([form.segmento, form.segmento === 'recompra' ? form.dias : '', gastoEfetivo]);
   useEffect(() => {
     let ativo = true;
     // eslint-disable-next-line react-hooks/set-state-in-effect -- marca carregando ao trocar o público
@@ -111,45 +142,102 @@ export default function NovaCampanhaPage() {
     return () => { ativo = false; clearTimeout(t); };
   }, [form.segmento, form.dias, gastoEfetivo]);
 
+  // Produtos e serviços que podem virar brinde (só quando o presente é brinde).
+  const precisaBrindes = form.presenteAtivo && form.presenteTipo === 'BRINDE' && brindes === null;
+  useEffect(() => {
+    if (!precisaBrindes) return;
+    api.get('/campanhas/brindes').then((r) => setBrindes(r.data)).catch(() => setBrindes([]));
+  }, [precisaBrindes]);
+
+  const abrirLista = async () => {
+    setLista((l) => ({ ...l, aberta: true }));
+    if (lista.chave === chavePublico) return;
+    setLista((l) => ({ ...l, carregando: true }));
+    try {
+      const q = new URLSearchParams({ segmento: form.segmento, dias: form.dias });
+      if (gastoEfetivo) q.set('gastoMinimo', gastoEfetivo);
+      const r = await api.get(`/campanhas/publico/contatos?${q}`);
+      setLista({ aberta: true, carregando: false, contatos: r.data.contatos, total: r.data.total, chave: chavePublico });
+    } catch {
+      setLista((l) => ({ ...l, carregando: false }));
+      toast.error('Não foi possível carregar a lista de contatos.');
+    }
+  };
+
+  const trocarPublico = (campos) => {
+    // Outro grupo = outra lista: quem foi tirado volta.
+    mudar({ ...campos, excluidos: [] });
+    setLista((l) => ({ ...l, aberta: false }));
+  };
+
+  const alternarContato = (id) => setForm((f) => ({
+    ...f,
+    excluidos: f.excluidos.includes(id) ? f.excluidos.filter((x) => x !== id) : [...f.excluidos, id],
+  }));
+
   const dados = publico.dados;
   const canal = dados?.canal || null;
-  const recebem = dados?.recebem ?? 0;
+  const recebem = Math.max(0, (dados?.recebem ?? 0) - form.excluidos.length);
   const segInfo = SEGMENTOS.find((s) => s.valor === form.segmento);
   const objInfo = OBJETIVOS.find((o) => o.valor === form.objetivo);
-  const botaoInfo = BOTOES_MENSAGEM.find((b) => b.valor === form.botao);
+  const brindeInfo = (brindes || []).find((b) => b.variacaoId === form.brindeVariacaoId) || null;
+  const presenteAtivo = podePresente && form.presenteAtivo;
   const qtdTexto = publico.carregando ? 'contando…' : dados ? `${fmtNum(recebem)} cliente(s)` : '—';
+  const janela = JANELAS.find((j) => j.value === form.dias);
   const textoPublico = [
     segInfo?.label,
-    form.segmento === 'recompra' ? `${form.dias}+ dias` : null,
-    filtroGasto && form.gastoMinimo ? `gastou mais de ${fmtBRL(String(form.gastoMinimo).replace(',', '.'))}` : null,
+    form.segmento === 'recompra' ? janela?.label.toLowerCase() : null,
+    filtroGasto && form.gastoMinimo ? `gastou mais de ${fmtBRL(numero(form.gastoMinimo))}` : null,
+    form.excluidos.length ? `${fmtNum(form.excluidos.length)} tirado(s)` : null,
   ].filter(Boolean).join(' · ');
   const agendado = quandoAgendado(form);
-  const cupomAtivo = podeCupom && form.incluirCupom;
-  const valorCupom = form.cupomValor ? (form.cupomTipo === 'PERCENTUAL' ? `${form.cupomValor}%` : fmtBRL(String(form.cupomValor).replace(',', '.'))) : '';
+
+  const descricaoPresente = !presenteAtivo ? '' : form.presenteTipo === 'BRINDE'
+    ? (brindeInfo ? `${brindeInfo.nome} grátis` : 'um brinde')
+    : form.descontoValor
+      ? (form.descontoTipo === 'PERCENTUAL' ? `${form.descontoValor}% de desconto` : `${fmtBRL(numero(form.descontoValor))} de desconto`)
+      : 'um desconto';
+  const resumoPresente = presenteAtivo
+    ? `Cada cliente ganha ${descricaoPresente} ${textoVezes(form.usosPorCliente)}${form.validoAte ? `, até ${fmtDiaMes(form.validoAte)}` : ''}.${form.limiteTotal ? ` A campanha encerra em ${fmtNum(form.limiteTotal)} resgates.` : ''}`
+    : '';
+
+  const linkDestino = form.destino === 'LOJA' ? dados?.linkLoja : form.destino === 'AGENDA' ? dados?.linkAgendamento : null;
+  const linkComCodigo = linkDestino ? `${linkDestino}${presenteAtivo ? '?p=MARIA-7K2Q' : ''}` : null;
 
   // Prévia: mesmo texto que o backend monta (campanhaTexto.js), com dados de exemplo.
   const previa = (() => {
-    const corpo = montarPrevia(form.mensagem, { cupom: cupomAtivo ? form.cupomCodigo : '', link: dados?.linkAgendamento });
+    const corpo = montarPrevia(form.mensagem, { presente: descricaoPresente, validade: fmtDiaMes(form.validoAte), link: dados?.linkAgendamento });
     if (!corpo.trim()) return { texto: '', botoes: [] };
     if (canal === 'QR_CODE') {
       const partes = [corpo.trim()];
-      if (form.botao === 'MARCAR_HORARIO' && dados?.linkAgendamento) partes.push(`Marcar horário: ${dados.linkAgendamento}`);
+      if (presenteAtivo) partes.push(`Vale ${textoVezes(form.usosPorCliente)}${form.validoAte ? `, até ${fmtDiaMes(form.validoAte)}` : ''}.`);
+      if (linkComCodigo) {
+        const rot = form.destino === 'LOJA' ? (presenteAtivo ? 'Resgatar na loja' : 'Ver a loja') : (presenteAtivo ? 'Resgatar e marcar horário' : 'Marcar horário');
+        partes.push(`${rot}: ${linkComCodigo}`);
+      }
       partes.push(RODAPE_SAIR);
       return { texto: partes.join('\n\n'), botoes: [] };
     }
-    return { texto: corpo, botoes: [botaoInfo?.titulo, 'Não quero receber'].filter(Boolean) };
+    return { texto: corpo, botoes: ['Não quero receber'] };
   })();
 
   const escolherObjetivo = (o) => {
     const textoAtual = form.mensagem.trim();
     const ehModelo = !textoAtual || OBJETIVOS.some((x) => x.texto === textoAtual);
     const campos = { objetivo: o.valor, ...o.preencher };
-    if (!podeCupom) campos.incluirCupom = false;
+    if (!podePresente) campos.presenteAtivo = false;
     if (ehModelo) campos.mensagem = o.texto;
-    if (!form.nome.trim()) {
+    if (!form.nome.trim() || OBJETIVOS.some((x) => form.nome.startsWith(x.titulo))) {
       campos.nome = `${o.titulo} · ${new Date().toLocaleDateString('pt-BR', { month: 'long' })}`;
     }
+    if (campos.segmento && campos.segmento !== form.segmento) campos.excluidos = [];
     mudar(campos);
+  };
+
+  const escolherBrinde = (variacaoId) => {
+    const b = (brindes || []).find((x) => x.variacaoId === variacaoId);
+    // Produto se resgata na loja; serviço, na agenda.
+    mudar({ brindeVariacaoId: variacaoId, ...(b ? { destino: b.tipo === 'SERVICO' ? 'AGENDA' : 'LOJA' } : {}) });
   };
 
   const inserirVariavel = (v) => {
@@ -166,11 +254,15 @@ export default function NovaCampanhaPage() {
   };
 
   const validarMensagem = () => {
-    if (!form.nome.trim()) { toast.error('Informe o nome da campanha.'); return false; }
+    if (!form.nome.trim()) { toast.error('Dê um nome pra campanha.'); return false; }
     if (!form.mensagem.trim()) { toast.error('Escreva o texto da mensagem.'); return false; }
-    if (cupomAtivo && (!form.cupomCodigo.trim() || !form.cupomValor)) {
-      toast.error('Preencha o código e o valor do cupom, ou desligue o cupom.');
-      return false;
+    if (presenteAtivo) {
+      if (form.presenteTipo === 'DESCONTO' && !(numero(form.descontoValor) > 0)) { toast.error('Informe o valor do desconto.'); return false; }
+      if (form.presenteTipo === 'DESCONTO' && form.descontoTipo === 'PERCENTUAL' && numero(form.descontoValor) > 100) { toast.error('Desconto em % vai até 100.'); return false; }
+      if (form.presenteTipo === 'BRINDE' && !form.brindeVariacaoId) { toast.error('Escolha o produto ou serviço do brinde.'); return false; }
+      if (form.destino === 'WHATSAPP') { toast.error('Com presente, o link precisa levar pra loja ou pra agenda (é lá que o cliente resgata).'); return false; }
+      if (brindeInfo && brindeInfo.tipo === 'SERVICO' && form.destino !== 'AGENDA') { toast.error('Brinde de serviço se resgata na agenda: escolha "Agenda".'); return false; }
+      if (brindeInfo && brindeInfo.tipo === 'FISICO' && form.destino !== 'LOJA') { toast.error('Brinde de produto se resgata na loja: escolha "Loja online".'); return false; }
     }
     return true;
   };
@@ -205,13 +297,15 @@ export default function NovaCampanhaPage() {
         gastoMinimo: filtroGasto && form.gastoMinimo ? form.gastoMinimo : undefined,
         mensagem: form.mensagem.trim(),
         nomeTemplate: form.nomeTemplate.trim() || undefined,
-        botao: form.botao || undefined,
-        cupom: cupomAtivo ? {
-          codigo: form.cupomCodigo.trim(),
-          tipo: form.cupomTipo,
-          valor: form.cupomValor,
-          validoAte: form.cupomValidoAte || undefined,
-          usoMaximo: form.cupomUsoMaximo || undefined,
+        destino: form.destino,
+        excluidos: form.excluidos,
+        presente: presenteAtivo ? {
+          tipo: form.presenteTipo,
+          desconto: form.presenteTipo === 'DESCONTO' ? { tipo: form.descontoTipo, valor: form.descontoValor } : undefined,
+          brinde: form.presenteTipo === 'BRINDE' ? { variacaoId: form.brindeVariacaoId } : undefined,
+          usosPorCliente: form.usosPorCliente,
+          limiteTotal: form.limiteTotal || undefined,
+          validoAte: form.validoAte || undefined,
         } : undefined,
       });
       criada = r.data;
@@ -240,14 +334,19 @@ export default function NovaCampanhaPage() {
 
   useAcaoTopo(
     podeCriar ? <Button size="sm" variant="secondary" icon={Save} onClick={() => salvar('rascunho')} disabled={salvando}>Salvar rascunho</Button> : null,
-    [podeCriar, form, salvando, filtroGasto, cupomAtivo]
+    [podeCriar, form, salvando, filtroGasto, presenteAtivo, brindes]
   );
+
+  const contatosFiltrados = useMemo(() => {
+    const b = busca.trim().toLowerCase();
+    return b ? lista.contatos.filter((c) => c.nome.toLowerCase().includes(b)) : lista.contatos;
+  }, [busca, lista.contatos]);
 
   const descPasso = [
     objInfo?.titulo || 'Escolha um',
-    publico.carregando ? 'contando…' : `${fmtNum(recebem)} clientes${form.segmento === 'recompra' ? ` · ${form.dias}+ dias` : ''}`,
-    'Texto, botão e cupom',
-    'Agora ou agendado',
+    publico.carregando ? 'contando…' : `${fmtNum(recebem)} cliente(s)`,
+    presenteAtivo ? 'Texto, link e presente' : 'Texto e link',
+    form.quando === 'agendar' ? 'Agendado' : `Agora · ${duracaoEnvio(recebem, canal)}`,
   ];
 
   const textoBotaoFinal = form.quando === 'agendar'
@@ -274,12 +373,13 @@ export default function NovaCampanhaPage() {
         <LinhaInfo rotulo="Recebem" valor={qtdTexto} forte />
         <LinhaInfo
           rotulo="Ficam de fora"
-          valor={dados ? [`${fmtNum(dados.semPermissao)} sem permissão`, dados.semTelefone ? `${fmtNum(dados.semTelefone)} sem telefone` : null].filter(Boolean).join(' · ') : '—'}
+          valor={dados ? [`${fmtNum(dados.semPermissao)} sem permissão`, dados.semTelefone ? `${fmtNum(dados.semTelefone)} sem telefone` : null, form.excluidos.length ? `${fmtNum(form.excluidos.length)} tirado(s) por você` : null].filter(Boolean).join(' · ') : '—'}
         />
         <LinhaInfo rotulo="Público" valor={textoPublico} />
-        <LinhaInfo rotulo="Cupom" valor={cupomAtivo ? [form.cupomCodigo || 'Sem código', valorCupom].filter(Boolean).join(' · ') : 'Sem cupom'} />
+        <LinhaInfo rotulo="Link" valor={DESTINOS.find((d) => d.valor === form.destino)?.titulo || '—'} />
+        <LinhaInfo rotulo="Presente" valor={presenteAtivo ? `${descricaoPresente} · ${textoVezes(form.usosPorCliente)}` : 'Sem presente'} />
         <LinhaInfo rotulo="Sai pelo número" valor={dados?.numeroSaida || (canal ? 'Conectado' : 'Nenhum conectado')} />
-        <LinhaInfo rotulo="Envio" valor={form.quando === 'agendar' ? fmtQuando(agendado) : 'Agora'} />
+        <LinhaInfo rotulo="Envio" valor={form.quando === 'agendar' ? fmtQuando(agendado) : `Agora · termina em ${duracaoEnvio(recebem, canal)}`} />
         {canal === 'OFICIAL' && (
           <div className="px-4 py-3 text-xs text-[var(--text-muted)]">
             A Meta cobra cada mensagem de marketing direto na sua conta do WhatsApp Business.
@@ -292,12 +392,12 @@ export default function NovaCampanhaPage() {
         )}
       </Painel>
 
-      <Painel titulo="Como chega no celular" acoes={<span className="text-xs text-[var(--text-muted)]">Exemplo</span>} semPadding className="overflow-hidden">
+      <Painel titulo="Como chega no celular" acoes={<span className="text-xs text-[var(--text-muted)]">Exemplo com a Maria</span>} semPadding className="overflow-hidden">
         <PreviaCelular texto={previa.texto} remetente={remetente} botoes={previa.botoes} />
         <div className="px-4 py-3 text-xs text-[var(--text-muted)] border-t border-[var(--border-subtle)]">
-          {canal === 'QR_CODE'
-            ? 'Toda mensagem leva o aviso de SAIR. Quem responde SAIR não recebe mais campanha.'
-            : 'No WhatsApp oficial, os botões vêm do modelo aprovado na Meta: inclua o "Não quero receber" nele. Quem pede pra sair não recebe mais.'}
+          {presenteAtivo
+            ? 'Cada cliente recebe um código só dele no link. O presente só vale pro número que recebeu a mensagem.'
+            : 'Toda mensagem leva o aviso de SAIR. Quem responde SAIR não recebe mais campanha.'}
         </div>
       </Painel>
     </>
@@ -350,12 +450,12 @@ export default function NovaCampanhaPage() {
               <CabecalhoPasso titulo="O que você quer com essa campanha?" />
               <div role="radiogroup" aria-label="Objetivo" className="p-4 grid gap-2.5" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(240px, 100%), 1fr))' }}>
                 {OBJETIVOS.map((o) => (
-                  <Opcao key={o.valor} ativo={form.objetivo === o.valor} titulo={o.titulo} desc={o.desc} onClick={() => escolherObjetivo(o)} />
+                  <Opcao key={o.valor} ativo={form.objetivo === o.valor} titulo={o.titulo} desc={o.desc} icone={o.valor === 'todos' ? Users : undefined} onClick={() => escolherObjetivo(o)} />
                 ))}
               </div>
               <div className="flex items-start gap-2 px-4 pb-4 text-xs text-[var(--text-muted)]">
                 <Info size={14} aria-hidden="true" className="mt-0.5 flex-shrink-0" />
-                <span>O objetivo já preenche o público e um texto de exemplo. Dá pra mudar tudo nos próximos passos.</span>
+                <span>O objetivo já sugere o público, o texto e o presente. Dá pra mudar tudo nos próximos passos.</span>
               </div>
             </>
           )}
@@ -366,16 +466,13 @@ export default function NovaCampanhaPage() {
                 <Badge variant="success" size="sm">{qtdTexto}</Badge>
               </CabecalhoPasso>
               <Linha>
-                <span className="flex-1 min-w-[180px]">
-                  <strong className="block">Segmento</strong>
-                  <span className="block text-xs text-[var(--text-muted)]">{segInfo?.aviso}</span>
-                </span>
-                <div className="w-full sm:w-56">
+                <Rotulo titulo="Grupo de contatos" desc={segInfo?.aviso} />
+                <div className="w-full sm:w-72">
                   <Select
-                    aria-label="Segmento"
+                    aria-label="Grupo de contatos"
                     size="sm"
                     value={form.segmento}
-                    onChange={(e) => mudar({ segmento: e.target.value })}
+                    onChange={(e) => trocarPublico({ segmento: e.target.value })}
                     options={SEGMENTOS.map((s) => ({ value: s.valor, label: s.label }))}
                     placeholder=""
                   />
@@ -383,19 +480,16 @@ export default function NovaCampanhaPage() {
               </Linha>
               {form.segmento === 'recompra' && (
                 <Linha>
-                  <span className="flex-1 min-w-[180px]">
-                    <strong className="block">Sumiram após comprar</strong>
-                    <span className="block text-xs text-[var(--text-muted)]">Última compra há pelo menos</span>
-                  </span>
-                  <div className="w-full sm:w-56">
-                    <Select aria-label="Janela de recompra" size="sm" value={form.dias} onChange={(e) => mudar({ dias: e.target.value })} options={JANELAS} placeholder="" />
+                  <Rotulo titulo="Última compra" desc="Entram só os clientes cuja última compra foi há mais tempo que isso." />
+                  <div className="w-full sm:w-72">
+                    <Select aria-label="Última compra" size="sm" value={form.dias} onChange={(e) => trocarPublico({ dias: e.target.value })} options={JANELAS} placeholder="" />
                   </div>
                 </Linha>
               )}
               <Linha>
-                <span className="flex-1 min-w-[180px]">Gastou mais de um valor na última visita</span>
+                <Rotulo titulo="Só quem gastou mais de um valor" desc="Na última compra." />
                 <Badge variant="neutral" size="sm">opcional</Badge>
-                <Switch checked={filtroGasto} onChange={setFiltroGasto} ariaLabel="Filtrar por gasto na última visita" />
+                <Switch checked={filtroGasto} onChange={(v) => { setFiltroGasto(v); trocarPublico({}); }} ariaLabel="Filtrar por gasto na última compra" />
                 {filtroGasto && (
                   <div className="w-full sm:w-40">
                     <Input
@@ -404,7 +498,7 @@ export default function NovaCampanhaPage() {
                       inputMode="decimal"
                       placeholder="R$ 100,00"
                       value={form.gastoMinimo}
-                      onChange={(e) => mudar({ gastoMinimo: e.target.value.replace(/[^\d,.]/g, '') })}
+                      onChange={(e) => trocarPublico({ gastoMinimo: e.target.value.replace(/[^\d,.]/g, '') })}
                     />
                   </div>
                 )}
@@ -416,12 +510,76 @@ export default function NovaCampanhaPage() {
                 </span>
                 <span className="text-xs text-[var(--text-muted)]">regra do WhatsApp</span>
               </Linha>
+
+              <div className="px-4 py-3">
+                {!lista.aberta ? (
+                  <Button variant="secondary" size="sm" icon={Users} onClick={abrirLista} disabled={!dados || (dados.recebem ?? 0) === 0}>
+                    Ver quem vai receber
+                  </Button>
+                ) : (
+                  <div className="rounded-lg border border-[var(--border-main)] overflow-hidden">
+                    <div className="flex flex-wrap items-center gap-2 px-3 py-2.5 border-b border-[var(--border-subtle)] bg-[var(--bg-subtle)]">
+                      <strong className="text-[13px] text-[var(--text-main)] flex-1">Quem vai receber</strong>
+                      <span className="text-xs text-[var(--text-muted)]">desmarque quem não deve receber</span>
+                    </div>
+                    <div className="px-3 py-2 border-b border-[var(--border-subtle)] relative">
+                      <Search size={14} aria-hidden="true" className="absolute left-5 top-1/2 -translate-y-1/2 text-[var(--text-muted)]" />
+                      <input
+                        value={busca}
+                        onChange={(e) => setBusca(e.target.value)}
+                        placeholder="Buscar pelo nome"
+                        aria-label="Buscar contato pelo nome"
+                        className="w-full h-9 pl-8 pr-3 rounded-lg border border-[var(--border-main)] bg-[var(--bg-card)] text-[13px] text-[var(--text-main)]"
+                      />
+                    </div>
+                    {lista.carregando ? (
+                      <p className="m-0 px-3 py-4 text-[13px] text-[var(--text-muted)]">Carregando…</p>
+                    ) : (
+                      <ul className="m-0 p-0 list-none max-h-[320px] overflow-y-auto">
+                        {contatosFiltrados.map((c) => {
+                          const marcado = !form.excluidos.includes(c.id);
+                          return (
+                            <li key={c.id} className="border-b border-[var(--border-subtle)] last:border-b-0">
+                              <label className={clsx('flex items-center gap-3 px-3 py-2 text-[13px] cursor-pointer hover:bg-[var(--bg-subtle)]', !marcado && 'opacity-60')}>
+                                <input type="checkbox" checked={marcado} onChange={() => alternarContato(c.id)} aria-label={`${c.nome} recebe`} />
+                                <span className="flex-1 min-w-0 truncate text-[var(--text-main)]">{c.nome}</span>
+                                <span className="hidden sm:inline text-xs text-[var(--text-muted)] tabular-nums">{c.telefone}</span>
+                                {c.aniversario && <span className="text-xs text-[var(--text-muted)]">🎂 {c.aniversario}</span>}
+                                <span className="w-24 text-right text-xs text-[var(--text-muted)]">{c.compras ? `${c.compras} compra(s)` : 'nunca comprou'}</span>
+                              </label>
+                            </li>
+                          );
+                        })}
+                        {!contatosFiltrados.length && <li className="px-3 py-4 text-[13px] text-[var(--text-muted)]">Ninguém com esse nome.</li>}
+                      </ul>
+                    )}
+                    {lista.total > lista.contatos.length && (
+                      <p className="m-0 px-3 py-2 text-xs text-[var(--text-muted)] border-t border-[var(--border-subtle)]">
+                        Mostrando {fmtNum(lista.contatos.length)} de {fmtNum(lista.total)}. Os demais também recebem.
+                      </p>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              {form.segmento === 'todos' && (dados?.recebem ?? 0) > 100 && (
+                <div className="mx-4 mb-4 flex items-start gap-2 rounded-lg px-3.5 py-3 bg-[var(--warning-soft)] text-[13px] text-[var(--warning-text)]">
+                  <Info size={16} aria-hidden="true" className="mt-0.5 flex-shrink-0" />
+                  <span>Muita gente de uma vez. O envio sai aos poucos e respeita o limite do dia pra o WhatsApp não bloquear o número, então pode levar alguns dias.</span>
+                </div>
+              )}
+              {form.segmento === 'aniversariantes' && (
+                <div className="mx-4 mb-4 flex items-start gap-2 rounded-lg px-3.5 py-3 bg-[var(--info-soft)] text-[13px] text-[var(--text-main)]">
+                  <Info size={16} aria-hidden="true" className="mt-0.5 flex-shrink-0 text-[var(--info-text)]" />
+                  <span>Só entra quem tem a data de aniversário cadastrada no contato (CRM ou importação).</span>
+                </div>
+              )}
             </>
           )}
 
           {passo === 3 && (
             <>
-              <CabecalhoPasso titulo="Mensagem">
+              <CabecalhoPasso titulo={presenteAtivo ? 'Mensagem e presente' : 'Mensagem'}>
                 {canal === 'QR_CODE'
                   ? <Badge variant="info" size="sm">WhatsApp Web · sai este texto</Badge>
                   : form.nomeTemplate.trim()
@@ -429,12 +587,6 @@ export default function NovaCampanhaPage() {
                     : <Badge variant="warning" size="sm">Falta o modelo da Meta</Badge>}
               </CabecalhoPasso>
               <div className="flex flex-wrap items-center gap-2 px-4 py-2.5 border-b border-[var(--border-subtle)] bg-[var(--bg-subtle)]">
-                {objInfo && (
-                  <>
-                    <span className="text-xs text-[var(--text-muted)]">Objetivo</span>
-                    <Badge variant="success" size="sm">{objInfo.titulo}</Badge>
-                  </>
-                )}
                 <span className="text-xs text-[var(--text-muted)]">Público</span>
                 <Badge variant="info" size="sm">{textoPublico} · {qtdTexto}</Badge>
                 <span className="flex-1" />
@@ -443,12 +595,12 @@ export default function NovaCampanhaPage() {
               <div className="p-4 flex flex-col gap-4">
                 <div className="grid gap-3" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(240px, 100%), 1fr))' }}>
                   <Input
-                    label="Nome da campanha"
+                    label="Nome da campanha (só você vê)"
                     size="sm"
                     maxLength={120}
                     value={form.nome}
                     onChange={(e) => mudar({ nome: e.target.value })}
-                    placeholder="Ex: Volta com desconto · novembro"
+                    placeholder="Aniversário · dezembro"
                   />
                   {canal !== 'QR_CODE' && (
                     <Input
@@ -457,7 +609,7 @@ export default function NovaCampanhaPage() {
                       maxLength={120}
                       value={form.nomeTemplate}
                       onChange={(e) => mudar({ nomeTemplate: e.target.value })}
-                      placeholder="Ex: volta_cupom_15"
+                      placeholder="aniversario_presente"
                     />
                   )}
                 </div>
@@ -484,84 +636,128 @@ export default function NovaCampanhaPage() {
                     value={form.mensagem}
                     maxLength={MAX_MENSAGEM}
                     onChange={(e) => mudar({ mensagem: e.target.value })}
-                    rows={6}
-                    placeholder="Ex: Oi, [nome]! Sentimos sua falta. Volte essa semana com o cupom [cupom]."
+                    rows={5}
+                    placeholder="Oi, [nome]! Separamos um presente pra você: [presente]."
                   />
                   <div className="flex flex-wrap justify-between gap-2 text-xs text-[var(--text-muted)]">
-                    <span>Os campos entre colchetes trocam pelos dados de cada cliente.</span>
-                    <span className="tabular-nums">{fmtNum(form.mensagem.length)} de {fmtNum(MAX_MENSAGEM)} caracteres</span>
+                    <span>Os campos entre colchetes trocam pelos dados de cada cliente. O link e o aviso de SAIR entram sozinhos no fim.</span>
+                    <span className="tabular-nums">{fmtNum(form.mensagem.length)} de {fmtNum(MAX_MENSAGEM)}</span>
                   </div>
+                  {objInfo && objInfo.texto && form.mensagem.trim() === objInfo.texto && (
+                    <span className="text-xs text-[var(--warning-text)]">Esse é o texto de exemplo. Vale deixar com a cara do seu negócio.</span>
+                  )}
                 </div>
 
                 <div className="flex flex-col gap-1.5">
-                  <span id="nc-botao" className="text-xs font-semibold text-[var(--text-secondary)]">Botão da mensagem</span>
-                  <div role="radiogroup" aria-labelledby="nc-botao" className="grid gap-2" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(180px, 100%), 1fr))' }}>
-                    {BOTOES_MENSAGEM.map((b) => (
-                      <Opcao key={b.valor} ativo={form.botao === b.valor} titulo={b.titulo} desc={b.desc} onClick={() => mudar({ botao: b.valor })} />
+                  <span id="nc-destino" className="text-xs font-semibold text-[var(--text-secondary)]">Pra onde o link leva</span>
+                  <div role="radiogroup" aria-labelledby="nc-destino" className="grid gap-2" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(160px, 100%), 1fr))' }}>
+                    {DESTINOS.map((d) => (
+                      <Opcao key={d.valor} ativo={form.destino === d.valor} titulo={d.titulo} desc={d.desc} onClick={() => mudar({ destino: d.valor })} />
                     ))}
                   </div>
-                  {form.botao === 'MARCAR_HORARIO' && dados && !dados.linkAgendamento && (
-                    <span className="text-xs text-[var(--warning-text)]">Seu link de agendamento ainda não está configurado (Configurações → Atendimento).</span>
+                  {form.destino === 'LOJA' && dados && !dados.linkLoja && (
+                    <span className="text-xs text-[var(--warning-text)]">Sua loja online está fora do ar. Ligue em Pedidos › Loja online.</span>
+                  )}
+                  {form.destino === 'AGENDA' && dados && !dados.linkAgendamento && (
+                    <span className="text-xs text-[var(--warning-text)]">Seu link de agendamento ainda não está configurado (Configurações › Atendimento).</span>
                   )}
                 </div>
 
                 <div className="rounded-[10px] border border-[var(--border-main)]">
                   <div className="flex items-center gap-3 px-3.5 py-3">
+                    <Gift size={18} aria-hidden="true" className="flex-shrink-0 text-[var(--text-muted)]" />
                     <span className="flex-1 min-w-0">
-                      <strong className="block text-[13px] text-[var(--text-main)]">Incluir cupom de desconto</strong>
+                      <strong className="block text-[13px] text-[var(--text-main)]">Dar um presente</strong>
                       <span className="block text-xs text-[var(--text-muted)]">
-                        {podeCupom ? 'O código entra no lugar de [cupom].' : 'Só o dono da conta ou um administrador cria cupom.'}
+                        {podePresente ? 'Desconto ou brinde, com um código só de cada cliente.' : 'Só o dono da conta ou um administrador dá presente.'}
                       </span>
                     </span>
-                    <Switch checked={cupomAtivo} onChange={(v) => mudar({ incluirCupom: v })} disabled={!podeCupom} ariaLabel="Incluir cupom de desconto" />
+                    <Switch checked={presenteAtivo} onChange={(v) => mudar({ presenteAtivo: v, ...(v && form.destino === 'WHATSAPP' ? { destino: 'LOJA' } : {}) })} disabled={!podePresente} ariaLabel="Dar um presente" />
                   </div>
-                  {cupomAtivo && (
-                    <div className="grid gap-3 px-3.5 pb-3.5 pt-3 border-t border-[var(--border-subtle)]" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(150px, 100%), 1fr))' }}>
-                      <Input
-                        label="Código do cupom"
-                        size="sm"
-                        maxLength={30}
-                        value={form.cupomCodigo}
-                        onChange={(e) => mudar({ cupomCodigo: e.target.value.toUpperCase().replace(/[^A-Z0-9_-]/g, '') })}
-                        placeholder="VOLTA15"
-                      />
-                      <Select
-                        label="Tipo de desconto"
-                        size="sm"
-                        value={form.cupomTipo}
-                        onChange={(e) => mudar({ cupomTipo: e.target.value })}
-                        options={[{ value: 'PERCENTUAL', label: 'Desconto (%)' }, { value: 'VALOR', label: 'Desconto (R$)' }]}
-                        placeholder=""
-                      />
-                      <Input
-                        label="Valor"
-                        size="sm"
-                        inputMode="decimal"
-                        value={form.cupomValor}
-                        onChange={(e) => mudar({ cupomValor: e.target.value.replace(/[^\d,.]/g, '') })}
-                        placeholder={form.cupomTipo === 'PERCENTUAL' ? '15' : '20,00'}
-                      />
-                      <Input label="Válido até" size="sm" type="date" min={hojeISO()} value={form.cupomValidoAte} onChange={(e) => mudar({ cupomValidoAte: e.target.value })} />
-                      <Input
-                        label="Limite de usos (total)"
-                        size="sm"
-                        inputMode="numeric"
-                        value={form.cupomUsoMaximo}
-                        onChange={(e) => mudar({ cupomUsoMaximo: e.target.value.replace(/\D/g, '') })}
-                        placeholder="Sem limite"
-                      />
+                  {presenteAtivo && (
+                    <div className="border-t border-[var(--border-subtle)]">
+                      <div role="radiogroup" aria-label="Tipo de presente" className="grid grid-cols-2 gap-2 px-3.5 pt-3">
+                        <Opcao ativo={form.presenteTipo === 'DESCONTO'} titulo="Desconto" desc="Em % ou em reais" onClick={() => mudar({ presenteTipo: 'DESCONTO' })} />
+                        <Opcao ativo={form.presenteTipo === 'BRINDE'} titulo="Brinde" desc="Um produto ou serviço grátis" onClick={() => mudar({ presenteTipo: 'BRINDE' })} />
+                      </div>
+                      {form.presenteTipo === 'DESCONTO' ? (
+                        <Linha className="border-b-0">
+                          <Rotulo titulo="Desconto" />
+                          <div className="w-36">
+                            <Select
+                              aria-label="Tipo de desconto"
+                              size="sm"
+                              value={form.descontoTipo}
+                              onChange={(e) => mudar({ descontoTipo: e.target.value })}
+                              options={[{ value: 'PERCENTUAL', label: 'Porcentagem (%)' }, { value: 'VALOR', label: 'Valor (R$)' }]}
+                              placeholder=""
+                            />
+                          </div>
+                          <div className="w-28">
+                            <Input
+                              aria-label="Valor do desconto"
+                              size="sm"
+                              inputMode="decimal"
+                              value={form.descontoValor}
+                              onChange={(e) => mudar({ descontoValor: e.target.value.replace(/[^\d,.]/g, '') })}
+                              placeholder={form.descontoTipo === 'PERCENTUAL' ? '15' : '20,00'}
+                            />
+                          </div>
+                        </Linha>
+                      ) : (
+                        <Linha className="border-b-0">
+                          <Rotulo titulo="Brinde" desc={brindeInfo ? (brindeInfo.tipo === 'SERVICO' ? 'Serviço: o cliente resgata ao agendar.' : 'Produto: o cliente resgata comprando na loja.') : 'Produto ou serviço do seu cadastro.'} />
+                          <div className="w-full sm:w-72">
+                            <Select
+                              aria-label="Produto ou serviço do brinde"
+                              size="sm"
+                              value={form.brindeVariacaoId}
+                              onChange={(e) => escolherBrinde(e.target.value)}
+                              options={[
+                                { value: '', label: brindes === null ? 'Carregando…' : 'Escolha o produto ou serviço' },
+                                ...(brindes || []).map((b) => ({ value: b.variacaoId, label: `${b.nome} (${b.tipo === 'SERVICO' ? 'serviço' : 'produto'})` })),
+                              ]}
+                              placeholder=""
+                            />
+                          </div>
+                        </Linha>
+                      )}
+                      <Linha className="border-t">
+                        <Rotulo titulo="Vezes que cada cliente pode usar" />
+                        <div className="flex items-center gap-2">
+                          <button type="button" aria-label="Diminuir" onClick={() => mudar({ usosPorCliente: Math.max(1, form.usosPorCliente - 1) })} className="w-9 h-9 grid place-items-center rounded-lg border border-[var(--border-main)] text-[var(--text-main)] disabled:opacity-40" disabled={form.usosPorCliente <= 1}><Minus size={14} /></button>
+                          <span className="w-8 text-center text-sm font-bold tabular-nums text-[var(--text-main)]" aria-live="polite">{form.usosPorCliente}</span>
+                          <button type="button" aria-label="Aumentar" onClick={() => mudar({ usosPorCliente: Math.min(MAX_VEZES, form.usosPorCliente + 1) })} className="w-9 h-9 grid place-items-center rounded-lg border border-[var(--border-main)] text-[var(--text-main)] disabled:opacity-40" disabled={form.usosPorCliente >= MAX_VEZES}><Plus size={14} /></button>
+                        </div>
+                      </Linha>
+                      <Linha>
+                        <Rotulo titulo="Limite de resgates da campanha" desc="Somando todos os clientes. Vazio = sem limite." />
+                        <div className="w-36">
+                          <Input aria-label="Limite de resgates da campanha" size="sm" inputMode="numeric" value={form.limiteTotal} onChange={(e) => mudar({ limiteTotal: e.target.value.replace(/\D/g, '').slice(0, 6) })} placeholder="Sem limite" />
+                        </div>
+                      </Linha>
+                      <Linha>
+                        <Rotulo titulo="Vale até" desc="Vazio = sem data pra acabar." />
+                        <div className="w-44">
+                          <Input aria-label="Vale até" size="sm" type="date" min={hojeISO()} value={form.validoAte} onChange={(e) => mudar({ validoAte: e.target.value })} />
+                        </div>
+                      </Linha>
+                      <div className="m-3.5 mt-3 rounded-lg px-3.5 py-3 bg-[var(--bg-subtle)] text-[13px] text-[var(--text-main)]">
+                        <strong className="block text-xs text-[var(--text-muted)] mb-0.5">Resumo</strong>
+                        {resumoPresente}
+                      </div>
                     </div>
                   )}
                 </div>
 
-                <div className="flex items-start gap-3 rounded-lg px-3.5 py-3 bg-[var(--info-soft)]">
-                  <Info size={18} aria-hidden="true" className="flex-shrink-0 mt-0.5 text-[var(--info-text)]" />
-                  <span className="text-[13px] leading-[1.45] text-[var(--text-main)]">
-                    {canal === 'QR_CODE'
-                      ? 'Pelo WhatsApp Web sai este texto, com os campos trocados, o link do botão e o aviso de SAIR no fim.'
-                      : 'No WhatsApp oficial chega o texto do modelo aprovado na Meta. Cada campo entre colchetes vira {{1}}, {{2}}… na ordem em que aparece aqui, então crie o modelo na mesma ordem. Mudou o texto do modelo? Ele volta pra análise da Meta.'}
-                  </span>
-                </div>
+                {canal !== 'QR_CODE' && (
+                  <div className="flex items-start gap-3 rounded-lg px-3.5 py-3 bg-[var(--info-soft)]">
+                    <Info size={18} aria-hidden="true" className="flex-shrink-0 mt-0.5 text-[var(--info-text)]" />
+                    <span className="text-[13px] leading-[1.45] text-[var(--text-main)]">
+                      No WhatsApp oficial chega o texto do modelo aprovado na Meta. Cada campo entre colchetes vira {'{{1}}'}, {'{{2}}'}… na ordem em que aparece aqui, então crie o modelo na mesma ordem.
+                    </span>
+                  </div>
+                )}
               </div>
             </>
           )}
@@ -589,8 +785,18 @@ export default function NovaCampanhaPage() {
                 <span className="flex-1 min-w-[140px]">Ritmo de envio</span>
                 <span className="text-xs text-[var(--text-muted)]">{RITMO[canal] || 'Conecte um WhatsApp em Bots para enviar'}</span>
               </Linha>
+              <Linha>
+                <span className="flex-1 min-w-[140px]">Termina em</span>
+                <span className="text-[13px]"><strong>{duracaoEnvio(recebem, canal)}</strong> <span className="text-xs text-[var(--text-muted)]">({fmtNum(recebem)} mensagens)</span></span>
+              </Linha>
+              <div className="m-4 rounded-lg border border-[var(--border-main)] px-3.5 py-3 text-[13px] text-[var(--text-main)] flex flex-col gap-1">
+                <strong className="text-xs text-[var(--text-muted)]">Resumo</strong>
+                <span>{objInfo?.titulo || 'Campanha'} · {fmtNum(recebem)} cliente(s)</span>
+                <span>Link: {DESTINOS.find((d) => d.valor === form.destino)?.titulo}</span>
+                <span>{presenteAtivo ? resumoPresente : 'Sem presente'}</span>
+              </div>
               {!podeDisparar && (
-                <div className="flex items-start gap-2 px-4 py-3 text-xs text-[var(--text-muted)] border-b border-[var(--border-subtle)]">
+                <div className="flex items-start gap-2 px-4 py-3 text-xs text-[var(--text-muted)] border-t border-[var(--border-subtle)]">
                   <Info size={14} aria-hidden="true" className="mt-0.5 flex-shrink-0" />
                   <span>Você pode salvar como rascunho. Enviar ou agendar fica com quem tem permissão de editar campanhas.</span>
                 </div>
@@ -598,7 +804,7 @@ export default function NovaCampanhaPage() {
             </>
           )}
 
-          <div className="flex flex-wrap items-center gap-2 px-4 py-3.5">
+          <div className="flex flex-wrap items-center gap-2 px-4 py-3.5 border-t border-[var(--border-subtle)]">
             {passo > 1 && <Button variant="secondary" size="sm" onClick={() => setPasso(passo - 1)}>Voltar</Button>}
             <Button variant="ghost" size="sm" onClick={() => navigate('/app/campanhas')}>Cancelar</Button>
             <span className="flex-1" />

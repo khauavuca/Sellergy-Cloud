@@ -10,6 +10,7 @@
 const prisma = require('../prisma');
 const { enfileirarEnvioCampanha, enfileirarEnvioCampanhaBaileys } = require('../filas');
 const { resumirPublico, DIAS_PADRAO } = require('./campanhaPublico');
+const { gerarCodigo } = require('./campanhaPresente');
 
 // Teto por campanha no canal QR Code. O ritmo real (cota diaria com
 // aquecimento do numero, horario comercial, espacamento) fica no envio
@@ -50,6 +51,7 @@ async function dispararCampanha({ clienteId, campanhaId }) {
     segmento: campanha.segmento,
     diasRecompra: campanha.diasRecompra || DIAS_PADRAO,
     gastoMinimo: campanha.gastoMinimo || null,
+    excluidos: campanha.excluidos || [],
   });
   const leadIds = publico.recebem;
   if (leadIds.length === 0) {
@@ -69,12 +71,16 @@ async function dispararCampanha({ clienteId, campanhaId }) {
   });
   if (trava.count !== 1) return { ok: false, status: 422, erro: 'Essa campanha ja foi disparada.' };
 
+  // Com presente: cada contato ganha um codigo pessoal (vai no link).
+  const nomes = campanha.presente
+    ? new Map((await prisma.lead.findMany({ where: { clienteId, id: { in: leadIds } }, select: { id: true, nome: true } })).map((l) => [l.id, l.nome]))
+    : null;
   let envios;
   try {
     envios = await prisma.$transaction(
       leadIds.map((leadId) => prisma.campanhaEnvio.upsert({
         where: { campanhaId_leadId: { campanhaId: campanha.id, leadId } },
-        create: { campanhaId: campanha.id, leadId },
+        create: { campanhaId: campanha.id, leadId, ...(nomes ? { codigo: gerarCodigo(nomes.get(leadId)) } : {}) },
         update: {},
       })),
     );

@@ -106,12 +106,24 @@ roteador.get('/agenda/:slug/dias', limitadorLeitura, async (req, res) => {
   }
 });
 
+// Presente de campanha pelo codigo do link (?p=CODIGO).
+roteador.get('/agenda/:slug/presente/:codigo', limitadorLeitura, async (req, res) => {
+  try {
+    const cliente = await negocioComAgendaOnline(req.params.slug);
+    if (!cliente) return indisponivel(res);
+    return res.json(await require('../services/campanhaPresente').consultarPresente(cliente.id, req.params.codigo));
+  } catch (e) {
+    console.error('[publico/agenda/presente]', e?.message);
+    return res.status(500).json({ erro: 'Não deu pra ver o presente agora.' });
+  }
+});
+
 roteador.post('/agenda/:slug/agendamentos', limitadorEscrita, async (req, res) => {
   try {
     const cliente = await negocioComAgendaOnline(req.params.slug);
     if (!cliente) return indisponivel(res);
-    const { variacaoId, inicio, nome, telefone, especialistaId } = req.body || {};
-    const r = await ap.criarAgendamento({ cliente, variacaoId, especialistaId, inicio, nome, telefone, origem: 'LINK_PUBLICO' });
+    const { variacaoId, inicio, nome, telefone, especialistaId, presente } = req.body || {};
+    const r = await ap.criarAgendamento({ cliente, variacaoId, especialistaId, inicio, nome, telefone, origem: 'LINK_PUBLICO', presente });
     const sinalPublico = r.sinal ? await sinalParaTela({ ...r.sinal, qrCode: r.sinal.qrCode }, r.sinal.qrCodeBase64) : null;
     const { leadId: _l, clienteId: _c, tokenConfirmacao: _t, nomeCliente: _n, telefoneCliente: _f, ...publicoAg } = r.agendamento; // eslint-disable-line no-unused-vars
     res.status(201).json({

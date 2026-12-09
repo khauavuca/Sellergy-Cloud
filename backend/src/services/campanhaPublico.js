@@ -14,7 +14,7 @@ const MS_DIA = 24 * 60 * 60 * 1000;
 const DIAS_PADRAO = 30;
 const TZ = 'America/Sao_Paulo';
 
-const SEGMENTOS_VALIDOS = new Set(['recompra', 'recorrentes', 'nunca-converteram', 'convertidos', 'aniversariantes']);
+const SEGMENTOS_VALIDOS = new Set(['todos', 'recompra', 'recorrentes', 'nunca-converteram', 'convertidos', 'aniversariantes']);
 
 /** Mes (0-11) de "agora" no horario de Brasilia. PURA. */
 function mesBrasilia(agora = new Date()) {
@@ -93,6 +93,11 @@ async function resolverLeadIdsDoSegmento(clienteId, segmento, { diasRecompra = D
     return grupos.filter((g) => g._max.data && new Date(g._max.data) <= corte).map((g) => g.leadId);
   }
 
+  if (segmento === 'todos') {
+    const leads = await prisma.lead.findMany({ where: { clienteId, telefone: { not: null } }, select: { id: true } });
+    return leads.map((l) => l.id);
+  }
+
   if (segmento === 'aniversariantes') {
     const leads = await prisma.lead.findMany({
       where: { clienteId, dataNascimento: { not: null } },
@@ -123,8 +128,12 @@ async function resolverLeadIdsDoSegmento(clienteId, segmento, { diasRecompra = D
  * Publico completo de uma campanha: segmento + gasto minimo + quem fica de
  * fora. Devolve os IDs de quem recebe e as contagens pra tela.
  */
-async function resumirPublico(clienteId, { segmento, diasRecompra = DIAS_PADRAO, gastoMinimo = null, agora = new Date() }) {
+async function resumirPublico(clienteId, { segmento, diasRecompra = DIAS_PADRAO, gastoMinimo = null, excluidos = [], agora = new Date() }) {
   let leadIds = await resolverLeadIdsDoSegmento(clienteId, segmento, { diasRecompra, agora });
+  if (excluidos?.length) {
+    const fora = new Set(excluidos);
+    leadIds = leadIds.filter((id) => !fora.has(id));
+  }
 
   if (gastoMinimo && leadIds.length) {
     const ultimas = await prisma.venda.findMany({
@@ -151,7 +160,35 @@ async function resumirPublico(clienteId, { segmento, diasRecompra = DIAS_PADRAO,
   return { total, ...separado };
 }
 
+/**
+ * Lista de quem recebe (pra tela "Quem vai receber"): nome, telefone com
+ * final escondido, compras e aniversario. Sem os excluidos (a tela mostra
+ * todos e marca quem foi tirado).
+ */
+async function listarContatos(clienteId, { segmento, diasRecompra = DIAS_PADRAO, gastoMinimo = null, limite = 500 }) {
+  const publico = await resumirPublico(clienteId, { segmento, diasRecompra, gastoMinimo });
+  const ids = publico.recebem.slice(0, limite);
+  if (!ids.length) return { total: publico.recebem.length, contatos: [] };
+  const [leads, mapa] = await Promise.all([
+    prisma.lead.findMany({ where: { clienteId, id: { in: ids } }, select: { id: true, nome: true, telefone: true, dataNascimento: true } }),
+    buscarConversoesPorLead(clienteId),
+  ]);
+  const contatos = leads.map((l) => {
+    const c = mapa.get(l.id);
+    const tel = String(l.telefone || '').replace(/D/g, '');
+    return {
+      id: l.id,
+      nome: l.nome || 'Sem nome',
+      telefone: tel.length >= 4 ? `(${tel.slice(0, 2)}) •••• ${tel.slice(-4)}` : '',
+      compras: c ? c.compras + c.atendimentos : 0,
+      aniversario: l.dataNascimento ? new Date(l.dataNascimento).toISOString().slice(5, 10).split('-').reverse().join('/') : null,
+    };
+  }).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
+  return { total: publico.recebem.length, contatos };
+}
+
 module.exports = {
+  listarContatos,
   SEGMENTOS_VALIDOS,
   DIAS_PADRAO,
   buscarConversoesPorLead,

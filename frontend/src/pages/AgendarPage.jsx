@@ -5,6 +5,8 @@ import clsx from 'clsx';
 import api from '../services/api';
 import { Button, Input } from '../components/ui';
 import VisualPublico, { Apresentacao } from '../components/visual/VisualPublico';
+import { SeloPresente, CampoPresente } from '../components/visual/PresenteCampanha';
+import { usePresente, descontoDoPresente } from '../components/visual/usePresente';
 
 // Pagina PUBLICA (sem login): o cliente final escolhe servico, profissional,
 // dia e horario, e agenda com nome + WhatsApp. Endereco: /agendar/<slug>.
@@ -247,6 +249,9 @@ export default function AgendarPage() {
   const [enviando, setEnviando] = useState(false);
   const [erro, setErro] = useState(null);
   const [confirmado, setConfirmado] = useState(null);
+  const presenteHook = usePresente(`/publico/agenda/${slug}`);
+  // Brinde de produto se resgata na loja, nao aqui.
+  const presente = presenteHook.presente?.brinde && presenteHook.presente.brinde.tipoProduto !== 'SERVICO' ? null : presenteHook.presente;
   const [statusDias, setStatusDias] = useState({}); // { 'AAAA-MM-DD': 'livre'|'poucos'|'lotado'|'fechado' }
 
   useEffect(() => {
@@ -299,12 +304,16 @@ export default function AgendarPage() {
     setEspecialistaId(servico.profissionais.length === 1 ? servico.profissionais[0].id : null);
   };
 
+  // O brinde vale so pro servico dele; o desconto vale pra qualquer um.
+  const presenteValeAqui = !!presente && (presente.tipo === 'DESCONTO' || presente.brinde?.produtoId === servicoDaVariacao?.id);
+  const precoComPresente = variacao ? (presenteValeAqui ? (presente.tipo === 'BRINDE' ? 0 : Math.max(0, variacao.preco - descontoDoPresente(presente, variacao.preco))) : variacao.preco) : null;
+
   const agendar = async (e) => {
     e.preventDefault();
     setErro(null);
     setEnviando(true);
     try {
-      const r = await api.post(`/publico/agenda/${slug}/agendamentos`, { variacaoId, especialistaId, inicio, nome, telefone });
+      const r = await api.post(`/publico/agenda/${slug}/agendamentos`, { variacaoId, especialistaId, inicio, nome, telefone, presente: presenteValeAqui ? presente.codigo : undefined });
       setConfirmado(r.data);
     } catch (err) {
       setErro(err.response?.data?.erro || 'Não foi possível agendar. Tente de novo.');
@@ -378,6 +387,7 @@ export default function AgendarPage() {
           <p className="text-sm text-[var(--text-muted)]">Nenhum serviço disponível para agendamento online no momento.</p>
         )}
 
+        {presente && <div className="mb-4"><SeloPresente presente={presente} /></div>}
         {dados.servicos.length > 0 && (
           <Etapa numero={1} titulo="Escolha o serviço">
             <div className="space-y-4">
@@ -495,6 +505,13 @@ export default function AgendarPage() {
             )}
             <Input label="Nome" value={nome} onChange={(e) => setNome(e.target.value)} autoComplete="name" required />
             <Input label="WhatsApp" type="tel" placeholder="(11) 98888-7777" value={telefone} onChange={(e) => setTelefone(e.target.value)} autoComplete="tel" hint="Você recebe o lembrete do horário por aqui." required />
+            {presente ? (
+              <div className={clsx('rounded-xl px-3 py-2.5 text-sm', presenteValeAqui ? 'bg-[var(--success-soft)] text-[var(--success-text)]' : 'bg-[var(--bg-subtle)] text-[var(--text-secondary)]')}>
+                {presenteValeAqui
+                  ? <>Presente aplicado: {fmtBRL(variacao?.preco)} sai por <strong>{precoComPresente > 0 ? fmtBRL(precoComPresente) : 'grátis'}</strong>. Vale só pro WhatsApp que recebeu a mensagem.</>
+                  : <>Seu presente vale para {presente.brinde?.nome}. Escolha esse serviço pra usar.</>}
+              </div>
+            ) : <CampoPresente hook={presenteHook} />}
             <Button type="submit" variant="primary" size="lg" fullWidth loading={enviando}>
               {ap.textoBotao || 'Confirmar'} {hora(inicio)}
             </Button>

@@ -23,6 +23,7 @@ const { situacaoAssinatura } = require('../assinatura/situacao');
 const { criarPedido, aposPedidoDaLoja } = require('../pedidos/pedidoService');
 const { ErroPedido, nomeDaVariacao } = require('../pedidos/regras');
 const { aparenciaPublica } = require('../conta/aparencia');
+const { consultarPresente } = require('../services/campanhaPresente');
 const { cotarEntrega, cotaPeloEndereco } = require('../pedidos/frete');
 
 const roteador = express.Router();
@@ -276,6 +277,18 @@ roteador.get('/cep/:cep', limitadorLeitura, async (req, res) => {
   }
 });
 
+// Presente de campanha pelo codigo do link (?p=CODIGO): o que vale e quanto resta.
+roteador.get('/:slug/presente/:codigo', limitadorLeitura, async (req, res) => {
+  try {
+    const loja = await lojaOnline(req.params.slug);
+    if (!loja) return indisponivel(res);
+    return res.json(await consultarPresente(loja.cliente.id, req.params.codigo));
+  } catch (e) {
+    console.error('[publico/loja/presente]', e?.message);
+    return res.status(500).json({ erro: 'Não deu pra ver o presente agora.' });
+  }
+});
+
 roteador.post('/:slug/pedidos', limitadorEscrita, async (req, res) => {
   try {
     const loja = await lojaOnline(req.params.slug);
@@ -287,6 +300,7 @@ roteador.post('/:slug/pedidos', limitadorEscrita, async (req, res) => {
       entrada: {
         itens: corpo.itens, entrega: corpo.entrega, endereco: corpo.endereco, enderecoDados: corpo.enderecoDados,
         nome: corpo.nome, telefone: corpo.telefone, cpf: corpo.cpf, observacao: corpo.observacao,
+        presente: corpo.presente,
       },
       config: loja.config,
       exigeCpf: exigeCpf(loja.cliente),

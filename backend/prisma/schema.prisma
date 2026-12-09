@@ -488,6 +488,7 @@ model Agendamento {
   data            DateTime
   servico         String?
   preco           Float?
+  presenteCodigo  String? // presente de campanha usado (preco ja com o desconto)
   status          StatusAgendamento @default(PENDING)
   observacoes     String?
   // Especialista (recurso agendavel) que vai atender. Nullable: agendamentos
@@ -844,6 +845,16 @@ model Campanha {
   // Envio agendado: o cron (jobs/cronCampanhasAgendadas.js) dispara quando
   // chega a hora. Continua RASCUNHO ate la.
   agendadoPara DateTime?
+  // Presente da campanha (services/campanhaPresente.js): { tipo: DESCONTO|BRINDE,
+  // desconto: {tipo: PERCENTUAL|VALOR, valor}, brinde: {variacaoId, produtoId,
+  // nome, tipoProduto}, usosPorCliente, limiteTotal, validoAte }. Cada envio
+  // ganha um codigo pessoal (CampanhaEnvio.codigo).
+  presente     Json?
+  // Pra onde o link da mensagem leva: LOJA | AGENDA | WHATSAPP (so responder).
+  destino      String?
+  // Contatos que o lojista tirou da lista no passo 2.
+  excluidos    String[]       @default([])
+  totalResgates Int           @default(0)
   status       StatusCampanha @default(RASCUNHO)
   totalAlvo    Int            @default(0)
   totalEnviado Int            @default(0)
@@ -856,6 +867,7 @@ model Campanha {
   cliente Cliente         @relation(fields: [clienteId], references: [id], onDelete: Cascade)
   cupom   Cupom?          @relation(fields: [cupomId], references: [id])
   envios  CampanhaEnvio[]
+  resgates CampanhaResgate[]
 
   @@index([status, agendadoPara])
   @@map("campanhas")
@@ -871,14 +883,37 @@ model CampanhaEnvio {
   status     StatusEnvioCampanha @default(PENDENTE)
   erro       String?
   enviadoEm  DateTime?
+  // Codigo pessoal do presente (vai no link: ?p=CODIGO) e quantas vezes ja usou.
+  codigo     String?             @unique
+  usos       Int                 @default(0)
   criadoEm   DateTime            @default(now())
 
   campanha Campanha @relation(fields: [campanhaId], references: [id], onDelete: Cascade)
   lead     Lead     @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  resgates CampanhaResgate[]
 
   @@unique([campanhaId, leadId])
   @@index([campanhaId, status])
   @@map("campanha_envios")
+}
+
+// 1 linha por uso do presente (pedido da loja ou agendamento).
+model CampanhaResgate {
+  id            String   @id @default(uuid())
+  clienteId     String
+  campanhaId    String
+  envioId       String
+  origem        String   // LOJA | AGENDA
+  pedidoId      String?
+  agendamentoId String?
+  valorDesconto Float    @default(0)
+  criadoEm      DateTime @default(now())
+
+  campanha Campanha      @relation(fields: [campanhaId], references: [id], onDelete: Cascade)
+  envio    CampanhaEnvio @relation(fields: [envioId], references: [id], onDelete: Cascade)
+
+  @@index([campanhaId])
+  @@map("campanha_resgates")
 }
 
 // ==========================================
@@ -2014,6 +2049,9 @@ model Pedido {
   itens        Json      // [{ variacaoId, produtoId, nome, quantidade, precoUnitario }]
   subtotal     Float
   frete        Float     @default(0)
+  // Presente de campanha usado (codigo pessoal) e o desconto que deu.
+  desconto     Float     @default(0)
+  presenteCodigo String?
   total        Float
   entrega      String    @default("RETIRADA") // RETIRADA | ENTREGA
   endereco     String?

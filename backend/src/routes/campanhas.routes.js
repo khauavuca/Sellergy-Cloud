@@ -18,8 +18,9 @@ const {
 } = require('../middlewares/permissoes.middleware');
 const { formatarListaLeads, LIMITE_RECORRENTE, DIAS_MIN_LEAD_NOVO } = require('../services/segmentacaoLeads');
 const {
-  SEGMENTOS_VALIDOS, buscarConversoesPorLead, resumirPublico,
+  SEGMENTOS_VALIDOS, buscarConversoesPorLead, resumirPublico, listarContatos,
 } = require('../services/campanhaPublico');
+const { normalizarPresente } = require('../services/campanhaPresente');
 const { dispararCampanha, canalDoNegocio } = require('../services/campanhaDisparo');
 const { BOTOES } = require('../services/campanhaTexto');
 const { normalizarCodigo } = require('../services/cupomService');
@@ -42,7 +43,20 @@ const MAX_MENSAGEM_CAMPANHA = 1000;
 const MAX_NOME_TEMPLATE = 120;
 // Objetivo escolhido no 1o passo da tela (so registro; o publico e o texto
 // e que valem pro envio).
-const OBJETIVOS_VALIDOS = new Set(['voltar', 'aniversario', 'novidade', 'horario-vazio']);
+const OBJETIVOS_VALIDOS = new Set(['todos', 'voltar', 'aniversario', 'novidade', 'horario-vazio', 'fieis', 'zero']);
+const DESTINOS = new Set(['LOJA', 'AGENDA', 'WHATSAPP']);
+
+/** Brinde: produto ou servico ativo do proprio negocio. */
+async function lerBrinde(clienteId, variacaoId) {
+  if (typeof variacaoId !== 'string' || !variacaoId) return null;
+  const v = await prisma.variacaoProduto.findFirst({
+    where: { id: variacaoId, produto: { clienteId, visibilidade: 'ATIVO' } },
+    select: { id: true, nome: true, produto: { select: { id: true, nome: true, tipo: true } } },
+  });
+  if (!v) return null;
+  const nome = v.nome && v.nome !== v.produto.nome ? `${v.produto.nome} ${v.nome}` : v.produto.nome;
+  return { variacaoId: v.id, produtoId: v.produto.id, nome, tipoProduto: v.produto.tipo === 'SERVICO' ? 'SERVICO' : 'FISICO' };
+}
 const MAX_GASTO_MINIMO = 1000000;
 // Agendamento: pelo menos 2 min no futuro e no maximo 60 dias.
 const AGENDAR_MIN_MS = 2 * 60 * 1000;
@@ -144,7 +158,7 @@ roteador.post('/', requerPermissao('CRM', 'criar'), async (req, res) => {
     const clienteId = req.usuario.clienteId;
     if (!clienteId) return res.status(400).json({ erro: 'Apenas usuarios de um tenant criam campanhas.' });
 
-    const { nome, segmento, diasRecompra, mensagem, nomeTemplate, cupom, objetivo, gastoMinimo, botao } = req.body || {};
+    const { nome, segmento, diasRecompra, mensagem, nomeTemplate, cupom, objetivo, gastoMinimo, botao, presente, destino, excluidos } = req.body || {};
 
     const nomeSan = typeof nome === 'string' ? nome.trim().slice(0, MAX_NOME_CAMPANHA) : '';
     if (!nomeSan) return res.status(422).json({ erro: 'Informe o nome da campanha.', campos: ['nome'] });
@@ -167,6 +181,20 @@ roteador.post('/', requerPermissao('CRM', 'criar'), async (req, res) => {
 
     const objetivoSan = OBJETIVOS_VALIDOS.has(objetivo) ? objetivo : null;
     const botaoSan = BOTOES.has(botao) ? botao : null;
+    const destinoSan = DESTINOS.has(destino) ? destino : null;
+    const excluidosSan = Array.isArray(excluidos) ? [...new Set(excluidos.filter((x) => typeof x === 'string' && x.length <= 60))].slice(0, 5000) : [];
+
+    // Presente (desconto ou brinde) com codigo pessoal por contato.
+    let presenteSan = null;
+    if (presente && typeof presente === 'object') {
+      if (!podeCriarCupom(req.usuario)) {
+        return res.status(403).json({ erro: 'Só o dono da conta ou um administrador pode dar presente na campanha.', codigo: 'SEM_PERMISSAO_CUPOM', campos: ['presente'] });
+      }
+      const brinde = presente.tipo === 'BRINDE' ? await lerBrinde(clienteId, presente.brinde?.variacaoId) : null;
+      const p = normalizarPresente(presente, { brinde });
+      if (p.erro) return res.status(422).json({ erro: p.erro, campos: p.campos });
+      presenteSan = p.presente;
+    }
 
     // Cupom opcional, embutido na criacao da campanha.
     let cupomId = null;
@@ -191,7 +219,7 @@ roteador.post('/', requerPermissao('CRM', 'criar'), async (req, res) => {
     }
 
     const publico = await resumirPublico(clienteId, {
-      segmento, diasRecompra: diasRecompraSan || DIAS_PADRAO, gastoMinimo: gasto.valor,
+      segmento, diasRecompra: diasRecompraSan || DIAS_PADRAO, gastoMinimo: gasto.valor, excluidos: excluidosSan,
     });
 
     const campanha = await prisma.campanha.create({
@@ -206,6 +234,9 @@ roteador.post('/', requerPermissao('CRM', 'criar'), async (req, res) => {
         objetivo: objetivoSan,
         gastoMinimo: gasto.valor,
         botao: botaoSan,
+        destino: destinoSan,
+        excluidos: excluidosSan,
+        ...(presenteSan ? { presente: presenteSan } : {}),
         totalAlvo: publico.recebem.length,
         criadoPorId: req.usuario.id || null,
       },
@@ -339,7 +370,7 @@ roteador.get('/publico', requerPermissao('CRM', 'visualizar'), async (req, res) 
         gastoMinimo: gasto.valor,
       }),
       canalDoNegocio(clienteId),
-      prisma.cliente.findUnique({ where: { id: clienteId }, select: { slugPublico: true } }),
+      prisma.cliente.findUnique({ where: { id: clienteId }, select: { slugPublico: true, configuracaoCatalogo: { select: { online: true } } } }),
     ]);
     const base = (process.env.APP_URL_PUBLICA || '').replace(/\/$/, '');
     const canal = !bot ? null : bot.provedorCanal === 'BAILEYS' ? 'QR_CODE' : 'OFICIAL';
@@ -352,6 +383,7 @@ roteador.get('/publico', requerPermissao('CRM', 'visualizar'), async (req, res) 
       numeroSaida: (canal === 'QR_CODE' ? bot.baileysNumeroConectado : bot?.telefone) || null,
       // Mesmo link que vai no [link de agendamento] / botao Marcar horario.
       linkAgendamento: cliente?.slugPublico && base ? `${base}/agendar/${cliente.slugPublico}` : null,
+      linkLoja: cliente?.slugPublico && base && cliente.configuracaoCatalogo?.online ? `${base}/loja/${cliente.slugPublico}` : null,
     });
   } catch (erro) {
     console.error('[campanhas/publico]', erro);
@@ -361,6 +393,48 @@ roteador.get('/publico', requerPermissao('CRM', 'visualizar'), async (req, res) 
 
 // GET /campanhas/recorrentes — leads com 2+ compras/atendimentos concluidos.
 // Ja fidelizados; uteis pra campanha de fidelidade/indicacao.
+// GET /campanhas/publico/contatos — quem vai receber (passo 2, "ver a lista").
+roteador.get('/publico/contatos', requerPermissao('CRM', 'visualizar'), async (req, res) => {
+  try {
+    const clienteId = req.usuario.clienteId;
+    if (!clienteId) return res.status(400).json({ erro: 'Apenas usuarios de um tenant acessam campanhas.' });
+    const segmento = String(req.query.segmento || '');
+    if (!SEGMENTOS_VALIDOS.has(segmento)) return res.status(422).json({ erro: 'Segmento invalido.', campos: ['segmento'] });
+    const gasto = lerGastoMinimo(req.query.gastoMinimo);
+    if (!gasto.ok) return res.status(422).json({ erro: gasto.erro, campos: ['gastoMinimo'] });
+    res.json(await listarContatos(clienteId, {
+      segmento,
+      diasRecompra: segmento === 'recompra' ? lerDiasRecompra(req.query.dias) : DIAS_PADRAO,
+      gastoMinimo: gasto.valor,
+    }));
+  } catch (erro) {
+    console.error('[campanhas/contatos]', erro);
+    res.status(500).json({ erro: 'Erro ao listar os contatos.' });
+  }
+});
+
+// GET /campanhas/brindes — produtos e servicos que podem virar brinde.
+roteador.get('/brindes', requerPermissao('CRM', 'visualizar'), async (req, res) => {
+  try {
+    const clienteId = req.usuario.clienteId;
+    const variacoes = await prisma.variacaoProduto.findMany({
+      where: { produto: { clienteId, visibilidade: 'ATIVO', tipo: { in: ['FISICO', 'SERVICO'] } } },
+      select: { id: true, nome: true, preco: true, produto: { select: { nome: true, tipo: true } } },
+      orderBy: [{ produto: { nome: 'asc' } }, { nome: 'asc' }],
+      take: 500,
+    });
+    res.json(variacoes.map((v) => ({
+      variacaoId: v.id,
+      nome: v.nome && v.nome !== v.produto.nome ? `${v.produto.nome} — ${v.nome}` : v.produto.nome,
+      tipo: v.produto.tipo === 'SERVICO' ? 'SERVICO' : 'FISICO',
+      preco: v.preco,
+    })));
+  } catch (erro) {
+    console.error('[campanhas/brindes]', erro);
+    res.status(500).json({ erro: 'Erro ao listar produtos e serviços.' });
+  }
+});
+
 roteador.get('/recorrentes', requerPermissao('CRM', 'visualizar'), async (req, res) => {
   try {
     const clienteId = req.usuario.clienteId;
@@ -498,7 +572,14 @@ roteador.get('/:id', requerPermissao('CRM', 'visualizar'), async (req, res) => {
       include: { cupom: true },
     });
     if (!campanha) return res.status(404).json({ erro: 'Campanha nao encontrada.' });
-    res.json(campanha);
+    if (!campanha.presente) return res.json(campanha);
+    const envios = await prisma.campanhaEnvio.findMany({
+      where: { campanhaId: campanha.id },
+      select: { usos: true, status: true, lead: { select: { nome: true } } },
+      orderBy: [{ usos: 'desc' }],
+      take: 300,
+    });
+    res.json({ ...campanha, usoPorContato: envios.map((e) => ({ nome: e.lead?.nome || 'Sem nome', usos: e.usos, status: e.status })) });
   } catch (erro) {
     console.error('[campanhas/detalhe]', erro);
     res.status(500).json({ erro: 'Erro ao buscar campanha.' });

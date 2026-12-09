@@ -21,6 +21,7 @@ const porTelefone = require('../clientesFinais/porTelefone');
 const crypto = require('crypto');
 const prisma = require('../prisma');
 const { cotarEntrega, cotaPeloEndereco } = require('./frete');
+const presentes = require('../services/campanhaPresente');
 const { lockClienteAdvisory } = require('../utils/locks');
 const { obterOuAbrirSessaoCaixa } = require('../services/caixaAutomatico');
 const { criarVenda } = require('../services/vendaService');
@@ -121,8 +122,28 @@ async function criarPedido({ clienteId, origem, entrada, config, exigeCpf = fals
         // Recalcula DENTRO da transacao: preco e estoque do momento do pedido.
         const variacoes = await carregarVariacoes(tx, clienteId, itensPedidos.map((i) => i.variacaoId));
         const calc = recalcularPedido(itensPedidos, variacoes, regras);
+        // Presente de campanha (codigo pessoal): desconto nos produtos ou brinde por R$ 0.
+        let uso = null;
+        let desconto = 0;
+        const codigoPresente = origem === 'CATALOGO' ? presentes.normalizarCodigoPresente(entrada.presente) : '';
+        if (codigoPresente) {
+          try {
+            uso = await presentes.reservarUso(tx, { clienteId, codigo: codigoPresente, telefone: contato.telefone, origem: 'LOJA' });
+          } catch (e) {
+            if (e.status === 422) throw new ErroPedido(e.message, { campos: ['presente'], codigo: e.codigo });
+            throw e;
+          }
+          if (uso.presente.tipo === 'DESCONTO') {
+            desconto = presentes.descontoSobre(uso.presente, calc.subtotal);
+          } else {
+            const b = uso.presente.brinde;
+            const existe = await tx.variacaoProduto.findFirst({ where: { id: b.variacaoId, produto: { clienteId } }, select: { id: true } });
+            if (!existe) throw new ErroPedido('O brinde dessa campanha não está mais disponível.', { campos: ['presente'] });
+            calc.itens.push({ variacaoId: b.variacaoId, produtoId: b.produtoId, nome: `${b.nome} (presente)`, quantidade: 1, precoUnitario: 0, brinde: true });
+          }
+        }
         const leadId = await leadDoContato(tx, clienteId, contato, origem === 'CATALOGO' ? 'CATALOGO_ONLINE' : 'WHATSAPP');
-        return tx.pedido.create({
+        const criado = await tx.pedido.create({
           data: {
             clienteId,
             numero: await proximoNumero(tx, clienteId),
@@ -132,7 +153,9 @@ async function criarPedido({ clienteId, origem, entrada, config, exigeCpf = fals
             itens: calc.itens,
             subtotal: calc.subtotal,
             frete: calc.frete,
-            total: calc.total,
+            total: Math.max(0, Math.round((calc.total - desconto) * 100) / 100),
+            desconto,
+            ...(uso ? { presenteCodigo: uso.envio.codigo } : {}),
             entrega: calc.entrega,
             endereco: contato.endereco,
             ...(contato.enderecoDados ? { enderecoDados: contato.enderecoDados } : {}),
@@ -142,6 +165,8 @@ async function criarPedido({ clienteId, origem, entrada, config, exigeCpf = fals
             tokenPublico: gerarToken(),
           },
         });
+        if (uso) await presentes.registrarResgate(tx, { clienteId, envio: uso.envio, origem: 'LOJA', pedidoId: criado.id, valorDesconto: desconto });
+        return criado;
       });
     } catch (e) {
       // Colisao de numero/token (nao deveria, por causa do lock) -> tenta de novo.

@@ -10,6 +10,8 @@ import { Button, Input, Textarea } from '../components/ui';
 import EnderecoEntrega from '../components/loja/EnderecoEntrega';
 import VisualPublico, { Apresentacao, RodapeLoja } from '../components/visual/VisualPublico';
 import Vitrine, { Abertura, BarraLoja, DetalheProduto } from '../components/loja/Vitrine';
+import { SeloPresente, CampoPresente } from '../components/visual/PresenteCampanha';
+import { usePresente, descontoDoPresente } from '../components/visual/usePresente';
 const menorPreco = (p) => Math.min(...p.variacoes.map((v) => v.preco));
 
 const ENDERECO_VAZIO = {
@@ -63,6 +65,9 @@ export default function LojaPage() {
   const [campos, setCampos] = useState([]);
   const [erro, setErro] = useState(null);
   const [enviando, setEnviando] = useState(false);
+  const presenteHook = usePresente(`/publico/loja/${slug}`);
+  // Brinde de servico se resgata na agenda, nao aqui.
+  const presente = presenteHook.presente?.brinde?.tipoProduto === 'SERVICO' ? null : presenteHook.presente;
 
   useEffect(() => {
     api.get(`/publico/loja/${slug}`)
@@ -98,7 +103,8 @@ export default function LojaPage() {
   const freteBase = entrega !== 'ENTREGA' ? 0 : cotaPeloEnd ? Number(cotacao.valor || 0) : Number(loja?.entrega.freteEntrega || 0);
   const frete = freteGratis ? 0 : freteBase;
   const menorFaixa = porDistancia && loja?.entrega.freteFaixas?.length ? Math.min(...loja.entrega.freteFaixas.map((x) => x.valor)) : null;
-  const total = subtotal + frete;
+  const descontoPresente = descontoDoPresente(presente, subtotal);
+  const total = Math.max(0, subtotal - descontoPresente) + frete;
   const minimo = loja?.entrega.pedidoMinimo || 0;
   const faltaMinimo = minimo > 0 && subtotal < minimo ? minimo - subtotal : 0;
 
@@ -157,6 +163,7 @@ export default function LojaPage() {
         telefone: form.telefone,
         cpf: loja.pedeCpf ? form.cpf : undefined,
         observacao: form.observacao || undefined,
+        presente: presente?.codigo || undefined,
       });
       try { sessionStorage.removeItem(chaveSacola(slug)); } catch { /* ok */ }
       navigate(`/pedido/${r.data.token}`);
@@ -216,6 +223,7 @@ export default function LojaPage() {
               <Apresentacao aparencia={ap} semContato />
             </div>
           )}
+          {presente && <div className="max-w-3xl mx-auto px-4 pt-4"><SeloPresente presente={presente} /></div>}
           <Vitrine loja={loja} ap={ap} sacola={sacola} ordenar={ordenar} onAbrir={setAberto} onAdicionar={(v) => definirQtd(v.id, (sacola[v.id] || 0) + 1, v.maximo)} />
           {/* Como recebe, endereco e Instagram ficam no fim da pagina. */}
           <RodapeLoja aparencia={ap} textoEntrega={textoEntrega} folgaBarra={qtdItens > 0 && !aberto} />
@@ -284,8 +292,13 @@ export default function LojaPage() {
               <Textarea label="Observação (opcional)" aria-label="Observação" rows={2} maxLength={300} value={form.observacao} onChange={(e) => setForm({ ...form, observacao: e.target.value })} />
             </section>
 
+            {presente ? <SeloPresente presente={presente} compacto onRemover={presenteHook.remover} /> : <CampoPresente hook={presenteHook} />}
+            {presente && <p className="text-xs text-[var(--text-muted)] -mt-3">O presente vale só pro WhatsApp que recebeu a mensagem.</p>}
+
             <section className="rounded-2xl border border-[var(--border-main)] bg-[var(--bg-card)] p-4 space-y-1.5 text-sm">
               <div className="flex justify-between text-[var(--text-secondary)]"><span>Produtos</span><span className="tabular-nums">{fmtBRL(subtotal)}</span></div>
+              {presente?.tipo === 'BRINDE' && <div className="flex justify-between text-[var(--success-text)]"><span>{presente.brinde?.nome} (presente)</span><span>Grátis</span></div>}
+              {descontoPresente > 0 && <div className="flex justify-between text-[var(--success-text)]"><span>Desconto do presente</span><span className="tabular-nums">− {fmtBRL(descontoPresente)}</span></div>}
               {entrega === 'ENTREGA' && <div className="flex justify-between text-[var(--text-secondary)]"><span>Entrega{porDistancia && cotacao.km ? ` (${String(cotacao.km).replace('.', ',')} km)` : ''}</span><span className="tabular-nums">{cotaPeloEnd && !freteOk ? '—' : freteGratis ? 'Grátis' : fmtBRL(frete)}</span></div>}
               {entrega === 'ENTREGA' && gratisAcima > 0 && !freteGratis && <p className="text-xs text-[var(--text-muted)]">Faltam {fmtBRL(gratisAcima - subtotal)} pro frete grátis.</p>}
               <div className="flex justify-between font-semibold text-[var(--text-main)] text-base pt-1"><span>Total</span><span className="tabular-nums">{fmtBRL(total)}</span></div>

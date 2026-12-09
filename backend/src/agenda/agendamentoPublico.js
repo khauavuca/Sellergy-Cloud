@@ -4,6 +4,7 @@
 // livre e gravar — os dois caminhos marcam do mesmo jeito.
 
 const prisma = require('../prisma');
+const presentes = require('../services/campanhaPresente');
 const { temRecurso } = require('../planos/recursos');
 const { situacaoAssinatura } = require('../assinatura/situacao');
 const { resumoDosDias } = require('../services/agendaSlots');
@@ -139,7 +140,7 @@ function erroCampos(erro, campos, status = 422) {
  * configurou. Lanca erro com .status (422 campos, 409 HORARIO_OCUPADO).
  * @returns {Promise<{agendamento:Object, pacote:Object|null, sinal:Object|null}>}
  */
-async function criarAgendamento({ cliente, variacaoId, especialistaId, inicio, nome, telefone, origem = 'LINK_PUBLICO' }) {
+async function criarAgendamento({ cliente, variacaoId, especialistaId, inicio, nome, telefone, origem = 'LINK_PUBLICO', presente = null }) {
   const nomeLimpo = typeof nome === 'string' ? nome.trim().slice(0, 80) : '';
   const telefoneDigitos = typeof telefone === 'string' ? telefone.replace(/\D/g, '') : '';
   const campos = [];
@@ -191,13 +192,33 @@ async function criarAgendamento({ cliente, variacaoId, especialistaId, inicio, n
       lead = await tx.lead.create({ data: { clienteId: cliente.id, nome: nomeLimpo, telefone: telefoneDigitos, origem: 'AGENDA_ONLINE', valor: 0 } });
     }
 
+    // Presente de campanha: servico de brinde sai por R$ 0; desconto abate o preco.
+    let uso = null;
+    let preco = variacao.preco;
+    let desconto = 0;
+    const codigoPresente = presentes.normalizarCodigoPresente(presente);
+    if (codigoPresente) {
+      uso = await presentes.reservarUso(tx, { clienteId: cliente.id, codigo: codigoPresente, telefone: telefoneDigitos, origem: 'AGENDA' });
+      if (uso.presente.tipo === 'BRINDE') {
+        if (uso.presente.brinde.produtoId !== variacao.produtoId) {
+          throw erroCampos(`Esse presente vale para ${uso.presente.brinde.nome}. Escolha esse serviço.`, ['presente']);
+        }
+        desconto = Number(preco) || 0;
+        preco = 0;
+      } else {
+        desconto = presentes.descontoSobre(uso.presente, Number(preco) || 0);
+        preco = Math.max(0, Math.round(((Number(preco) || 0) - desconto) * 100) / 100);
+      }
+    }
+
     const criado = await tx.agendamento.create({
       data: {
         clienteId: cliente.id, leadId: lead.id, especialistaId: profissionalId,
         nomeCliente: nomeLimpo, telefoneCliente: telefoneDigitos,
         data: dataInicio, duracao,
         servico: variacao.nome && variacao.nome !== variacao.produto.nome ? `${variacao.produto.nome} — ${variacao.nome}` : variacao.produto.nome,
-        preco: variacao.preco, origem, status: 'PENDING',
+        preco, origem, status: 'PENDING',
+        ...(uso ? { presenteCodigo: uso.envio.codigo } : {}),
       },
       select: {
         id: true, clienteId: true, leadId: true, data: true, duracao: true, servico: true, preco: true,
@@ -207,6 +228,7 @@ async function criarAgendamento({ cliente, variacaoId, especialistaId, inicio, n
     await tx.historicoAgendamento.create({
       data: { agendamentoId: criado.id, acao: 'CRIADO', usuarioNome: nomeLimpo, origem },
     });
+    if (uso) await presentes.registrarResgate(tx, { clienteId: cliente.id, envio: uso.envio, origem: 'AGENDA', agendamentoId: criado.id, valorDesconto: desconto });
     return criado;
   });
 

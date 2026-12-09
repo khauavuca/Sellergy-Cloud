@@ -14,6 +14,8 @@ const CAMPOS = [
   { chave: 'profissional', padrao: /\[profissional\]/gi, reserva: 'nossa equipe' },
   { chave: 'cupom', padrao: /\[cupom\]/gi, reserva: '' },
   { chave: 'link', padrao: /\[link de agendamento\]/gi, reserva: '' },
+  { chave: 'presente', padrao: /\[presente\]/gi, reserva: 'um presente' },
+  { chave: 'validade', padrao: /\[validade\]/gi, reserva: '' },
 ];
 
 // Um so regex com todos, pra achar a ordem de aparicao (parametros da Meta).
@@ -52,7 +54,12 @@ function preencherTexto(mensagem, dados) {
 /** Texto final do canal QR Code: corpo + link do botao + aviso de SAIR. */
 function textoQrCode(mensagem, dados, botao) {
   const partes = [preencherTexto(mensagem, dados).trim()];
-  if (botao === 'MARCAR_HORARIO' && dados?.link) partes.push(`Marcar horário: ${dados.link}`);
+  const destino = dados?.destino || (botao === 'MARCAR_HORARIO' ? 'AGENDA' : null);
+  if (dados?.temPresente && dados.usos) {
+    partes.push(`Vale ${dados.usos === 1 ? '1 vez' : `${dados.usos} vezes`}${dados.validade ? `, até ${dados.validade}` : ''}.`);
+  }
+  if (destino === 'LOJA' && dados?.linkLoja) partes.push(`${dados.temPresente ? 'Resgatar na loja' : 'Ver a loja'}: ${dados.linkLoja}`);
+  else if (destino === 'AGENDA' && dados?.link) partes.push(`${dados.temPresente ? 'Resgatar e marcar horário' : 'Marcar horário'}: ${dados.link}`);
   partes.push(RODAPE_SAIR);
   return partes.join('\n\n');
 }

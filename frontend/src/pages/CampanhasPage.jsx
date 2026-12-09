@@ -15,7 +15,7 @@ import { useAuthStore } from '../store/auth.store';
 import PreviaCelular from '../components/campanhas/PreviaCelular';
 import {
   fmtBRL, fmtData, fmtNum, STATUS_CAMPANHA_VARIANT, STATUS_CAMPANHA_LABEL, FORM_CAMPANHA_VAZIO,
-  JANELAS, SEGMENTOS, textoCupom, urlSegmento, contarResposta, statusVisivel, montarPrevia,
+  JANELAS, SEGMENTOS, textoCupom, urlSegmento, contarResposta, statusVisivel, montarPrevia, textoPresente, textoVezes,
 } from '../components/campanhas/constantes';
 
 const soDigitos = (t) => String(t || '').replace(/\D/g, '');
@@ -41,8 +41,35 @@ const SEGMENTOS_LISTA = SEGMENTOS.filter((s) => !s.soCampanha);
 const textoSegmento = (seg, dias) => {
   const info = SEGMENTOS.find((s) => s.valor === seg);
   if (!info) return seg;
-  return seg === 'recompra' && dias ? `${info.label} · ${dias}+ dias` : info.label;
+  return seg === 'recompra' && dias ? `${info.label} · há mais de ${dias} dias` : info.label;
 };
+
+/** Quem já usou o presente: "1 de 2", "esgotado", "ainda não usou". */
+function UsoPorContato({ campanhaId, limite, status }) {
+  const [lista, setLista] = useState(null);
+  useEffect(() => {
+    if (status === 'RASCUNHO') return undefined;
+    let vivo = true;
+    api.get(`/campanhas/${campanhaId}`).then((r) => { if (vivo) setLista(r.data.usoPorContato || []); }).catch(() => { if (vivo) setLista([]); });
+    return () => { vivo = false; };
+  }, [campanhaId, status]);
+  if (status === 'RASCUNHO' || !lista?.length) return null;
+  return (
+    <div className="px-4 py-3 border-b border-[var(--border-subtle)]">
+      <strong className="block text-xs text-[var(--text-muted)] mb-1.5">Uso por cliente</strong>
+      <ul className="m-0 p-0 list-none max-h-48 overflow-y-auto">
+        {lista.map((c, i) => (
+          <li key={`${c.nome}-${i}`} className="flex justify-between gap-2 py-1 text-[13px]">
+            <span className="truncate text-[var(--text-main)]">{c.nome}</span>
+            <span className={c.usos >= limite ? 'text-[var(--text-muted)]' : c.usos ? 'font-semibold text-[var(--text-main)]' : 'text-[var(--text-muted)]'}>
+              {c.usos >= limite ? `${c.usos} de ${limite} · esgotado` : c.usos ? `${c.usos} de ${limite}` : 'ainda não usou'}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
 
 export default function CampanhasPage() {
   const toast = useToast();
@@ -130,6 +157,14 @@ export default function CampanhasPage() {
           mensagem: c.mensagem || '',
           nomeTemplate: c.nomeTemplate || '',
           botao: c.botao || FORM_CAMPANHA_VAZIO.botao,
+          destino: c.destino || (c.botao === 'MARCAR_HORARIO' ? 'AGENDA' : c.botao === 'FALAR' ? 'WHATSAPP' : FORM_CAMPANHA_VAZIO.destino),
+          presenteAtivo: !!c.presente,
+          presenteTipo: c.presente?.tipo || 'DESCONTO',
+          descontoTipo: c.presente?.desconto?.tipo || 'PERCENTUAL',
+          descontoValor: c.presente?.desconto ? String(c.presente.desconto.valor).replace('.', ',') : '',
+          brindeVariacaoId: c.presente?.brinde?.variacaoId || '',
+          usosPorCliente: c.presente?.usosPorCliente || 1,
+          limiteTotal: c.presente?.limiteTotal ? String(c.presente.limiteTotal) : '',
           incluirCupom: !!c.cupom,
           cupomTipo: c.cupom?.tipo || 'PERCENTUAL',
           cupomValor: c.cupom ? String(c.cupom.valor).replace('.', ',') : '',
@@ -287,7 +322,7 @@ export default function CampanhasPage() {
         {sel ? (
           <>
             <div className="border-b border-[var(--border-subtle)]">
-              <PreviaCelular texto={montarPrevia(sel.mensagem, { cupom: sel.cupom?.codigo })} remetente={remetente} />
+              <PreviaCelular texto={montarPrevia(sel.mensagem, { cupom: sel.cupom?.codigo, presente: sel.presente ? textoPresente(sel.presente).toLowerCase() : undefined })} remetente={remetente} />
             </div>
             <LinhaInfo rotulo="Público" valor={textoSegmento(sel.segmento, sel.diasRecompra)} />
             <LinhaInfo rotulo="Modelo na Meta">
@@ -295,7 +330,14 @@ export default function CampanhasPage() {
                 ? <span className="font-semibold text-[var(--text-main)] [overflow-wrap:anywhere]">{sel.nomeTemplate}</span>
                 : <Badge variant="warning" size="sm">Falta o modelo na Meta</Badge>}
             </LinhaInfo>
-            <LinhaInfo rotulo="Cupom" valor={textoCupom(sel.cupom)} />
+            {sel.presente ? (
+              <>
+                <LinhaInfo rotulo="Presente" valor={`${textoPresente(sel.presente)} · ${textoVezes(sel.presente.usosPorCliente)} por cliente`} />
+                <LinhaInfo rotulo="Resgates" valor={`${fmtNum(sel.totalResgates || 0)}${sel.presente.limiteTotal ? ` de ${fmtNum(sel.presente.limiteTotal)}` : ''}`} forte />
+                {sel.presente.validoAte && <LinhaInfo rotulo="Vale até" valor={fmtData(sel.presente.validoAte)} />}
+                <UsoPorContato campanhaId={sel.id} limite={sel.presente.usosPorCliente} status={sel.status} />
+              </>
+            ) : <LinhaInfo rotulo="Cupom" valor={textoCupom(sel.cupom)} />}
             {sel.cupom && (
               <LinhaInfo
                 rotulo="Usos do cupom"
