@@ -25,9 +25,6 @@ WORKDIR /app
 # Toolchain pra compilar addons nativos (só nesta etapa) + OpenSSL do Prisma.
 RUN apk add --no-cache openssl python3 make g++ linux-headers
 
-ENV PUPPETEER_SKIP_DOWNLOAD=true \
-    PUPPETEER_SKIP_CHROMIUM_DOWNLOAD=true
-
 COPY package*.json ./
 RUN npm ci --no-audit --no-fund
 
@@ -44,19 +41,15 @@ RUN npm prune --omit=dev --no-audit --no-fund && npm cache clean --force
 FROM node:22.21.1-alpine3.22 AS runtime
 WORKDIR /app
 
-# OpenSSL (Prisma) + Chromium do sistema (PDF do catálogo via puppeteer-core) +
-# tini (PID 1 que repassa sinais e recolhe processos-filho do Chromium).
-RUN apk add --no-cache openssl chromium tini
+# OpenSSL (Prisma) + tini (PID 1 que repassa sinais e recolhe processos-filho).
+RUN apk add --no-cache openssl tini
 
 # TZ: a agenda calcula horarios livres e lembretes no fuso local do processo.
 # Sem isso o container roda em UTC e 08:00 vira 05:00 no horario de Brasilia.
 # HOME/XDG apontam pro /tmp porque, em produção, só o /tmp é gravável (tmpfs do
-# compose): o Chromium grava perfil, cache e o banco do crashpad ali. Sem isso
-# ele nem abre ("chrome_crashpad_handler: --database is required").
+# compose) e algumas libs gravam cache em HOME.
 ENV NODE_ENV=production \
     TZ=America/Sao_Paulo \
-    PUPPETEER_SKIP_DOWNLOAD=true \
-    PUPPETEER_EXECUTABLE_PATH=/usr/bin/chromium-browser \
     HOME=/tmp \
     XDG_CONFIG_HOME=/tmp/.config \
     XDG_CACHE_HOME=/tmp/.cache \
