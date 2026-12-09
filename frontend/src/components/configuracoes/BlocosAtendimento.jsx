@@ -4,6 +4,7 @@ import { Copy, ExternalLink, Save, AlertCircle } from 'lucide-react';
 import api from '../../services/api';
 import { Painel, Badge, Button, Input, Switch } from '../ui';
 import { URL_SITE } from '../../utils/painel';
+import { slugDoNome } from '../../utils/slug';
 
 // Blocos da seção "Atendimento" das Configurações que leem e gravam a
 // configuração da conta (GET /conta/resumo e PUT /conta/configuracoes).
@@ -134,12 +135,13 @@ export function PreviaLembrete({ nomeNegocio }) {
 // Link de agendamento: endereço público (/agendar/<slug>). O mesmo slug
 // vale pra loja online (pedidos).
 // ---------------------------------------------------------------------
-export function BlocoLinkAgendamento({ resumo, recarregar, podeEditar, toast, soEndereco = false }) {
+export function BlocoLinkAgendamento({ resumo, recarregar, podeEditar, toast, soEndereco = false, nomeLoja = null }) {
   const slugAtual = resumo?.configuracoes?.slugPublico || '';
   const [slug, setSlug] = useState(slugAtual);
   const [salvando, setSalvando] = useState(false);
   const base = `${URL_SITE}/agendar/`;
   const link = slugAtual ? `${base}${slugAtual}` : null;
+  const sugestao = nomeLoja ? slugDoNome(nomeLoja) : '';
 
   const copiar = async () => {
     try {
@@ -205,6 +207,12 @@ export function BlocoLinkAgendamento({ resumo, recarregar, podeEditar, toast, so
           </form>
         ) : (
           <AvisoSimples>Só o dono da conta ou administradores podem trocar o endereço.</AvisoSimples>
+        )}
+        {podeEditar && sugestao.length >= 3 && sugestao !== slugAtual && sugestao !== slug && (
+          <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--text-muted)]">
+            <span>Com o nome da loja fica <strong className="text-[var(--text-main)]">{base}{sugestao}</strong></span>
+            <Button variant="secondary" size="sm" onClick={() => setSlug(sugestao)}>Usar esse</Button>
+          </div>
         )}
       </div>
     </Painel>

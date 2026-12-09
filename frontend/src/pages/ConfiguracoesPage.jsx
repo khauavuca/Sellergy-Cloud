@@ -157,6 +157,7 @@ export default function ConfiguracoesPage() {
             ) : resumo.plano?.recursos?.linkAgendamento || resumo.plano?.recursos?.catalogoOnline ? (
               <BlocoLinkAgendamento
                 soEndereco
+                nomeLoja={user?.branding?.nome || null}
                 key={resumo.configuracoes?.slugPublico || ''}
                 resumo={resumo}
                 recarregar={recarregar}
@@ -425,7 +426,7 @@ function BlocoBranding({ user, refreshUser, toast }) {
   };
 
   return (
-    <Painel titulo="Marca" subtitulo="Logo e nome que sua equipe vê no menu lateral.">
+    <Painel titulo="Nome e logo da loja" subtitulo="Aparecem na loja online, no link de agendamento e no menu lateral.">
       <div className="flex flex-col gap-4">
         <div className="flex flex-wrap items-center gap-3">
           <div className="w-16 h-16 rounded-[10px] border border-dashed border-[var(--border-strong)] bg-[var(--bg-subtle)] flex items-center justify-center overflow-hidden flex-shrink-0">
@@ -456,11 +457,11 @@ function BlocoBranding({ user, refreshUser, toast }) {
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-start">
           <Input
-            label="Nome exibido no menu"
+            label="Nome da loja"
             value={nome}
             onChange={(e) => setNome(e.target.value)}
             placeholder="Ex: Boutique Bella, Barbearia do João"
-            hint="Substitui 'Sellergy Cloud' no menu lateral. Deixe em branco para usar o padrão."
+            hint="É o que o cliente vê no topo da loja e da agenda. Sem nome, a loja online não entra no ar."
           />
 
           <div>

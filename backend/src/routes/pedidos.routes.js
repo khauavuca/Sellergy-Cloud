@@ -92,7 +92,7 @@ roteador.get('/', requerPermissao('VENDAS', 'visualizar'), async (req, res) => {
 // ---------------------------------------------------------------------
 async function lerLoja(clienteId) {
   const [cliente, config, pagamento] = await Promise.all([
-    prisma.cliente.findUnique({ where: { id: clienteId }, select: { slugPublico: true } }),
+    prisma.cliente.findUnique({ where: { id: clienteId }, select: { slugPublico: true, brandNome: true } }),
     prisma.configuracaoCatalogo.findUnique({ where: { clienteId } }),
     prisma.configuracaoPagamento.findUnique({ where: { clienteId }, select: { provedor: true, ativo: true } }),
   ]);
@@ -109,6 +109,8 @@ async function lerLoja(clienteId) {
     // E-mail pro dono quando o Pix de um pedido cai. Padrao: ligado.
     emailVendaPaga: config ? config.emailVendaPaga !== false : true,
     slug,
+    // Nome da loja (Dados e marca). Sem ele a loja nao entra no ar.
+    nomeLoja: (cliente?.brandNome || '').trim() || null,
     link: slug ? `${baseUrlPublica()}/loja/${slug}` : null,
     pagamentoConectado: pagamento?.ativo === true,
     provedorPagamento: pagamento?.ativo ? pagamento.provedor : null,
@@ -159,6 +161,12 @@ roteador.put('/loja', requerPapelPrivilegiado, async (req, res) => {
       const pag = await prisma.configuracaoPagamento.findUnique({ where: { clienteId }, select: { ativo: true } });
       if (!pag?.ativo) {
         return res.status(422).json({ erro: 'Conecte uma conta de recebimento antes de ligar o Pix automático.', campos: ['pixAutomatico'] });
+      }
+    }
+    if (data.online === true) {
+      const marca = await prisma.cliente.findUnique({ where: { id: clienteId }, select: { brandNome: true } });
+      if (!(marca?.brandNome || '').trim()) {
+        return res.status(422).json({ erro: 'Dê um nome pra sua loja em Configurações › Dados e marca antes de colocar no ar.', codigo: 'SEM_NOME_LOJA', campos: ['online'] });
       }
     }
     if (final.online) {

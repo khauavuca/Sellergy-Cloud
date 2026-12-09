@@ -4,6 +4,7 @@ import clsx from 'clsx';
 import { Check, AlertTriangle, Copy, ExternalLink } from 'lucide-react';
 import api from '../../services/api';
 import { Badge, Button, Painel, useToast } from '../ui';
+import AvisoNomeLoja from './AvisoNomeLoja';
 
 // Configurações › Agenda e loja online: os dois links públicos e a lista do
 // que falta pra cada um funcionar (GET /conta/online).
@@ -43,15 +44,15 @@ function BotaoLink({ to, children }) {
   );
 }
 
-function LinhaLink({ url, onCopiar }) {
+function LinhaLink({ url, onCopiar, bloquear }) {
   if (!url) {
     return <p className="m-0 px-4 py-3 text-sm text-[var(--text-muted)] border-b border-[var(--border-subtle)]">Defina o endereço do link mais abaixo para ele aparecer aqui.</p>;
   }
   return (
     <div className="flex flex-wrap gap-2 px-4 py-3 border-b border-[var(--border-subtle)]">
       <span className="flex-1 min-w-0 h-10 px-3 rounded-lg border border-[var(--border-main)] bg-[var(--bg-subtle)] text-[13px] text-[var(--text-main)] flex items-center overflow-hidden whitespace-nowrap text-ellipsis">{url}</span>
-      <Button size="sm" icon={Copy} onClick={() => onCopiar(url)}>Copiar link</Button>
-      <a href={url} target="_blank" rel="noopener noreferrer" className="h-9 px-3 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-card)] text-[13px] font-semibold text-[var(--text-main)] inline-flex items-center gap-1.5 hover:bg-[var(--bg-subtle)]">
+      <Button size="sm" icon={Copy} onClick={() => (bloquear ? bloquear() : onCopiar(url))}>Copiar link</Button>
+      <a href={url} target="_blank" rel="noopener noreferrer" onClick={(e) => { if (bloquear) { e.preventDefault(); bloquear(); } }} className="h-9 px-3 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-card)] text-[13px] font-semibold text-[var(--text-main)] inline-flex items-center gap-1.5 hover:bg-[var(--bg-subtle)]">
         Abrir <ExternalLink size={13} aria-hidden="true" />
       </a>
     </div>
@@ -62,6 +63,7 @@ export default function BlocoOnline({ onAbrirSecao }) {
   const toast = useToast();
   const [dados, setDados] = useState(null);
   const [erro, setErro] = useState(false);
+  const [aviso, setAviso] = useState(null); // 'agenda' | 'loja' | null
 
   useEffect(() => {
     let vivo = true;
@@ -79,9 +81,21 @@ export default function BlocoOnline({ onAbrirSecao }) {
   if (erro) return <Painel titulo="Agenda e loja online"><p className="m-0 text-sm text-[var(--text-muted)]">Não foi possível carregar. Recarregue a página.</p></Painel>;
   if (!dados) return <Painel titulo="Agenda e loja online"><div className="h-24 rounded-lg bg-[var(--bg-subtle)] animate-pulse" /></Painel>;
   const { agenda, loja } = dados;
+  const nomeLoja = dados.marca?.nome || null;
+  const itemMarca = (
+    <Item
+      ok={Boolean(nomeLoja)}
+      titulo="Nome e logo da loja"
+      texto={nomeLoja
+        ? `${nomeLoja}${dados.marca?.temLogo ? ', com logo' : ', sem logo (aparecem as iniciais)'}. Aparecem no topo da página.`
+        : 'Sem nome, a página mostra o nome do cadastro. Defina em Dados e marca.'}
+      acao={<Button variant="secondary" size="sm" onClick={() => onAbrirSecao('negocio')}>{nomeLoja ? 'Mudar' : 'Definir'}</Button>}
+    />
+  );
 
   return (
     <>
+      <AvisoNomeLoja aberto={Boolean(aviso)} onFechar={() => setAviso(null)} onde={aviso || 'loja'} />
       {agenda && (
         <Painel
           titulo="Link de agendamento"
@@ -89,7 +103,8 @@ export default function BlocoOnline({ onAbrirSecao }) {
           acoes={<Badge variant={agenda.pronto ? 'success' : 'warning'} size="sm">{agenda.pronto ? 'No ar' : 'Falta configurar'}</Badge>}
           semPadding
         >
-          <LinhaLink url={agenda.link} onCopiar={copiar} />
+          <LinhaLink url={agenda.link} onCopiar={copiar} bloquear={nomeLoja ? null : () => setAviso('agenda')} />
+          {itemMarca}
           <Item
             ok
             titulo="Horário de funcionamento"
@@ -120,7 +135,8 @@ export default function BlocoOnline({ onAbrirSecao }) {
           acoes={<Badge variant={loja.pronto ? 'success' : 'warning'} size="sm">{loja.pronto ? 'No ar' : loja.online ? 'Falta configurar' : 'Desligado'}</Badge>}
           semPadding
         >
-          <LinhaLink url={loja.online ? loja.link : null} onCopiar={copiar} />
+          <LinhaLink url={loja.online ? loja.link : null} onCopiar={copiar} bloquear={nomeLoja ? null : () => setAviso('loja')} />
+          {itemMarca}
           <Item
             ok={loja.online && (loja.retirada || loja.entrega)}
             titulo="Loja ligada e forma de receber"

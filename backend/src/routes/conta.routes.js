@@ -42,6 +42,7 @@ roteador.get('/online', async (req, res) => {
       where: { id: clienteId },
       select: {
         slugPublico: true, horarioFuncionamento: true, modulosLiberados: true, telefone: true,
+        brandNome: true, brandLogo: true,
         plano: true, statusAssinatura: true, trialAte: true,
         configuracaoCatalogo: { select: { online: true, aceitaRetirada: true, aceitaEntrega: true, freteEntrega: true } },
       },
@@ -73,17 +74,21 @@ roteador.get('/online', async (req, res) => {
       ? (conectado.provedorCanal === 'BAILEYS' ? conectado.baileysNumeroConectado : String(conectado.oficialNumeroExibicao || '').split('·')[0].trim()) || null
       : null;
     const cat = cliente.configuracaoCatalogo;
+    // Nome da loja (Dados e marca): aparece na agenda e na loja publicas.
+    const nomeLoja = (cliente.brandNome || '').trim() || null;
+    const slugSugerido = nomeLoja ? require('../onboarding/cadastro').slugBase(nomeLoja) : null;
 
     const agendaLiberada = cliente.modulosLiberados?.AGENDA === true && temRecurso(cliente, 'linkAgendamento');
     const lojaLiberada = cliente.modulosLiberados?.VENDAS === true && temRecurso(cliente, 'catalogoOnline');
     res.json({
       slug,
+      marca: { nome: nomeLoja, temLogo: Boolean(cliente.brandLogo), slugSugerido },
       agenda: agendaLiberada ? {
         link: slug && base ? `${base}/agendar/${slug}` : null,
         horario: { salvo: Boolean(h), abertura: hv.abertura, fechamento: hv.fechamento, dias: hv.dias },
         servicos: servicosNoLink,
         profissionais,
-        pronto: Boolean(slug) && servicosNoLink > 0 && profissionais > 0,
+        pronto: Boolean(slug) && Boolean(nomeLoja) && servicosNoLink > 0 && profissionais > 0,
       } : null,
       loja: lojaLiberada ? {
         link: slug && base ? `${base}/loja/${slug}` : null,
@@ -94,7 +99,7 @@ roteador.get('/online', async (req, res) => {
         retirada: Boolean(cat?.aceitaRetirada),
         entrega: Boolean(cat?.aceitaEntrega),
         frete: cat?.aceitaEntrega ? Number(cat.freteEntrega) || 0 : null,
-        pronto: Boolean(slug) && Boolean(cat?.online) && produtos > 0 && Boolean(cat?.aceitaRetirada || cat?.aceitaEntrega),
+        pronto: Boolean(slug) && Boolean(nomeLoja) && Boolean(cat?.online) && produtos > 0 && Boolean(cat?.aceitaRetirada || cat?.aceitaEntrega),
       } : null,
     });
   } catch (erro) {

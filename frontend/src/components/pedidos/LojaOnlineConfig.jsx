@@ -6,6 +6,8 @@ import api from '../../services/api';
 import clsx from 'clsx';
 import { Button, Card, Input, useToast } from '../ui';
 import { erroDaApi, copiarTexto } from './util';
+import AvisoNomeLoja from '../configuracoes/AvisoNomeLoja';
+import { slugDoNome } from '../../utils/slug';
 
 // Interruptor com area de toque de 44 px (o Switch do design system tem 24 px).
 function Interruptor({ checked, onChange, disabled, ariaLabel }) {
@@ -46,9 +48,12 @@ export default function LojaOnlineConfig({ podeEditar }) {
   const [form, setForm] = useState({ freteEntrega: '', pedidoMinimo: '' });
   const [slug, setSlug] = useState('');
   const [salvandoSlug, setSalvandoSlug] = useState(false);
+  const [avisoNome, setAvisoNome] = useState(false);
 
   const aplicar = useCallback((dados) => {
     setLoja(dados);
+    // Sem endereço ainda: já sugere o nome da loja.
+    if (!dados.slug && dados.nomeLoja) setSlug((atual) => atual || slugDoNome(dados.nomeLoja));
     setForm({
       freteEntrega: dados.freteEntrega === null || dados.freteEntrega === undefined ? '' : String(dados.freteEntrega).replace('.', ','),
       pedidoMinimo: dados.pedidoMinimo === null || dados.pedidoMinimo === undefined ? '' : String(dados.pedidoMinimo).replace('.', ','),
@@ -64,13 +69,18 @@ export default function LojaOnlineConfig({ podeEditar }) {
   }, [carregar]);
 
   const salvar = async (mudanca) => {
+    if (mudanca.online === true && !loja?.nomeLoja) {
+      setAvisoNome(true);
+      return;
+    }
     setSalvando(true);
     try {
       const r = await api.put('/pedidos/loja', mudanca);
       aplicar(r.data);
       toast.success('Loja online atualizada.');
     } catch (e) {
-      toast.error(erroDaApi(e, 'Não foi possível salvar.'));
+      if (e.response?.data?.codigo === 'SEM_NOME_LOJA') setAvisoNome(true);
+      else toast.error(erroDaApi(e, 'Não foi possível salvar.'));
     } finally {
       setSalvando(false);
     }
@@ -89,11 +99,11 @@ export default function LojaOnlineConfig({ podeEditar }) {
     salvar({ freteEntrega: frete, pedidoMinimo: minimo });
   };
 
-  const salvarSlug = async (e) => {
-    e.preventDefault();
+  const salvarSlug = async (e, novo = slug) => {
+    e?.preventDefault?.();
     setSalvandoSlug(true);
     try {
-      await api.put('/conta/configuracoes', { slugPublico: slug });
+      await api.put('/conta/configuracoes', { slugPublico: novo });
       await carregar();
       toast.success('Endereço salvo.');
     } catch (err) {
@@ -122,6 +132,14 @@ export default function LojaOnlineConfig({ podeEditar }) {
 
   return (
     <div className="grid gap-4 lg:grid-cols-2">
+      <AvisoNomeLoja aberto={avisoNome} onFechar={() => setAvisoNome(false)} onde="loja" />
+      {!loja.nomeLoja && (
+        <div role="status" className="lg:col-span-2 flex flex-wrap items-center gap-3 p-4 rounded-xl bg-[var(--warning-soft)] text-sm text-[var(--warning-text)]">
+          <AlertCircle size={16} className="shrink-0" aria-hidden="true" />
+          <span className="flex-1 min-w-[200px]">Sua loja ainda não tem nome. Ele aparece no topo da loja e no endereço do link.</span>
+          <Link to="/app/configuracoes?secao=negocio" className="font-semibold underline min-h-11 inline-flex items-center">Definir nome e logo</Link>
+        </div>
+      )}
       <Card padding="md">
         <div className="flex items-start gap-3">
           <Store size={20} className="text-[var(--text-muted)] mt-0.5" />
@@ -164,11 +182,17 @@ export default function LojaOnlineConfig({ podeEditar }) {
               </a>
             </div>
             {!loja.online && <p className="text-xs text-[var(--warning-text)] mt-2">A loja está fora do ar: o link mostra "Loja indisponível".</p>}
+            {podeEditar && loja.nomeLoja && slugDoNome(loja.nomeLoja) !== loja.slug && (
+              <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-[var(--text-muted)]">
+                <span>Quer o link com o nome da loja? <strong className="text-[var(--text-main)]">/loja/{slugDoNome(loja.nomeLoja)}</strong> (o link antigo para de funcionar)</span>
+                <Button size="sm" variant="secondary" loading={salvandoSlug} onClick={() => salvarSlug(null, slugDoNome(loja.nomeLoja))}>Usar esse</Button>
+              </div>
+            )}
           </>
         ) : (
           <form onSubmit={salvarSlug} className="mt-3 space-y-3">
             <p className="text-sm text-[var(--text-muted)]">Escolha o endereço da sua loja (letras, números e hífen).</p>
-            <Input label="Endereço" aria-label="Endereço da loja" placeholder="minha-loja" value={slug} onChange={(e) => setSlug(e.target.value.toLowerCase())} disabled={!podeEditar} />
+            <Input label="Endereço" aria-label="Endereço da loja" placeholder={loja.nomeLoja ? slugDoNome(loja.nomeLoja) : 'minha-loja'} value={slug} onChange={(e) => setSlug(e.target.value.toLowerCase())} disabled={!podeEditar} />
             {podeEditar && <Button type="submit" loading={salvandoSlug} disabled={slug.trim().length < 3} className="min-h-11">Salvar endereço</Button>}
           </form>
         )}
