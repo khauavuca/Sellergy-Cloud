@@ -1,0 +1,93 @@
+// Aparencia dos links publicos (loja online e agenda), cada um com a sua.
+// Tudo opcional: o que nao vier usa o padrao. normalizarAparencia e PURA.
+const { validarImagem } = require('../seguranca/validarConta');
+
+const TIPOS = ['loja', 'agenda'];
+const HEX = /^#[0-9a-f]{6}$/i;
+const opcao = (v, lista, padrao) => (lista.includes(v) ? v : padrao);
+const texto = (v, max) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, max) : '');
+const textoLongo = (v, max) => (typeof v === 'string' ? v.replace(/\r/g, '').trim().slice(0, max) : '');
+
+const PADRAO = {
+  tema: 'claro',
+  corPrincipal: null,
+  corFundo: null,
+  fonte: 'padrao',
+  cantos: 'suaves',
+  capa: null,
+  alturaCapa: 'media',
+  titulo: '',
+  apresentacao: '',
+  instagram: '',
+  endereco: '',
+  aviso: '',
+  corAviso: 'destaque',
+  textoBotao: '',
+  mensagemFinal: '',
+  // so loja
+  layout: 'grade3',
+  fotos: 'quadrada',
+  ordem: 'nome',
+  destaques: [],
+  mostrarCategoria: true,
+  // so agenda
+  mostrarDuracao: true,
+};
+
+/**
+ * Limpa o que veio do painel. Devolve { dados } ou { erro, campos }.
+ * @param {'loja'|'agenda'} tipo
+ */
+function normalizarAparencia(tipo, e = {}) {
+  if (!e || typeof e !== 'object') e = {};
+  const campos = [];
+  const cor = (v, campo) => {
+    if (v === null || v === undefined || v === '') return null;
+    if (typeof v === 'string' && HEX.test(v)) return v.toLowerCase();
+    campos.push(campo);
+    return null;
+  };
+  const capa = validarImagem(e.capa);
+  if (capa.erro) campos.push('capa');
+  const insta = texto(e.instagram, 40).replace(/^@+/, '').replace(/^https?:\/\/(www\.)?instagram\.com\//i, '').replace(/\/.*$/, '');
+  if (insta && !/^[a-z0-9._]{1,30}$/i.test(insta)) campos.push('instagram');
+
+  const dados = {
+    tema: opcao(e.tema, ['claro', 'escuro'], PADRAO.tema),
+    corPrincipal: cor(e.corPrincipal, 'corPrincipal'),
+    corFundo: cor(e.corFundo, 'corFundo'),
+    fonte: opcao(e.fonte, ['padrao', 'elegante', 'moderna', 'arredondada', 'classica'], PADRAO.fonte),
+    cantos: opcao(e.cantos, ['retos', 'suaves', 'redondos'], PADRAO.cantos),
+    capa: capa.erro ? null : capa.valor,
+    alturaCapa: opcao(e.alturaCapa, ['baixa', 'media', 'alta'], PADRAO.alturaCapa),
+    titulo: texto(e.titulo, 60),
+    apresentacao: textoLongo(e.apresentacao, 280),
+    instagram: insta,
+    endereco: texto(e.endereco, 120),
+    aviso: texto(e.aviso, 140),
+    corAviso: opcao(e.corAviso, ['destaque', 'alerta', 'neutro'], PADRAO.corAviso),
+    textoBotao: texto(e.textoBotao, 30),
+    mensagemFinal: textoLongo(e.mensagemFinal, 280),
+  };
+  if (tipo === 'loja') {
+    Object.assign(dados, {
+      layout: opcao(e.layout, ['grade2', 'grade3', 'grade4', 'lista'], PADRAO.layout),
+      fotos: opcao(e.fotos, ['quadrada', 'retrato', 'paisagem'], PADRAO.fotos),
+      ordem: opcao(e.ordem, ['nome', 'menorPreco', 'maiorPreco', 'recentes'], PADRAO.ordem),
+      destaques: Array.isArray(e.destaques) ? [...new Set(e.destaques.filter((x) => typeof x === 'string' && x.length <= 64))].slice(0, 12) : [],
+      mostrarCategoria: e.mostrarCategoria !== false,
+    });
+  } else {
+    dados.mostrarDuracao = e.mostrarDuracao !== false;
+  }
+  if (campos.length) return { erro: 'Confira os campos destacados.', campos };
+  return { dados };
+}
+
+/** O que vai pra pagina publica: salvo por cima do padrao. */
+function aparenciaPublica(tipo, salvo) {
+  const r = normalizarAparencia(tipo, salvo || {});
+  return r.dados || normalizarAparencia(tipo, {}).dados;
+}
+
+module.exports = { TIPOS, PADRAO, normalizarAparencia, aparenciaPublica };

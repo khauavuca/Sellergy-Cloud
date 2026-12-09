@@ -8,6 +8,7 @@ import clsx from 'clsx';
 import api from '../services/api';
 import { Button } from '../components/ui';
 import { fmtBRL, fmtQuando, copiarTexto } from '../components/pedidos/util';
+import VisualPublico from '../components/visual/VisualPublico';
 
 const INTERVALO_MS = 15000;
 
@@ -70,7 +71,7 @@ export default function PedidoPublicoPage() {
   const indiceAtual = PASSOS.findIndex((p) => p.status === pedido.status);
 
   return (
-    <div className="min-h-screen bg-[var(--bg-app)]">
+    <VisualPublico aparencia={dados.aparencia || {}}>
       <div className="max-w-xl mx-auto px-4 py-8 space-y-5">
         <header className="flex items-center gap-3">
           {negocio.logo && <img src={negocio.logo} alt="" className="w-11 h-11 rounded-xl object-cover" />}
@@ -79,6 +80,10 @@ export default function PedidoPublicoPage() {
             <h1 className="text-xl font-semibold tracking-tight text-[var(--text-main)]">Pedido #{pedido.numero}</h1>
           </div>
         </header>
+
+        {!cancelado && dados.aparencia?.mensagemFinal && (
+          <p className="p-4 rounded-2xl bg-[var(--bg-card)] border border-[var(--border-main)] text-sm text-[var(--text-secondary)] whitespace-pre-line">{dados.aparencia.mensagemFinal}</p>
+        )}
 
         {cancelado ? (
           <div role="status" className="flex items-start gap-3 p-4 rounded-2xl bg-[var(--danger-soft)]">
@@ -175,6 +180,6 @@ export default function PedidoPublicoPage() {
           <Link to={`/loja/${negocio.slug}`} className="block text-center text-sm font-semibold text-[var(--text-secondary)] min-h-11 leading-[44px]">Voltar à loja</Link>
         )}
       </div>
-    </div>
+    </VisualPublico>
   );
 }

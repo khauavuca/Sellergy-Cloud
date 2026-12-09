@@ -4,7 +4,7 @@ import clsx from 'clsx';
 import {
   Sun, Moon, Upload, ImageIcon, Trash2, Save, Building2, AlertCircle, Clock, Bell,
   Users, CreditCard, LayoutGrid, CalendarDays, BellRing, Link2, MessageCircle,
-  BookOpen, RotateCcw, Receipt, FileUp, Palette, ArrowUpRight, Wallet
+  BookOpen, RotateCcw, Receipt, FileUp, Palette, ArrowUpRight, Wallet, Paintbrush
 } from 'lucide-react';
 import api from '../services/api';
 import { reduzirImagem } from '../utils/reduzirImagem';
@@ -18,6 +18,7 @@ import { useResumoConta } from '../components/conta/useResumoConta';
 import ProntidaoNegocio from '../components/configuracoes/ProntidaoNegocio';
 import BlocoOnline from '../components/configuracoes/BlocoOnline';
 import BlocoRecebimento from '../components/configuracoes/BlocoRecebimento';
+import BlocoVisual from '../components/configuracoes/BlocoVisual';
 import {
   BlocoLembretes, BlocoLinkAgendamento, PreviaLembrete, LinhaOpcao
 } from '../components/configuracoes/BlocosAtendimento';
@@ -71,6 +72,7 @@ export default function ConfiguracoesPage() {
         temAgenda && { id: 'agenda', rotulo: 'Agenda e sinal', icone: CalendarDays },
         temAgenda && { id: 'lembretes', rotulo: 'Lembretes', icone: BellRing },
         (temAgenda || temVendas) && { id: 'link', rotulo: 'Agenda e loja online', icone: Link2 },
+        (temAgenda || temVendas) && { id: 'visual', rotulo: 'Visual da loja e agenda', icone: Paintbrush },
       ].filter(Boolean),
     },
     {
@@ -170,6 +172,18 @@ export default function ConfiguracoesPage() {
                 <Link to="/app/plano" className="font-semibold text-[var(--primary)] underline">Ver planos</Link>
               </AvisoPainel>
             )
+          )}
+
+          {secao === 'visual' && (
+            <BlocoVisual
+              temLoja={temVendas}
+              temAgenda={temAgenda}
+              slug={resumo?.configuracoes?.slugPublico || null}
+              nome={user?.branding?.nome || user?.nomeCliente || ''}
+              logo={user?.branding?.logo || null}
+              podeEditar={podeEditarOperacao}
+              toast={toast}
+            />
           )}
 
           {secao === 'recebimento' && (

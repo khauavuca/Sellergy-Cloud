@@ -204,6 +204,7 @@ app.use('/fiscal', rotasFiscal);
 // Fase 1: conta (plano, assinatura, assistente de inicio) e rotas publicas
 // (agendamento pelo link, confirmacao do lembrete, planos da landing).
 app.use('/conta', require('./routes/conta.routes'));
+app.use('/aparencia', require('./routes/aparencia.routes'));
 // Fase 2 (rotas publicas mais especificas antes de /publico).
 app.use('/publico/encaixe', require('./routes/publicoEncaixe.routes'));
 app.use('/publico/loja', require('./routes/publicoCatalogo.routes'));

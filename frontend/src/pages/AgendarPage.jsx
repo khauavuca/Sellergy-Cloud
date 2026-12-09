@@ -4,6 +4,7 @@ import { Calendar, Clock, User, CheckCircle2, AlertCircle, Loader2, Bell, Copy }
 import clsx from 'clsx';
 import api from '../services/api';
 import { Button, Input } from '../components/ui';
+import VisualPublico, { Apresentacao } from '../components/visual/VisualPublico';
 
 // Pagina PUBLICA (sem login): o cliente final escolhe servico, profissional,
 // dia e horario, e agenda com nome + WhatsApp. Endereco: /agendar/<slug>.
@@ -280,9 +281,13 @@ export default function AgendarPage() {
     );
   }
 
+  const ap = dados.aparencia || {};
+  const apSemCapa = { ...ap, capa: null, aviso: '' };
+
   if (confirmado) {
-    if (confirmado.sinal) return <TelaSinal slug={slug} confirmado={confirmado} />;
+    if (confirmado.sinal) return <VisualPublico aparencia={apSemCapa}><TelaSinal slug={slug} confirmado={confirmado} /></VisualPublico>;
     return (
+      <VisualPublico aparencia={apSemCapa}>
       <div className="min-h-screen grid place-items-center bg-[var(--bg-app)] px-4">
         <div className="text-center max-w-sm">
           <CheckCircle2 size={40} className="mx-auto text-[var(--success)]" />
@@ -296,23 +301,26 @@ export default function AgendarPage() {
             </p>
           )}
           <p className="text-sm text-[var(--text-muted)] mt-3">{confirmado.mensagem}</p>
+          {ap.mensagemFinal && <p className="text-sm text-[var(--text-secondary)] mt-3 whitespace-pre-line">{ap.mensagemFinal}</p>}
         </div>
       </div>
+      </VisualPublico>
     );
   }
 
   const servico = servicoDaVariacao;
 
   return (
-    <div className="min-h-screen bg-[var(--bg-app)]">
+    <VisualPublico aparencia={ap}>
       <div className="max-w-xl mx-auto px-4 py-8 space-y-8">
         <header className="flex items-center gap-3">
           {dados.negocio.logo && <img src={dados.negocio.logo} alt="" className="w-11 h-11 rounded-xl object-cover" />}
           <div>
-            <h1 className="text-xl font-semibold tracking-tight text-[var(--text-main)]">{dados.negocio.nome}</h1>
+            <h1 className="text-xl font-semibold tracking-tight text-[var(--text-main)]">{ap.titulo || dados.negocio.nome}</h1>
             <p className="text-sm text-[var(--text-muted)]">Agende seu horário</p>
           </div>
         </header>
+        <Apresentacao aparencia={ap} />
 
         {dados.servicos.length === 0 && (
           <p className="text-sm text-[var(--text-muted)]">Nenhum serviço disponível para agendamento online no momento.</p>
@@ -325,7 +333,7 @@ export default function AgendarPage() {
                 <Escolha key={v.id} ativo={variacaoId === v.id} onClick={() => escolherVariacao(s, v)} className="flex items-center justify-between gap-3">
                   <span>
                     <span className="block text-sm font-semibold text-[var(--text-main)]">{s.nome}{s.variacoes.length > 1 ? ` · ${v.nome}` : ''}</span>
-                    <span className="flex items-center gap-1 text-xs text-[var(--text-muted)] mt-0.5"><Clock size={12} />{v.duracaoMin} min</span>
+                    {ap.mostrarDuracao !== false && <span className="flex items-center gap-1 text-xs text-[var(--text-muted)] mt-0.5"><Clock size={12} />{v.duracaoMin} min</span>}
                   </span>
                   <span className="text-sm font-semibold text-[var(--text-main)] tabular-nums">{fmtBRL(v.preco)}</span>
                 </Escolha>
@@ -413,11 +421,11 @@ export default function AgendarPage() {
             <Input label="Nome" value={nome} onChange={(e) => setNome(e.target.value)} autoComplete="name" required />
             <Input label="WhatsApp" type="tel" placeholder="(11) 98888-7777" value={telefone} onChange={(e) => setTelefone(e.target.value)} autoComplete="tel" hint="Você recebe o lembrete do horário por aqui." required />
             <Button type="submit" variant="primary" size="lg" fullWidth loading={enviando}>
-              Confirmar {hora(inicio)}
+              {ap.textoBotao || 'Confirmar'} {hora(inicio)}
             </Button>
           </form>
         )}
       </div>
-    </div>
+    </VisualPublico>
   );
 }

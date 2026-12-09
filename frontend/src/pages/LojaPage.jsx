@@ -8,6 +8,11 @@ import clsx from 'clsx';
 import api from '../services/api';
 import { Button, Input, Textarea } from '../components/ui';
 import EnderecoEntrega from '../components/loja/EnderecoEntrega';
+import VisualPublico, { Apresentacao } from '../components/visual/VisualPublico';
+
+const GRADE = { grade2: 'grid-cols-2', grade3: 'grid-cols-2 sm:grid-cols-3', grade4: 'grid-cols-2 sm:grid-cols-3 lg:grid-cols-4' };
+const FOTO = { quadrada: 'aspect-square', retrato: 'aspect-[3/4]', paisagem: 'aspect-[4/3]' };
+const menorPreco = (p) => Math.min(...p.variacoes.map((v) => v.preco));
 
 const ENDERECO_VAZIO = {
   cep: '', rua: '', numero: '', semNumero: false, quadra: '', lote: '',
@@ -99,7 +104,16 @@ export default function LojaPage() {
     });
   };
 
-  const visiveis = (loja?.produtos || []).filter((p) => !categoria || p.categoria === categoria);
+  const ap = loja?.aparencia || {};
+  const ordenar = (lista) => {
+    const l = [...lista];
+    if (ap.ordem === 'menorPreco') l.sort((a, b) => menorPreco(a) - menorPreco(b));
+    else if (ap.ordem === 'maiorPreco') l.sort((a, b) => menorPreco(b) - menorPreco(a));
+    else if (ap.ordem === 'recentes') l.sort((a, b) => String(b.criadoEm || '').localeCompare(String(a.criadoEm || '')));
+    return l;
+  };
+  const visiveis = ordenar((loja?.produtos || []).filter((p) => !categoria || p.categoria === categoria));
+  const destaques = categoria ? [] : (ap.destaques || []).map((id) => (loja?.produtos || []).find((p) => p.id === id)).filter(Boolean);
 
   const enviar = async (e) => {
     e.preventDefault();
@@ -153,18 +167,57 @@ export default function LojaPage() {
     loja.entrega.aceitaEntrega ? `receba em casa${loja.entrega.freteEntrega ? ` (${fmtBRL(loja.entrega.freteEntrega)})` : ''}` : null,
   ].filter(Boolean).join(' ou ');
 
+  const cartao = (p, lista, extra) => (
+    <li key={p.id} className={clsx('rounded-2xl border border-[var(--border-main)] bg-[var(--bg-card)] overflow-hidden flex', lista ? 'flex-row' : 'flex-col', extra)}>
+      {p.imagemUrl
+        ? <img src={p.imagemUrl} alt={p.nome} loading="lazy" className={clsx('object-cover bg-[var(--bg-subtle)]', lista ? 'w-24 sm:w-32 shrink-0 self-stretch' : clsx(FOTO[ap.fotos] || FOTO.quadrada, 'w-full'))} />
+        : <div className={clsx('grid place-items-center bg-[var(--bg-subtle)] text-[var(--text-muted)]', lista ? 'w-24 sm:w-32 shrink-0' : clsx(FOTO[ap.fotos] || FOTO.quadrada, 'w-full'))} aria-hidden="true"><ImageOff size={22} /></div>}
+      <div className="p-3 flex flex-col gap-2 flex-1 min-w-0">
+        <div>
+          {ap.mostrarCategoria !== false && <p className="text-xs text-[var(--text-muted)]">{p.categoria}</p>}
+          <h2 className="text-sm font-semibold text-[var(--text-main)] leading-snug">{p.nome}</h2>
+          {p.descricao && <p className="text-xs text-[var(--text-muted)] mt-1 line-clamp-2">{p.descricao}</p>}
+        </div>
+        <div className="mt-auto space-y-2">
+          {p.variacoes.map((v) => {
+            const q = sacola[v.id] || 0;
+            const rotulo = p.variacoes.length > 1 ? v.rotulo : null;
+            return (
+              <div key={v.id} className="flex flex-wrap items-center justify-between gap-2">
+                <span className="min-w-0">
+                  {rotulo && <span className="block text-xs text-[var(--text-secondary)] truncate">{rotulo}</span>}
+                  <span className="block text-sm font-semibold tabular-nums text-[var(--text-main)]">{fmtBRL(v.preco)}</span>
+                </span>
+                {!v.disponivel ? (
+                  <span className="text-xs font-semibold text-[var(--text-muted)]">Esgotado</span>
+                ) : q > 0 ? (
+                  <Qtd valor={q} max={v.maximo} nome={v.nome} onMenos={() => definirQtd(v.id, q - 1, v.maximo)} onMais={() => definirQtd(v.id, q + 1, v.maximo)} />
+                ) : (
+                  <button type="button" onClick={() => definirQtd(v.id, 1, v.maximo)} aria-label={`Pôr ${v.nome} na sacola`} className="w-11 h-11 shrink-0 rounded-lg grid place-items-center bg-[var(--primary)] text-[var(--text-on-primary)]">
+                    <Plus size={18} />
+                  </button>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    </li>
+  );
+
   return (
-    <div className="min-h-screen bg-[var(--bg-app)] pb-28">
+    <VisualPublico aparencia={ap} className="pb-28">
       <div className="max-w-3xl mx-auto px-4 pt-6">
         <header className="flex items-center gap-3">
           {negocio.logo
             ? <img src={negocio.logo} alt="" className="w-12 h-12 rounded-xl object-cover" />
             : <div className="w-12 h-12 rounded-xl grid place-items-center bg-[var(--primary)] text-[var(--text-on-primary)] font-bold" aria-hidden="true">{negocio.nome.slice(0, 2).toUpperCase()}</div>}
           <div className="min-w-0">
-            <h1 className="text-xl font-semibold tracking-tight text-[var(--text-main)] truncate">{negocio.nome}</h1>
+            <h1 className="text-xl font-semibold tracking-tight text-[var(--text-main)] truncate">{ap.titulo || negocio.nome}</h1>
             <p className="text-sm text-[var(--text-muted)] first-letter:uppercase">{textoEntrega}</p>
           </div>
         </header>
+        {tela === 'loja' && <Apresentacao aparencia={ap} />}
 
         {tela === 'loja' && (
           <>
@@ -190,45 +243,19 @@ export default function LojaPage() {
             {visiveis.length === 0 ? (
               <p className="text-sm text-[var(--text-muted)] mt-10 text-center">Nenhum produto disponível agora.</p>
             ) : (
-              <ul className="grid grid-cols-2 sm:grid-cols-3 gap-3 mt-4">
-                {visiveis.map((p) => (
-                  <li key={p.id} className="rounded-2xl border border-[var(--border-main)] bg-[var(--bg-card)] overflow-hidden flex flex-col">
-                    {p.imagemUrl
-                      ? <img src={p.imagemUrl} alt={p.nome} loading="lazy" className="aspect-square w-full object-cover bg-[var(--bg-subtle)]" />
-                      : <div className="aspect-square w-full grid place-items-center bg-[var(--bg-subtle)] text-[var(--text-muted)]" aria-hidden="true"><ImageOff size={22} /></div>}
-                    <div className="p-3 flex flex-col gap-2 flex-1">
-                      <div>
-                        <p className="text-xs text-[var(--text-muted)]">{p.categoria}</p>
-                        <h2 className="text-sm font-semibold text-[var(--text-main)] leading-snug">{p.nome}</h2>
-                        {p.descricao && <p className="text-xs text-[var(--text-muted)] mt-1 line-clamp-2">{p.descricao}</p>}
-                      </div>
-                      <div className="mt-auto space-y-2">
-                        {p.variacoes.map((v) => {
-                          const q = sacola[v.id] || 0;
-                          const rotulo = p.variacoes.length > 1 ? v.rotulo : null;
-                          return (
-                            <div key={v.id} className="flex flex-wrap items-center justify-between gap-2">
-                              <span className="min-w-0">
-                                {rotulo && <span className="block text-xs text-[var(--text-secondary)] truncate">{rotulo}</span>}
-                                <span className="block text-sm font-semibold tabular-nums text-[var(--text-main)]">{fmtBRL(v.preco)}</span>
-                              </span>
-                              {!v.disponivel ? (
-                                <span className="text-xs font-semibold text-[var(--text-muted)]">Esgotado</span>
-                              ) : q > 0 ? (
-                                <Qtd valor={q} max={v.maximo} nome={v.nome} onMenos={() => definirQtd(v.id, q - 1, v.maximo)} onMais={() => definirQtd(v.id, q + 1, v.maximo)} />
-                              ) : (
-                                <button type="button" onClick={() => definirQtd(v.id, 1, v.maximo)} aria-label={`Pôr ${v.nome} na sacola`} className="w-11 h-11 shrink-0 rounded-lg grid place-items-center bg-[var(--primary)] text-[var(--text-on-primary)]">
-                                  <Plus size={18} />
-                                </button>
-                              )}
-                            </div>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  </li>
-                ))}
-              </ul>
+              <>
+                {destaques.length > 0 && (
+                  <section className="mt-5">
+                    <h2 className="text-sm font-semibold text-[var(--text-main)] mb-2">Destaques</h2>
+                    <ul className="flex gap-3 overflow-x-auto pb-1 -mx-4 px-4 snap-x">
+                      {destaques.map((p) => cartao(p, false, 'w-44 sm:w-52 shrink-0 snap-start'))}
+                    </ul>
+                  </section>
+                )}
+                <ul className={clsx('gap-3 mt-4', ap.layout === 'lista' ? 'flex flex-col' : clsx('grid', GRADE[ap.layout] || GRADE.grade3))}>
+                  {visiveis.map((p) => cartao(p, ap.layout === 'lista'))}
+                </ul>
+              </>
             )}
           </>
         )}
@@ -301,7 +328,7 @@ export default function LojaPage() {
             )}
             <p className="text-xs text-[var(--text-muted)]">O pedido chega para {negocio.nome}. Eles conferem e mandam o Pix no seu WhatsApp.</p>
             <Button type="submit" size="lg" fullWidth loading={enviando} disabled={linhas.length === 0 || faltaMinimo > 0}>
-              Enviar pedido · {fmtBRL(total)}
+              {ap.textoBotao || 'Enviar pedido'} · {fmtBRL(total)}
             </Button>
           </form>
         )}
@@ -320,6 +347,6 @@ export default function LojaPage() {
           </div>
         </div>
       )}
-    </div>
+    </VisualPublico>
   );
 }

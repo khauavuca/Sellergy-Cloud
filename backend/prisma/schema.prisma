@@ -62,6 +62,9 @@ model Cliente {
   modulosLiberados       Json                   @default("{}")
   brandLogo              String? // URL ou data-URL base64 do logo
   brandNome              String? // Nome customizado que substitui "Sellergy Cloud" no menu
+  // Visual dos links publicos (conta/aparencia.js), cada um o seu.
+  aparenciaLoja          Json?
+  aparenciaAgenda        Json?
   criadoEm               DateTime               @default(now())
   atualizadoEm           DateTime               @updatedAt
   alertas                Alerta[]

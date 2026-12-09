@@ -22,6 +22,7 @@ const { temRecurso } = require('../planos/recursos');
 const { situacaoAssinatura } = require('../assinatura/situacao');
 const { criarPedido, aposPedidoDaLoja } = require('../pedidos/pedidoService');
 const { ErroPedido, nomeDaVariacao } = require('../pedidos/regras');
+const { aparenciaPublica } = require('../conta/aparencia');
 
 const roteador = express.Router();
 
@@ -41,7 +42,7 @@ async function lojaOnline(slug) {
     select: {
       id: true, nome: true, brandNome: true, brandLogo: true, status: true,
       plano: true, statusAssinatura: true, trialAte: true, modulosLiberados: true,
-      configuracaoCatalogo: true,
+      configuracaoCatalogo: true, aparenciaLoja: true,
       configuracaoPagamento: { select: { provedor: true, ativo: true } },
     },
   });
@@ -114,7 +115,7 @@ roteador.get('/pedido/:token', limitadorLeitura, async (req, res) => {
     if (!pedido) return res.status(404).json({ erro: 'Pedido não encontrado.' });
     const negocio = await prisma.cliente.findUnique({
       where: { id: pedido.clienteId },
-      select: { nome: true, brandNome: true, brandLogo: true, slugPublico: true },
+      select: { nome: true, brandNome: true, brandLogo: true, slugPublico: true, aparenciaLoja: true },
     });
 
     let pagamento = null;
@@ -141,6 +142,8 @@ roteador.get('/pedido/:token', limitadorLeitura, async (req, res) => {
         nome: negocio?.brandNome || negocio?.nome || '', logo: negocio?.brandLogo || null, slug: negocio?.slugPublico || null,
         whatsappUrl: numeroZap ? `https://wa.me/${numeroZap}?text=${encodeURIComponent(mensagemDoPedido(pedido))}` : null,
       },
+      // Visual da loja sem capa/aviso (pagina do pedido e mais enxuta).
+      aparencia: { ...aparenciaPublica('loja', negocio?.aparenciaLoja), capa: null, aviso: '' },
       pedido: {
         numero: pedido.numero,
         primeiroNome: String(pedido.nomeCliente || '').trim().split(/\s+/)[0],
@@ -175,7 +178,7 @@ roteador.get('/:slug', limitadorLeitura, async (req, res) => {
     const produtos = await prisma.produto.findMany({
       where: { clienteId: cliente.id, tipo: 'FISICO', visibilidade: 'ATIVO' },
       select: {
-        id: true, nome: true, descricao: true, imagemUrl: true,
+        id: true, nome: true, descricao: true, imagemUrl: true, criadoEm: true,
         categoria: { select: { nome: true } },
         variacoes: { select: { id: true, nome: true, preco: true, estoqueAtual: true, imagemUrl: true }, orderBy: { preco: 'asc' } },
       },
@@ -203,6 +206,7 @@ roteador.get('/:slug', limitadorLeitura, async (req, res) => {
         nome: p.nome,
         descricao: config.mostrarDescricao ? p.descricao || null : null,
         categoria: p.categoria?.nome || 'Outros',
+        criadoEm: p.criadoEm,
         imagemUrl: config.mostrarFoto ? p.imagemUrl || null : null,
         variacoes: config.mostrarFoto ? variacoes : variacoes.map((v) => ({ ...v, imagemUrl: null })),
       });
@@ -214,6 +218,7 @@ roteador.get('/:slug', limitadorLeitura, async (req, res) => {
         nome: cliente.brandNome || cliente.nome, logo: cliente.brandLogo || null, corDestaque: config.corDestaque || null,
         temWhatsapp: Boolean(await whatsappDoNegocio(cliente.id)),
       },
+      aparencia: aparenciaPublica('loja', cliente.aparenciaLoja),
       entrega: {
         aceitaRetirada: config.aceitaRetirada,
         aceitaEntrega: config.aceitaEntrega,

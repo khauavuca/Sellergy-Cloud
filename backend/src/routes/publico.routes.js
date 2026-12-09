@@ -37,6 +37,7 @@ const limitadorEscrita = rateLimit({
 });
 
 const ap = require('../agenda/agendamentoPublico');
+const { aparenciaPublica } = require('../conta/aparencia');
 const { DIAS_MAX_ANTECEDENCIA, DURACAO_PADRAO_MIN, QUALQUER, lerDia, validarCombinacao } = ap;
 const negocioComAgendaOnline = ap.negocioPorSlug;
 
@@ -57,6 +58,7 @@ roteador.get('/agenda/:slug', limitadorLeitura, async (req, res) => {
     if (!cliente) return indisponivel(res);
     res.json({
       negocio: { nome: cliente.brandNome || cliente.nome, logo: cliente.brandLogo || null },
+      aparencia: aparenciaPublica('agenda', (await prisma.cliente.findUnique({ where: { id: cliente.id }, select: { aparenciaAgenda: true } }))?.aparenciaAgenda),
       servicos: await ap.servicosDoNegocio(cliente.id),
     });
   } catch (e) {
