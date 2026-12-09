@@ -157,14 +157,43 @@ async function avisarNegocio(pedido, { titulo, mensagem }) {
   }).catch((e) => console.error('[pedidos] falha ao notificar', e?.message));
 }
 
-/** Depois de criar pela loja: avisa o negocio e confirma pro cliente. */
-async function aposPedidoDaLoja(pedido) {
+/**
+ * Depois de criar pela loja: avisa o negocio e confirma pro cliente.
+ * Com o Pix automatico ligado (e recebimento conectado), o pedido ja sai
+ * cobrado: o Pix vai no WhatsApp e aparece na pagina do pedido. Se a
+ * cobranca falhar (PSP fora, CPF faltando...), cai no fluxo do aceite.
+ */
+async function aposPedidoDaLoja(pedido, { pixAutomatico = false } = {}) {
   const negocio = await nomeDoNegocio(pedido.clienteId);
+  if (pixAutomatico && (await recebimentoAtivo(pedido.clienteId))) {
+    try {
+      const r = await aceitarECobrar(pedido);
+      await avisarNegocio(r.pedido, {
+        titulo: `Pedido novo #${pedido.numero}`,
+        mensagem: `${pedido.nomeCliente} pediu ${brl(pedido.total)} pela loja online. O Pix já foi enviado; o pedido anda sozinho quando o pagamento cair.`,
+      });
+      return { pixEnviado: true, pedido: r.pedido };
+    } catch (e) {
+      console.error(`[pedidos] pix automatico falhou no pedido ${pedido.id}:`, e?.codigo || e?.message);
+      await avisarNegocio(pedido, {
+        titulo: `Pedido novo #${pedido.numero}`,
+        mensagem: `${pedido.nomeCliente} pediu ${brl(pedido.total)} pela loja online. Não deu pra gerar o Pix sozinho: aceite o pedido pra mandar a cobrança.`,
+      });
+      await avisarCliente(pedido, textos.recebido({ pedido, negocio, link: linkPedido(baseUrlPublica(), pedido.tokenPublico) }));
+      return { pixEnviado: false, pedido };
+    }
+  }
   await avisarNegocio(pedido, {
     titulo: `Pedido novo #${pedido.numero}`,
     mensagem: `${pedido.nomeCliente} pediu ${brl(pedido.total)} pela loja online. Aceite pra mandar o Pix.`,
   });
   await avisarCliente(pedido, textos.recebido({ pedido, negocio, link: linkPedido(baseUrlPublica(), pedido.tokenPublico) }));
+  return { pixEnviado: false, pedido };
+}
+
+async function recebimentoAtivo(clienteId) {
+  const c = await prisma.configuracaoPagamento.findUnique({ where: { clienteId }, select: { ativo: true } });
+  return c?.ativo === true;
 }
 
 async function pedidoDoTenant(clienteId, id) {

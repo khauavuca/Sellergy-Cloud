@@ -1243,6 +1243,9 @@ model ConfiguracaoCatalogo {
   aceitaEntrega     Boolean            @default(false)
   freteEntrega      Float?
   pedidoMinimo      Float?
+  // Pedido da loja ja sai com o Pix (sem a equipe aceitar). So vale com
+  // recebimento conectado; se a cobranca falhar, cai no aceite manual.
+  pixAutomatico     Boolean            @default(false)
   criadoEm       DateTime            @default(now())
   atualizadoEm   DateTime            @updatedAt
 

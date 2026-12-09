@@ -176,7 +176,18 @@ export default function LojaOnlineConfig({ podeEditar }) {
         <div className="mt-5 pt-4 border-t border-[var(--border-subtle)]">
           <h3 className="text-sm font-semibold text-[var(--text-main)]">Como o cliente paga</h3>
           {loja.pagamentoConectado ? (
-            <p className="text-sm text-[var(--text-muted)] mt-1">Quando você aceita o pedido, o Pix sai pela sua conta conectada e o pedido anda sozinho quando o pagamento cai.</p>
+            <>
+              <p className="text-sm text-[var(--text-muted)] mt-1">
+                {loja.pixAutomatico
+                  ? 'Assim que o pedido chega, o Pix sai pela sua conta conectada e o pedido anda sozinho quando o pagamento cai.'
+                  : 'Quando você aceita o pedido, o Pix sai pela sua conta conectada e o pedido anda sozinho quando o pagamento cai.'}
+              </p>
+              <div className="mt-2">
+                <Linha titulo="Mandar o Pix sozinho" descricao="O cliente recebe o Pix no WhatsApp e na página do pedido na hora, sem você precisar aceitar.">
+                  <Interruptor checked={!!loja.pixAutomatico} onChange={(v) => salvar({ pixAutomatico: v })} disabled={desabilitado} ariaLabel="Mandar o Pix sozinho" />
+                </Linha>
+              </div>
+            </>
           ) : (
             <p className="text-sm text-[var(--warning-text)] mt-1">
               Nenhuma forma de receber conectada. Conecte sua conta em <Link to="/app/configuracoes?secao=recebimento" className="underline font-semibold">Configurações › Integrações</Link>. Sem isso, só dá pra marcar como pago na mão.

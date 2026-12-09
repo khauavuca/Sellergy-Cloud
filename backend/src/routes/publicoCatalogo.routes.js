@@ -246,7 +246,8 @@ roteador.post('/:slug/pedidos', limitadorEscrita, async (req, res) => {
       exigeCpf: exigeCpf(loja.cliente),
     });
     // Avisos fora da resposta critica: falha no WhatsApp nao derruba o pedido.
-    await aposPedidoDaLoja(pedido).catch((e) => console.error('[publico/loja] avisos do pedido', e?.message));
+    await aposPedidoDaLoja(pedido, { pixAutomatico: loja.config.pixAutomatico === true })
+      .catch((e) => console.error('[publico/loja] avisos do pedido', e?.message));
     // Depois do pedido o cliente manda no WhatsApp do negocio, com a mensagem pronta.
     const numero = await whatsappDoNegocio(loja.cliente.id).catch(() => null);
     const whatsappUrl = numero ? `https://wa.me/${numero}?text=${encodeURIComponent(mensagemDoPedido(pedido))}` : null;

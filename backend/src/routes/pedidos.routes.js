@@ -104,6 +104,8 @@ async function lerLoja(clienteId) {
     freteEntrega: config?.freteEntrega ?? null,
     pedidoMinimo: config?.pedidoMinimo ?? null,
     ocultarSemEstoque: config ? config.ocultarSemEstoque : true,
+    // So vale com recebimento conectado (sem ele o pedido espera o aceite).
+    pixAutomatico: config?.pixAutomatico === true && pagamento?.ativo === true,
     slug,
     link: slug ? `${baseUrlPublica()}/loja/${slug}` : null,
     pagamentoConectado: pagamento?.ativo === true,
@@ -132,7 +134,7 @@ roteador.put('/loja', requerPapelPrivilegiado, async (req, res) => {
     const b = req.body || {};
     const campos = [];
     const data = {};
-    for (const k of ['online', 'aceitaRetirada', 'aceitaEntrega', 'ocultarSemEstoque']) {
+    for (const k of ['online', 'aceitaRetirada', 'aceitaEntrega', 'ocultarSemEstoque', 'pixAutomatico']) {
       if (b[k] !== undefined) {
         if (typeof b[k] !== 'boolean') campos.push(k);
         else data[k] = b[k];
@@ -150,6 +152,12 @@ roteador.put('/loja', requerPapelPrivilegiado, async (req, res) => {
     };
     if (!final.aceitaRetirada && !final.aceitaEntrega) {
       return res.status(422).json({ erro: 'Escolha pelo menos uma forma de entrega: retirada ou entrega.', campos: ['aceitaRetirada', 'aceitaEntrega'] });
+    }
+    if (data.pixAutomatico === true) {
+      const pag = await prisma.configuracaoPagamento.findUnique({ where: { clienteId }, select: { ativo: true } });
+      if (!pag?.ativo) {
+        return res.status(422).json({ erro: 'Conecte uma conta de recebimento antes de ligar o Pix automático.', campos: ['pixAutomatico'] });
+      }
     }
     if (final.online) {
       const cliente = await prisma.cliente.findUnique({ where: { id: clienteId }, select: { slugPublico: true } });
