@@ -3,7 +3,43 @@ import { Link } from 'react-router-dom';
 import clsx from 'clsx';
 import { Lock, CheckCircle2, ExternalLink, Pencil, ArrowRight } from 'lucide-react';
 import pagamentosService from '../../services/pagamentosService';
+import api from '../../services/api';
 import { Button, Input, Badge, Switch, Painel } from '../ui';
+
+// Pix automático dos pedidos da loja online (mesma opção de Pedidos › Loja
+// online). Some quando o negócio não tem o módulo de vendas.
+function PixDaLoja() {
+  const [loja, setLoja] = useState(null);
+  const [salvando, setSalvando] = useState(false);
+  useEffect(() => {
+    api.get('/pedidos/loja').then((r) => setLoja(r.data)).catch(() => setLoja(false));
+  }, []);
+  if (!loja) return null;
+  const alternar = async (v) => {
+    setSalvando(true);
+    try {
+      const r = await api.put('/pedidos/loja', { pixAutomatico: v });
+      setLoja((l) => ({ ...l, ...(r.data || {}), pixAutomatico: r.data?.pixAutomatico ?? v }));
+    } catch {
+      // erro: volta como estava
+    } finally {
+      setSalvando(false);
+    }
+  };
+  return (
+    <div className="flex items-center justify-between gap-3 p-4 rounded-[12px] border border-[var(--border-main)]">
+      <div className="min-w-0">
+        <p className="m-0 text-sm font-semibold text-[var(--text-main)]">Mandar o Pix sozinho nos pedidos da loja</p>
+        <p className="m-0 mt-0.5 text-xs text-[var(--text-muted)]">
+          {loja.pixAutomatico
+            ? 'Ligado. O pedido da loja online já chega com o Pix enviado ao cliente.'
+            : 'Desligado. O Pix só sai quando você aceita o pedido em Pedidos.'}
+        </p>
+      </div>
+      <Switch checked={!!loja.pixAutomatico} onChange={alternar} disabled={salvando} aria-label="Mandar o Pix sozinho nos pedidos da loja" />
+    </div>
+  );
+}
 
 // Recebimento (Configurações › Integrações): o dono escolhe o provedor em que
 // JÁ tem conta e cola a chave de acesso. O Pix cai na conta dele.
@@ -177,6 +213,8 @@ export default function BlocoRecebimento({ toast }) {
             </div>
             <Switch checked={ativo} onChange={alternarCobranca} disabled={salvando} aria-label="Cobrar por Pix" />
           </div>
+
+          {ativo && <PixDaLoja />}
 
           <Link to="/app/pagamentos" className="self-start mt-1 inline-flex items-center gap-1 text-[13px] font-semibold text-[var(--primary)]">
             Ver cobranças <ArrowRight size={14} aria-hidden="true" />

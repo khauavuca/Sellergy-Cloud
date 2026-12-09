@@ -237,7 +237,7 @@ export default function PedidosPage() {
       <>
         <div className="flex flex-wrap gap-2.5">
           {COLUNAS.map((c) => (
-            <section key={c.status} aria-label={c.titulo} className="flex flex-col gap-2 flex-[1_1_200px] min-w-0 rounded-[10px] bg-[var(--bg-subtle)] p-2 lg:min-h-[420px]">
+            <section key={c.status} aria-label={c.titulo} className="flex flex-col gap-2 flex-[1_1_200px] min-w-0 rounded-[10px] bg-[var(--bg-subtle)] p-2 lg:min-h-[180px]">
               <div className="flex items-center gap-2 px-1 pt-1">
                 <span className="w-2 h-2 rounded-full shrink-0" style={{ background: c.cor }} aria-hidden="true" />
                 <h2 className="flex-1 m-0 text-[13px] font-bold text-[var(--text-main)]">{c.titulo}</h2>
