@@ -7,6 +7,7 @@ import { Save, ExternalLink, Upload, Trash2, Loader2, ImageOff, Plus, Store, Cal
 import api from '../../services/api';
 import catalogoService from '../../services/catalogoService';
 import { reduzirImagem } from '../../utils/reduzirImagem';
+import { prepararImagem } from '../../utils/prepararImagem';
 import { Button, Input, Select, Switch, Textarea, Painel } from '../ui';
 import VisualPublico, { Apresentacao } from '../visual/VisualPublico';
 import { FONTES, useFonteGoogle } from '../visual/temaPublico';
@@ -222,8 +223,11 @@ export default function BlocoVisual({ temLoja, temAgenda, slug, nome, logo, pode
     if (!arquivo.type?.startsWith('image/') || arquivo.type === 'image/svg+xml') { toast?.error?.('Use uma imagem PNG, JPG ou WEBP.'); return null; }
     setSubindo(chave);
     try {
+      // AVIF/HEIC (mesmo com nome .jpg) vira WebP aqui antes de subir.
+      let pronto;
+      try { pronto = await prepararImagem(arquivo); } catch (e) { toast?.error?.(e.message); return null; }
       const fd = new FormData();
-      fd.append('imagem', arquivo);
+      fd.append('imagem', pronto);
       const r = await api.post('/aparencia/imagem', fd, { headers: { 'Content-Type': 'multipart/form-data' } });
       return r.data.imagemUrl;
     } catch (e) {
@@ -321,7 +325,7 @@ export default function BlocoVisual({ temLoja, temAgenda, slug, nome, logo, pode
                 <div className="flex flex-wrap gap-2">
                   <label className="inline-flex items-center gap-2 min-h-10 px-3 rounded-lg border border-[var(--border-strong)] text-sm font-semibold cursor-pointer">
                     {subindo === 'capa' ? <Loader2 size={16} className="animate-spin" /> : <Upload size={16} />}{ap.capa ? 'Trocar capa' : 'Enviar capa'}
-                    <input type="file" accept="image/png,image/jpeg,image/webp" className="sr-only" onChange={(e) => { enviarCapa(e.target.files?.[0]); e.target.value = ''; }} />
+                    <input type="file" accept="image/png,image/jpeg,image/webp,image/avif,image/heic,image/heif" className="sr-only" onChange={(e) => { enviarCapa(e.target.files?.[0]); e.target.value = ''; }} />
                   </label>
                   {ap.capa && <Button variant="ghost" size="sm" icon={Trash2} onClick={() => set({ capa: null })}>Tirar capa</Button>}
                 </div>
@@ -364,7 +368,7 @@ export default function BlocoVisual({ temLoja, temAgenda, slug, nome, logo, pode
                             <span className="flex-1 min-w-0 truncate text-sm text-[var(--text-main)]">{cat}</span>
                             <label className="inline-flex items-center gap-1.5 min-h-9 px-2.5 rounded-lg border border-[var(--border-strong)] text-xs font-semibold cursor-pointer">
                               {subindo === 'banner:' + cat ? <Loader2 size={14} className="animate-spin" /> : <Upload size={14} />}{b ? 'Trocar' : 'Enviar'}
-                              <input type="file" accept="image/png,image/jpeg,image/webp" className="sr-only" onChange={(e) => { enviarBanner(cat, e.target.files?.[0]); e.target.value = ''; }} />
+                              <input type="file" accept="image/png,image/jpeg,image/webp,image/avif,image/heic,image/heif" className="sr-only" onChange={(e) => { enviarBanner(cat, e.target.files?.[0]); e.target.value = ''; }} />
                             </label>
                             {b && <button type="button" onClick={() => tirarBanner(cat)} aria-label={'Tirar banner de ' + cat} className="w-9 h-9 grid place-items-center rounded-lg text-[var(--text-muted)] hover:bg-[var(--bg-subtle)]"><Trash2 size={15} /></button>}
                           </div>

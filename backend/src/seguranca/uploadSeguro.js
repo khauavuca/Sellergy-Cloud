@@ -185,7 +185,12 @@ function inspecionarArquivo(buf, perfil, opcoes = {}) {
   if (perfil === 'imagem') {
     const imagem = detectarImagem(buf);
     if (!imagem) {
-      return { ok: false, status: 415, motivo: 'O conteudo nao e uma imagem JPEG, PNG ou WebP.' };
+      // AVIF/HEIC com nome .jpg/.png (foto baixada da internet ou do iPhone).
+      const marca = buf.length >= 12 ? buf.toString('latin1', 4, 12) : '';
+      if (/^ftyp(avi|hei|hev|mif)/.test(marca)) {
+        return { ok: false, status: 415, motivo: 'Essa imagem está em AVIF/HEIC (mesmo com nome .jpg ou .png). Salve como JPG, PNG ou WebP e envie de novo.' };
+      }
+      return { ok: false, status: 415, motivo: 'O conteúdo não é uma imagem JPEG, PNG ou WebP.' };
     }
     if (!imagem.dimensoes || !imagem.dimensoes.largura || !imagem.dimensoes.altura) {
       return { ok: false, status: 415, motivo: 'Imagem corrompida (sem dimensoes legiveis).' };

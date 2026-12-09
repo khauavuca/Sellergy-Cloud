@@ -1,9 +1,12 @@
 import { useRef, useState } from 'react';
 import { ImagePlus, Trash2, Loader2 } from 'lucide-react';
 import clsx from 'clsx';
+import { prepararImagem } from '../../utils/prepararImagem';
 
 const TAMANHO_MAX_BYTES = 5 * 1024 * 1024;
 const TIPOS_ACEITOS = ['image/jpeg', 'image/png', 'image/webp'];
+// No seletor tambem aparecem AVIF/HEIC: viram WebP antes de subir.
+const TIPOS_ESCOLHA = [...TIPOS_ACEITOS, 'image/avif', 'image/heic', 'image/heif', 'image/gif', 'image/bmp'];
 
 /**
  * Componente reusavel de upload de imagem.
@@ -47,8 +50,11 @@ export default function UploadImagem({
     return null;
   };
 
-  const enviar = async (file) => {
+  const enviar = async (original) => {
     setErro(null);
+    // AVIF/HEIC (mesmo com nome .jpg) vira WebP aqui antes de subir.
+    let file;
+    try { file = await prepararImagem(original); } catch (e) { setErro(e.message); return; }
     const erroValid = validar(file);
     if (erroValid) {
       setErro(erroValid);
@@ -139,7 +145,7 @@ export default function UploadImagem({
       <input
         ref={inputRef}
         type="file"
-        accept={TIPOS_ACEITOS.join(',')}
+        accept={TIPOS_ESCOLHA.join(',')}
         className="hidden"
         onChange={onChangeFile}
       />
