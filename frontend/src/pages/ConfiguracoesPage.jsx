@@ -102,10 +102,10 @@ export default function ConfiguracoesPage() {
   const secao = secoesValidas.includes(pedida) ? pedida : 'negocio';
   const abrir = (id) => setParams((p) => { const n = new URLSearchParams(p); n.set('secao', id); return n; }, { replace: true });
 
-  const ajuda = AJUDA[secao];
+  // Coluna da direita so com os primeiros passos; concluidos, ela some e a
+  // secao ocupa a largura toda.
   const inicio = resumo?.inicio;
-  const asideComConteudo = !resumo || ajuda || (secao === 'lembretes' && resumo?.plano?.recursos?.lembretesWhatsapp)
-    || (inicio?.total && !inicio.completo && inicio.feitos < inicio.total);
+  const asideComConteudo = Boolean(inicio?.total && !inicio.completo && inicio.feitos < inicio.total);
 
   return (
     <Pagina>
@@ -149,6 +149,9 @@ export default function ConfiguracoesPage() {
                 toast={toast}
               />
             ) : <CarregandoPainel titulo="Lembretes automáticos" />
+          )}
+          {secao === 'lembretes' && resumo?.plano?.recursos?.lembretesWhatsapp && (
+            <PreviaLembrete nomeNegocio={resumo?.negocio?.nome} />
           )}
 
           {secao === 'link' && <BlocoOnline onAbrirSecao={abrir} />}
@@ -212,14 +215,6 @@ export default function ConfiguracoesPage() {
         {(asideComConteudo) && (
         <aside aria-label="Andamento e ajuda" className="min-w-0 flex flex-col gap-4" style={{ flex: '1 1 280px' }}>
           <ProntidaoNegocio inicio={resumo?.inicio} carregando={!resumo} />
-          {secao === 'lembretes' && resumo?.plano?.recursos?.lembretesWhatsapp && (
-            <PreviaLembrete nomeNegocio={resumo?.negocio?.nome} />
-          )}
-          {ajuda && (
-            <Painel titulo={ajuda.titulo}>
-              <p className="m-0 text-[13px] leading-relaxed text-[var(--text-secondary)]">{ajuda.texto}</p>
-            </Painel>
-          )}
         </aside>
         )}
       </div>
@@ -227,30 +222,17 @@ export default function ConfiguracoesPage() {
   );
 }
 
-// Dica da coluna direita, por seção.
 function abrirSecaoRecebimento(navigate) {
   navigate('/app/configuracoes?secao=recebimento');
 }
 
-const AJUDA = {
-  recebimento: { titulo: 'Como funciona', texto: 'Você usa a conta que já tem no Mercado Pago, Asaas ou Pagar.me. O sistema gera o Pix por ela, o dinheiro cai direto nessa conta e a cobrança se confirma sozinha quando o cliente paga. As taxas são as do seu provedor.' },
-  negocio: { titulo: 'Onde isso aparece', texto: 'O nome e a logo substituem "Sellergy Cloud" no menu lateral que você e a sua equipe veem. Sua foto e seus dados pessoais ficam em Meu perfil.' },
-  horario: { titulo: 'Pra que serve', texto: 'Define quando a loja está aberta. O bot do WhatsApp atende 24 h; o caixa automático do bot fecha e reabre às 00:01 todos os dias.' },
-  modulos: { titulo: 'Quem libera', texto: 'Os módulos são liberados pelo administrador conforme o seu plano. Pra trocar de plano, abra Meu plano.' },
-  agenda: { titulo: 'Por que cobrar sinal', texto: 'Quem paga sinal falta menos. Sem pagamento dentro do prazo, o horário volta pra agenda, e a fila de encaixe pode ocupar o horário que vagou.' },
-  lembretes: { titulo: 'Por onde sai', texto: 'Pelo WhatsApp conectado em WhatsApp e bot: no oficial, com o modelo aprovado e botões; no número por QR, em texto com 1 e 2. Cada lembrete enviado conta na cota mensal do plano.' },
-  link: { titulo: 'Onde divulgar', texto: 'Coloque o link na bio do Instagram, no status do WhatsApp e na resposta automática. A cliente escolhe o serviço, o dia e o horário sozinha.' },
-  devolucao: { titulo: 'Quando usar', texto: 'Só vale pros produtos marcados como alugado no Estoque. A lista das devoluções pendentes fica na tela Devoluções.' },
-  notificacoes: { titulo: 'Só pra você', texto: 'Essas escolhas valem pro seu usuário e controlam o que aparece no sino do topo. Cada pessoa da equipe escolhe as suas.' },
-  aparencia: { titulo: 'Só neste aparelho', texto: 'Tema e menu recolhido ficam salvos neste navegador.' },
-};
 
 function MenuSecoes({ grupos, secao, onAbrir }) {
   const base = 'w-full flex items-center gap-2.5 h-10 px-3 rounded-lg text-sm text-left transition-colors';
   return (
     <nav
       aria-label="Seções das configurações"
-      className="rounded-[10px] border border-[var(--border-main)] bg-[var(--bg-card)] px-2 pt-1.5 pb-2.5 min-w-[200px] md:sticky md:top-4 md:max-h-[calc(100vh-2rem)] md:overflow-y-auto overscroll-contain"
+      className="rounded-[10px] border border-[var(--border-main)] bg-[var(--bg-card)] px-2 pt-1.5 pb-2.5 min-w-[200px] md:sticky md:top-[5.5rem] md:max-h-[calc(100vh-6.5rem)] md:overflow-y-auto overscroll-contain"
       style={{ flex: '0 1 240px' }}
     >
       {grupos.map((g) => (
