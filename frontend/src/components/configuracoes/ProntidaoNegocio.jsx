@@ -13,6 +13,8 @@ export default function ProntidaoNegocio({ inicio, carregando }) {
     );
   }
   if (!inicio || !inicio.total) return null;
+  // Passo a passo concluido: o bloco some.
+  if (inicio.completo || inicio.feitos >= inicio.total) return null;
 
   const pct = Math.round((inicio.feitos / inicio.total) * 100);
 

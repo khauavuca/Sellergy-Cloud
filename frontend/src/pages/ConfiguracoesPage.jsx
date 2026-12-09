@@ -106,6 +106,9 @@ export default function ConfiguracoesPage() {
   const abrir = (id) => setParams((p) => { const n = new URLSearchParams(p); n.set('secao', id); return n; }, { replace: true });
 
   const ajuda = AJUDA[secao];
+  const inicio = resumo?.inicio;
+  const asideComConteudo = !resumo || ajuda || (secao === 'lembretes' && resumo?.plano?.recursos?.lembretesWhatsapp)
+    || (inicio?.total && !inicio.completo && inicio.feitos < inicio.total);
 
   return (
     <Pagina>
@@ -217,6 +220,7 @@ export default function ConfiguracoesPage() {
           )}
         </div>
 
+        {(asideComConteudo) && (
         <aside aria-label="Andamento e ajuda" className="min-w-0 flex flex-col gap-4" style={{ flex: '1 1 280px' }}>
           <ProntidaoNegocio inicio={resumo?.inicio} carregando={!resumo} />
           {secao === 'lembretes' && resumo?.plano?.recursos?.lembretesWhatsapp && (
@@ -228,6 +232,7 @@ export default function ConfiguracoesPage() {
             </Painel>
           )}
         </aside>
+        )}
       </div>
     </Pagina>
   );
@@ -257,7 +262,7 @@ function MenuSecoes({ grupos, secao, onAbrir }) {
   return (
     <nav
       aria-label="Seções das configurações"
-      className="rounded-[10px] border border-[var(--border-main)] bg-[var(--bg-card)] px-2 pt-1.5 pb-2.5 min-w-[200px]"
+      className="rounded-[10px] border border-[var(--border-main)] bg-[var(--bg-card)] px-2 pt-1.5 pb-2.5 min-w-[200px] md:sticky md:top-4 md:max-h-[calc(100vh-2rem)] md:overflow-y-auto overscroll-contain"
       style={{ flex: '0 1 240px' }}
     >
       {grupos.map((g) => (
