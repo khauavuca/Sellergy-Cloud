@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useParams } from 'react-router-dom';
-import { Calendar, Clock, User, CheckCircle2, AlertCircle, Loader2, Bell, Copy } from 'lucide-react';
+import { Calendar, Clock, User, CheckCircle2, AlertCircle, Loader2, Bell, Copy, X, ChevronRight } from 'lucide-react';
 import clsx from 'clsx';
 import api from '../services/api';
 import { Button, Input } from '../components/ui';
@@ -30,6 +30,56 @@ function proximosDias() {
 const COR_DIA = { livre: '#1E9E5A', poucos: '#E0A11B', lotado: '#C2410C' };
 const NOME_DIA = { livre: 'livre', poucos: 'poucos horários', lotado: 'lotado', fechado: 'fechado' };
 const QUALQUER = 'qualquer';
+
+/** Servicos por categoria, na ordem do nome; sem categoria vai por ultimo. */
+function gruposServico(servicos) {
+  const mapa = new Map();
+  for (const s of servicos) {
+    const k = s.categoria || '';
+    if (!mapa.has(k)) mapa.set(k, []);
+    mapa.get(k).push(s);
+  }
+  const grupos = [...mapa.entries()].map(([nome, lista]) => ({ nome, servicos: lista }));
+  grupos.sort((a, b) => (!a.nome) - (!b.nome) || a.nome.localeCompare(b.nome, 'pt-BR'));
+  // Uma categoria so: sem titulo, fica como antes.
+  return grupos.length === 1 ? [{ nome: '', servicos: grupos[0].servicos }] : grupos;
+}
+
+/** Janela do servico: foto, descricao completa, duracao, preco e "Escolher". */
+function DetalheServico({ s, v, mostrarDuracao, onFechar, onEscolher }) {
+  const fechar = useRef(null);
+  useEffect(() => {
+    fechar.current?.focus();
+    const esc = (e) => e.key === 'Escape' && onFechar();
+    document.addEventListener('keydown', esc);
+    const antes = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => { document.removeEventListener('keydown', esc); document.body.style.overflow = antes; };
+  }, [onFechar]);
+  return (
+    <div className="fixed inset-0 z-40 flex items-end sm:items-center justify-center" role="dialog" aria-modal="true" aria-label={s.nome}>
+      <button type="button" aria-label="Fechar" onClick={onFechar} className="absolute inset-0 bg-black/40 backdrop-blur-[2px]" tabIndex={-1} />
+      <div className="relative w-full sm:max-w-lg max-h-[92vh] overflow-y-auto rounded-t-3xl sm:rounded-3xl bg-[var(--bg-card)] shadow-2xl">
+        <button ref={fechar} type="button" onClick={onFechar} aria-label="Fechar" className="absolute right-3 top-3 z-10 w-10 h-10 rounded-full grid place-items-center bg-white/90 text-neutral-900 shadow">
+          <X size={18} />
+        </button>
+        {s.imagemUrl && <img src={s.imagemUrl} alt={s.nome} className="w-full aspect-[4/3] object-cover bg-[var(--bg-subtle)]" />}
+        <div className="p-5 space-y-4">
+          <div className={clsx(!s.imagemUrl && 'pr-10')}>
+            {s.categoria && <p className="text-xs text-[var(--text-muted)]">{s.categoria}</p>}
+            <h2 className="text-xl font-semibold text-[var(--text-main)] leading-snug">{s.nome}{s.variacoes.length > 1 ? ` · ${v.nome}` : ''}</h2>
+            <p className="mt-1 flex items-center gap-3 text-sm text-[var(--text-secondary)]">
+              <span className="text-lg font-semibold text-[var(--text-main)] tabular-nums">{fmtBRL(v.preco)}</span>
+              {mostrarDuracao && <span className="inline-flex items-center gap-1"><Clock size={14} />{v.duracaoMin} min</span>}
+            </p>
+          </div>
+          {s.descricao && <p className="text-sm leading-relaxed text-[var(--text-secondary)] whitespace-pre-line">{s.descricao}</p>}
+          <Button fullWidth size="lg" onClick={onEscolher}>Escolher este serviço</Button>
+        </div>
+      </div>
+    </div>
+  );
+}
 
 function Escolha({ ativo, onClick, children, className, disabled = false, ariaLabel }) {
   return (
@@ -241,6 +291,8 @@ export default function AgendarPage() {
       .finally(() => setCarregandoHorarios(false));
   }, [slug, variacaoId, especialistaId, dia]);
 
+  // Servico aberto na janela de detalhes (foto + descricao).
+  const [detalhe, setDetalhe] = useState(null);
   const escolherVariacao = (servico, v) => {
     recomecarHorario();
     setVariacaoId(v.id);
@@ -328,17 +380,40 @@ export default function AgendarPage() {
 
         {dados.servicos.length > 0 && (
           <Etapa numero={1} titulo="Escolha o serviço">
-            <div className="grid gap-2">
-              {dados.servicos.flatMap((s) => s.variacoes.map((v) => (
-                <Escolha key={v.id} ativo={variacaoId === v.id} onClick={() => escolherVariacao(s, v)} className="flex items-center justify-between gap-3">
-                  <span>
-                    <span className="block text-sm font-semibold text-[var(--text-main)]">{s.nome}{s.variacoes.length > 1 ? ` · ${v.nome}` : ''}</span>
-                    {ap.mostrarDuracao !== false && <span className="flex items-center gap-1 text-xs text-[var(--text-muted)] mt-0.5"><Clock size={12} />{v.duracaoMin} min</span>}
-                  </span>
-                  <span className="text-sm font-semibold text-[var(--text-main)] tabular-nums">{fmtBRL(v.preco)}</span>
-                </Escolha>
-              )))}
+            <div className="space-y-4">
+              {gruposServico(dados.servicos).map((g) => (
+                <div key={g.nome || '_'} className="space-y-2">
+                  {g.nome && <p className="text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">{g.nome}</p>}
+                  <div className="grid gap-2">
+                    {g.servicos.flatMap((s) => s.variacoes.map((v) => (
+                      <div key={v.id} className={clsx('rounded-xl border transition-colors', variacaoId === v.id ? 'border-[var(--primary)] bg-[var(--bg-subtle)]' : 'border-[var(--border-main)] bg-[var(--bg-card)]')}>
+                        <button type="button" aria-pressed={variacaoId === v.id} onClick={() => escolherVariacao(s, v)} className="w-full flex items-center gap-3 px-3 pt-2.5 pb-1.5 text-left">
+                          {s.imagemUrl && <img src={s.imagemUrl} alt="" className="w-12 h-12 rounded-lg object-cover shrink-0" />}
+                          <span className="flex-1 min-w-0">
+                            <span className="block text-sm font-semibold text-[var(--text-main)]">{s.nome}{s.variacoes.length > 1 ? ` · ${v.nome}` : ''}</span>
+                            {ap.mostrarDuracao !== false && <span className="flex items-center gap-1 text-xs text-[var(--text-muted)] mt-0.5"><Clock size={12} />{v.duracaoMin} min</span>}
+                          </span>
+                          <span className="text-sm font-semibold text-[var(--text-main)] tabular-nums">{fmtBRL(v.preco)}</span>
+                        </button>
+                        {s.descricao && (
+                          <button type="button" onClick={() => setDetalhe({ s, v })} className="w-full flex items-center gap-1 px-3 pb-2.5 text-left text-xs text-[var(--text-muted)]">
+                            <span className="flex-1 min-w-0 line-clamp-1">{s.descricao}</span>
+                            <span className="shrink-0 inline-flex items-center font-semibold text-[var(--primary)]">Ver detalhes<ChevronRight size={14} /></span>
+                          </button>
+                        )}
+                      </div>
+                    )))}
+                  </div>
+                </div>
+              ))}
             </div>
+            {detalhe && (
+              <DetalheServico
+                s={detalhe.s} v={detalhe.v} mostrarDuracao={ap.mostrarDuracao !== false}
+                onFechar={() => setDetalhe(null)}
+                onEscolher={() => { escolherVariacao(detalhe.s, detalhe.v); setDetalhe(null); }}
+              />
+            )}
           </Etapa>
         )}
 

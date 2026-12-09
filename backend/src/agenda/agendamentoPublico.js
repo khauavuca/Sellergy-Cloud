@@ -55,7 +55,7 @@ async function servicosDoNegocio(clienteId) {
   const servicos = await prisma.produto.findMany({
     where: { clienteId, tipo: 'SERVICO', visibilidade: 'ATIVO' },
     select: {
-      id: true, nome: true, descricao: true,
+      id: true, nome: true, descricao: true, imagemUrl: true, categoria: { select: { nome: true } },
       variacoes: { select: { id: true, nome: true, preco: true, duracaoMin: true }, orderBy: { preco: 'asc' } },
       especialistas: { select: { especialista: { select: { id: true, nome: true, ativo: true } } } },
     },
@@ -66,6 +66,9 @@ async function servicosDoNegocio(clienteId) {
       id: s.id,
       nome: s.nome,
       descricao: s.descricao,
+      // imagemUrl sai assinada pelo middleware global (bucket privado).
+      imagemUrl: s.imagemUrl || null,
+      categoria: s.categoria?.nome || null,
       variacoes: s.variacoes
         .filter(variacaoPublicavel)
         .map((v) => ({ ...v, duracaoMin: v.duracaoMin || DURACAO_PADRAO_MIN })),
