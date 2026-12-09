@@ -20,6 +20,7 @@
 const porTelefone = require('../clientesFinais/porTelefone');
 const crypto = require('crypto');
 const prisma = require('../prisma');
+const { cotarFrete } = require('./frete');
 const { lockClienteAdvisory } = require('../utils/locks');
 const { obterOuAbrirSessaoCaixa } = require('../services/caixaAutomatico');
 const { criarVenda } = require('../services/vendaService');
@@ -96,13 +97,20 @@ async function criarPedido({ clienteId, origem, entrada, config, exigeCpf = fals
   const itensPedidos = normalizarItens(entrada.itens);
   const entrega = entrada.entrega === 'ENTREGA' ? 'ENTREGA' : 'RETIRADA';
   const contato = validarContato(entrada, { exigeCpf, entrega });
+  // Frete por distancia (loja online): calculado aqui, nunca vem do navegador.
+  let freteCalculado = null;
+  if (origem === 'CATALOGO' && entrega === 'ENTREGA' && config.freteModo === 'DISTANCIA') {
+    const cot = await cotarFrete(config, contato.enderecoDados || {});
+    if (cot.erro) throw new ErroPedido(cot.erro, { campos: ['endereco'], codigo: cot.codigo });
+    freteCalculado = cot.valor;
+  }
   const regras = {
     entrega,
     aceitaRetirada: origem === 'CATALOGO' ? config.aceitaRetirada !== false : true,
     aceitaEntrega: origem === 'CATALOGO' ? config.aceitaEntrega === true : true,
     freteEntrega: config.freteEntrega,
     pedidoMinimo: origem === 'CATALOGO' ? config.pedidoMinimo : null,
-    freteManual: origem === 'CATALOGO' ? null : freteManual,
+    freteManual: origem === 'CATALOGO' ? freteCalculado : freteManual,
   };
 
   for (let tentativa = 0; ; tentativa += 1) {

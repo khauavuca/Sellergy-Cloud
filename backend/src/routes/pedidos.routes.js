@@ -17,6 +17,7 @@
 // Gating: modulo VENDAS + recurso de plano catalogoOnline + permissao de VENDAS.
 
 const express = require('express');
+const { normalizarFaixas, geocodificar } = require('../pedidos/frete');
 const prisma = require('../prisma');
 const { paraNumero, lerDinheiro } = require('../utils/numero');
 const middlewareAutenticacao = require('../middlewares/auth.middleware');
@@ -102,6 +103,9 @@ async function lerLoja(clienteId) {
     aceitaRetirada: config ? config.aceitaRetirada : true,
     aceitaEntrega: config ? config.aceitaEntrega : false,
     freteEntrega: config?.freteEntrega ?? null,
+    freteModo: config?.freteModo === 'DISTANCIA' ? 'DISTANCIA' : 'FIXO',
+    freteFaixas: Array.isArray(config?.freteFaixas) ? config.freteFaixas : [],
+    origemEntrega: config?.origemEntrega || null,
     pedidoMinimo: config?.pedidoMinimo ?? null,
     ocultarSemEstoque: config ? config.ocultarSemEstoque : true,
     // So vale com recebimento conectado (sem ele o pedido espera o aceite).
@@ -146,6 +150,27 @@ roteador.put('/loja', requerPapelPrivilegiado, async (req, res) => {
     }
     if (b.freteEntrega !== undefined) data.freteEntrega = lerValor(b.freteEntrega, 'freteEntrega', campos);
     if (b.pedidoMinimo !== undefined) data.pedidoMinimo = lerValor(b.pedidoMinimo, 'pedidoMinimo', campos);
+    if (b.freteModo !== undefined) {
+      if (!['FIXO', 'DISTANCIA'].includes(b.freteModo)) campos.push('freteModo');
+      else data.freteModo = b.freteModo;
+    }
+    if (b.freteFaixas !== undefined) {
+      const f = normalizarFaixas(b.freteFaixas);
+      if (f.erro) return res.status(422).json({ erro: f.erro, campos: ['freteFaixas'] });
+      data.freteFaixas = f.faixas;
+    }
+    if (b.origemEntrega !== undefined) {
+      // Endereco de saida das entregas: acha a coordenada uma vez, ao salvar.
+      const o = b.origemEntrega || {};
+      const cep = String(o.cep || '').replace(/D/g, '');
+      if (cep.length !== 8 || !String(o.rua || '').trim() || !String(o.cidade || '').trim()) {
+        return res.status(422).json({ erro: 'Informe CEP, rua, número e cidade de onde saem as entregas.', campos: ['origemEntrega'] });
+      }
+      const limpo = { cep, rua: String(o.rua).trim().slice(0, 120), numero: String(o.numero || '').trim().slice(0, 20), bairro: String(o.bairro || '').trim().slice(0, 80), cidade: String(o.cidade).trim().slice(0, 80), uf: String(o.uf || '').trim().toUpperCase().slice(0, 2) };
+      const ponto = await geocodificar(limpo);
+      if (!ponto) return res.status(422).json({ erro: 'Não encontramos esse endereço no mapa. Confira o CEP, a rua e a cidade.', campos: ['origemEntrega'] });
+      data.origemEntrega = { ...limpo, ...ponto };
+    }
     if (campos.length) return res.status(422).json({ erro: 'Confira os campos destacados.', campos });
 
     const atual = await prisma.configuracaoCatalogo.findUnique({ where: { clienteId } });

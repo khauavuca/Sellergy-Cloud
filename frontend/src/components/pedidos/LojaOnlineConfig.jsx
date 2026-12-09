@@ -7,6 +7,7 @@ import clsx from 'clsx';
 import { Button, Card, Input, useToast } from '../ui';
 import { erroDaApi, copiarTexto } from './util';
 import AvisoNomeLoja from '../configuracoes/AvisoNomeLoja';
+import FreteConfig from './FreteConfig';
 import { slugDoNome } from '../../utils/slug';
 
 // Interruptor com area de toque de 44 px (o Switch do design system tem 24 px).
@@ -90,13 +91,12 @@ export default function LojaOnlineConfig({ podeEditar }) {
 
   const salvarValores = (e) => {
     e.preventDefault();
-    const frete = valor(form.freteEntrega);
     const minimo = valor(form.pedidoMinimo);
-    if ((frete !== null && !(frete >= 0)) || (minimo !== null && !(minimo >= 0))) {
+    if (minimo !== null && !(minimo >= 0)) {
       toast.error('Use só números, como 12,00.');
       return;
     }
-    salvar({ freteEntrega: frete, pedidoMinimo: minimo });
+    salvar({ pedidoMinimo: minimo });
   };
 
   const salvarSlug = async (e, novo = slug) => {
@@ -162,12 +162,13 @@ export default function LojaOnlineConfig({ podeEditar }) {
         </div>
 
         <form onSubmit={salvarValores} className="grid sm:grid-cols-2 gap-3 mt-4">
-          <Input label="Frete da entrega (R$)" aria-label="Frete da entrega em reais" inputMode="decimal" placeholder="0,00" value={form.freteEntrega} onChange={(e) => setForm({ ...form, freteEntrega: e.target.value })} disabled={!podeEditar || !loja.aceitaEntrega} hint="Valor fixo por pedido." />
           <Input label="Pedido mínimo (R$)" aria-label="Pedido mínimo em reais" inputMode="decimal" placeholder="Sem mínimo" value={form.pedidoMinimo} onChange={(e) => setForm({ ...form, pedidoMinimo: e.target.value })} disabled={!podeEditar} hint="Conta só os produtos." />
-          {podeEditar && <div className="sm:col-span-2"><Button type="submit" variant="secondary" loading={salvando} className="min-h-11">Salvar valores</Button></div>}
+          {podeEditar && <div className="sm:col-span-2"><Button type="submit" variant="secondary" loading={salvando} className="min-h-11">Salvar mínimo</Button></div>}
         </form>
         {!podeEditar && <p className="text-xs text-[var(--text-muted)] mt-3">Só o dono ou um administrador muda a loja.</p>}
       </Card>
+
+      <FreteConfig key={JSON.stringify([loja.freteModo, loja.freteFaixas, loja.origemEntrega, loja.freteEntrega, loja.aceitaEntrega])} loja={loja} salvar={salvar} salvando={salvando} podeEditar={podeEditar} />
 
       <Card padding="md">
         <h2 className="text-base font-semibold text-[var(--text-main)]">Link da loja</h2>
