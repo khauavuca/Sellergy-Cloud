@@ -1,17 +1,15 @@
 // /loja/:slug — catalogo online publico (sem login). Frente B da fase 2.
 // O cliente monta a sacola e manda o pedido; o preco que vale e o do
 // servidor (o navegador so manda produto + quantidade).
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { ShoppingBag, Plus, Minus, Store, Bike, AlertCircle, Loader2, ArrowLeft, ImageOff } from 'lucide-react';
+import { ShoppingBag, Plus, Minus, Store, Bike, AlertCircle, Loader2, ArrowLeft } from 'lucide-react';
 import clsx from 'clsx';
 import api from '../services/api';
 import { Button, Input, Textarea } from '../components/ui';
 import EnderecoEntrega from '../components/loja/EnderecoEntrega';
 import VisualPublico, { Apresentacao } from '../components/visual/VisualPublico';
-
-const GRADE = { grade2: 'grid-cols-2', grade3: 'grid-cols-2 sm:grid-cols-3', grade4: 'grid-cols-2 sm:grid-cols-3 lg:grid-cols-4' };
-const FOTO = { quadrada: 'aspect-square', retrato: 'aspect-[3/4]', paisagem: 'aspect-[4/3]' };
+import Vitrine, { Abertura, BarraLoja, DetalheProduto } from '../components/loja/Vitrine';
 const menorPreco = (p) => Math.min(...p.variacoes.map((v) => v.preco));
 
 const ENDERECO_VAZIO = {
@@ -53,9 +51,10 @@ export default function LojaPage() {
   const [indisponivel, setIndisponivel] = useState(false);
   const [erroCarga, setErroCarga] = useState(false);
   const [loja, setLoja] = useState(null);
-  const [categoria, setCategoria] = useState('');
   const [sacola, setSacola] = useState(() => lerSacola(slug));
   const [tela, setTela] = useState('loja');
+  const [aberto, setAberto] = useState(null);
+  const [abertura, setAbertura] = useState(() => { try { return !sessionStorage.getItem(`loja:${slug}:entrou`); } catch { return true; } });
   const [entrega, setEntrega] = useState('RETIRADA');
   const [form, setForm] = useState({ nome: '', telefone: '', cpf: '', endereco: '', observacao: '' });
   const [endereco, setEndereco] = useState(ENDERECO_VAZIO);
@@ -105,15 +104,16 @@ export default function LojaPage() {
   };
 
   const ap = loja?.aparencia || {};
-  const ordenar = (lista) => {
+  const ordem = ap.ordem;
+  const ordenar = useCallback((lista) => {
     const l = [...lista];
-    if (ap.ordem === 'menorPreco') l.sort((a, b) => menorPreco(a) - menorPreco(b));
-    else if (ap.ordem === 'maiorPreco') l.sort((a, b) => menorPreco(b) - menorPreco(a));
-    else if (ap.ordem === 'recentes') l.sort((a, b) => String(b.criadoEm || '').localeCompare(String(a.criadoEm || '')));
+    if (ordem === 'menorPreco') l.sort((a, b) => menorPreco(a) - menorPreco(b));
+    else if (ordem === 'maiorPreco') l.sort((a, b) => menorPreco(b) - menorPreco(a));
+    else if (ordem === 'recentes') l.sort((a, b) => String(b.criadoEm || '').localeCompare(String(a.criadoEm || '')));
     return l;
-  };
-  const visiveis = ordenar((loja?.produtos || []).filter((p) => !categoria || p.categoria === categoria));
-  const destaques = categoria ? [] : (ap.destaques || []).map((id) => (loja?.produtos || []).find((p) => p.id === id)).filter(Boolean);
+  }, [ordem]);
+  const entrar = () => { try { sessionStorage.setItem(`loja:${slug}:entrou`, '1'); } catch { /* ok */ } setAbertura(false); };
+  const irPara = (cat) => document.getElementById(`cat-${encodeURIComponent(cat)}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 
   const enviar = async (e) => {
     e.preventDefault();
@@ -167,99 +167,30 @@ export default function LojaPage() {
     loja.entrega.aceitaEntrega ? `receba em casa${loja.entrega.freteEntrega ? ` (${fmtBRL(loja.entrega.freteEntrega)})` : ''}` : null,
   ].filter(Boolean).join(' ou ');
 
-  const cartao = (p, lista, extra) => (
-    <li key={p.id} className={clsx('rounded-2xl border border-[var(--border-main)] bg-[var(--bg-card)] overflow-hidden flex', lista ? 'flex-row' : 'flex-col', extra)}>
-      {p.imagemUrl
-        ? <img src={p.imagemUrl} alt={p.nome} loading="lazy" className={clsx('object-cover bg-[var(--bg-subtle)]', lista ? 'w-24 sm:w-32 shrink-0 self-stretch' : clsx(FOTO[ap.fotos] || FOTO.quadrada, 'w-full'))} />
-        : <div className={clsx('grid place-items-center bg-[var(--bg-subtle)] text-[var(--text-muted)]', lista ? 'w-24 sm:w-32 shrink-0' : clsx(FOTO[ap.fotos] || FOTO.quadrada, 'w-full'))} aria-hidden="true"><ImageOff size={22} /></div>}
-      <div className="p-3 flex flex-col gap-2 flex-1 min-w-0">
-        <div>
-          {ap.mostrarCategoria !== false && <p className="text-xs text-[var(--text-muted)]">{p.categoria}</p>}
-          <h2 className="text-sm font-semibold text-[var(--text-main)] leading-snug">{p.nome}</h2>
-          {p.descricao && <p className="text-xs text-[var(--text-muted)] mt-1 line-clamp-2">{p.descricao}</p>}
-        </div>
-        <div className="mt-auto space-y-2">
-          {p.variacoes.map((v) => {
-            const q = sacola[v.id] || 0;
-            const rotulo = p.variacoes.length > 1 ? v.rotulo : null;
-            return (
-              <div key={v.id} className="flex flex-wrap items-center justify-between gap-2">
-                <span className="min-w-0">
-                  {rotulo && <span className="block text-xs text-[var(--text-secondary)] truncate">{rotulo}</span>}
-                  <span className="block text-sm font-semibold tabular-nums text-[var(--text-main)]">{fmtBRL(v.preco)}</span>
-                </span>
-                {!v.disponivel ? (
-                  <span className="text-xs font-semibold text-[var(--text-muted)]">Esgotado</span>
-                ) : q > 0 ? (
-                  <Qtd valor={q} max={v.maximo} nome={v.nome} onMenos={() => definirQtd(v.id, q - 1, v.maximo)} onMais={() => definirQtd(v.id, q + 1, v.maximo)} />
-                ) : (
-                  <button type="button" onClick={() => definirQtd(v.id, 1, v.maximo)} aria-label={`Pôr ${v.nome} na sacola`} className="w-11 h-11 shrink-0 rounded-lg grid place-items-center bg-[var(--primary)] text-[var(--text-on-primary)]">
-                    <Plus size={18} />
-                  </button>
-                )}
-              </div>
-            );
-          })}
-        </div>
-      </div>
-    </li>
-  );
-
   return (
-    <VisualPublico aparencia={ap} className="pb-28">
-      <div className="max-w-3xl mx-auto px-4 pt-6">
-        <header className="flex items-center gap-3">
-          {negocio.logo
-            ? <img src={negocio.logo} alt="" className="w-12 h-12 rounded-xl object-cover" />
-            : <div className="w-12 h-12 rounded-xl grid place-items-center bg-[var(--primary)] text-[var(--text-on-primary)] font-bold" aria-hidden="true">{negocio.nome.slice(0, 2).toUpperCase()}</div>}
-          <div className="min-w-0">
-            <h1 className="text-xl font-semibold tracking-tight text-[var(--text-main)] truncate">{ap.titulo || negocio.nome}</h1>
-            <p className="text-sm text-[var(--text-muted)] first-letter:uppercase">{textoEntrega}</p>
+    <VisualPublico aparencia={{ ...ap, capa: null }} className="pb-24">
+      {abertura && ap.capa && <Abertura negocio={negocio} ap={ap} onEntrar={entrar} />}
+      <BarraLoja
+        negocio={negocio}
+        ap={ap}
+        qtdItens={qtdItens}
+        onSacola={() => { setTela('sacola'); window.scrollTo(0, 0); }}
+        onInicio={() => { setTela('loja'); window.scrollTo({ top: 0, behavior: 'smooth' }); }}
+        categorias={loja.categorias}
+        onCategoria={irPara}
+        mostrarCategorias={tela === 'loja'}
+      />
+      {tela === 'loja' && (
+        <>
+          <div className="max-w-3xl mx-auto px-4">
+            <p className="pt-3 text-xs text-[var(--text-muted)] first-letter:uppercase">{textoEntrega}</p>
+            <Apresentacao aparencia={ap.capa ? { ...ap, apresentacao: '' } : ap} />
           </div>
-        </header>
-        {tela === 'loja' && <Apresentacao aparencia={ap} />}
-
-        {tela === 'loja' && (
-          <>
-            {loja.categorias.length > 1 && (
-              <nav aria-label="Categorias" className="flex gap-2 overflow-x-auto mt-5 pb-1 -mx-4 px-4">
-                {['', ...loja.categorias].map((c) => (
-                  <button
-                    key={c || 'tudo'}
-                    type="button"
-                    aria-pressed={categoria === c}
-                    onClick={() => setCategoria(c)}
-                    className={clsx(
-                      'shrink-0 min-h-11 px-4 rounded-full border text-sm font-semibold',
-                      categoria === c ? 'bg-[var(--primary)] text-[var(--text-on-primary)] border-[var(--primary)]' : 'bg-[var(--bg-card)] text-[var(--text-secondary)] border-[var(--border-strong)]',
-                    )}
-                  >
-                    {c || 'Tudo'}
-                  </button>
-                ))}
-              </nav>
-            )}
-
-            {visiveis.length === 0 ? (
-              <p className="text-sm text-[var(--text-muted)] mt-10 text-center">Nenhum produto disponível agora.</p>
-            ) : (
-              <>
-                {destaques.length > 0 && (
-                  <section className="mt-5">
-                    <h2 className="text-sm font-semibold text-[var(--text-main)] mb-2">Destaques</h2>
-                    <ul className="flex gap-3 overflow-x-auto pb-1 -mx-4 px-4 snap-x">
-                      {destaques.map((p) => cartao(p, false, 'w-44 sm:w-52 shrink-0 snap-start'))}
-                    </ul>
-                  </section>
-                )}
-                <ul className={clsx('gap-3 mt-4', ap.layout === 'lista' ? 'flex flex-col' : clsx('grid', GRADE[ap.layout] || GRADE.grade3))}>
-                  {visiveis.map((p) => cartao(p, ap.layout === 'lista'))}
-                </ul>
-              </>
-            )}
-          </>
-        )}
-
+          <Vitrine loja={loja} ap={ap} sacola={sacola} ordenar={ordenar} onAbrir={setAberto} onAdicionar={(v) => definirQtd(v.id, (sacola[v.id] || 0) + 1, v.maximo)} />
+        </>
+      )}
+      {aberto && <DetalheProduto p={aberto} sacola={sacola} onFechar={() => setAberto(null)} onDefinir={definirQtd} />}
+      <div className="max-w-3xl mx-auto px-4">
         {tela === 'sacola' && (
           <form onSubmit={enviar} className="mt-5 space-y-5" noValidate>
             <button type="button" onClick={() => setTela('loja')} className="inline-flex items-center gap-1 min-h-11 text-sm font-semibold text-[var(--text-secondary)]">
@@ -334,17 +265,13 @@ export default function LojaPage() {
         )}
       </div>
 
-      {tela === 'loja' && (
-        <div className="fixed bottom-0 inset-x-0 p-3 bg-[var(--bg-app)] border-t border-[var(--border-main)]">
-          <div className="max-w-3xl mx-auto">
-            {qtdItens > 0 ? (
-              <Button size="lg" fullWidth icon={ShoppingBag} onClick={() => { setTela('sacola'); window.scrollTo(0, 0); }}>
-                Ver sacola · {qtdItens} {qtdItens === 1 ? 'item' : 'itens'} · {fmtBRL(subtotal)}
-              </Button>
-            ) : (
-              <p className="text-center text-sm text-[var(--text-muted)] py-3">Toque no + para montar o pedido</p>
-            )}
-          </div>
+      {tela === 'loja' && qtdItens > 0 && !aberto && (
+        <div className="fixed bottom-0 inset-x-0 z-20 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+          <button type="button" onClick={() => { setTela('sacola'); window.scrollTo(0, 0); }}
+            className="max-w-md mx-auto w-full flex items-center justify-between gap-3 min-h-12 px-5 rounded-full bg-[var(--primary)] text-[var(--text-on-primary)] shadow-lg text-sm font-semibold">
+            <span className="inline-flex items-center gap-2"><ShoppingBag size={18} /> Ver sacola · {qtdItens} {qtdItens === 1 ? 'item' : 'itens'}</span>
+            <span className="tabular-nums">{fmtBRL(subtotal)}</span>
+          </button>
         </div>
       )}
     </VisualPublico>

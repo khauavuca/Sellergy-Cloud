@@ -3,13 +3,13 @@
 // Prévia ao vivo ao lado; salva em /aparencia/:tipo.
 import { useEffect, useMemo, useState } from 'react';
 import clsx from 'clsx';
-import { Save, ExternalLink, Upload, Trash2, Loader2, ImageOff, Plus, Store, CalendarDays } from 'lucide-react';
+import { Save, ExternalLink, Upload, Trash2, Loader2, ImageOff, Plus, Store, CalendarDays, ShoppingBag } from 'lucide-react';
 import api from '../../services/api';
 import catalogoService from '../../services/catalogoService';
 import { reduzirImagem } from '../../utils/reduzirImagem';
 import { Button, Input, Select, Switch, Textarea, Painel } from '../ui';
 import VisualPublico, { Apresentacao } from '../visual/VisualPublico';
-import { FONTES } from '../visual/temaPublico';
+import { FONTES, useFonteGoogle } from '../visual/temaPublico';
 
 const CORES_PRONTAS = ['#136f4d', '#111827', '#4f24eb', '#be123c', '#c2410c', '#b45309', '#0e7490', '#7c3aed', '#db2777', '#57534e'];
 const FUNDOS_PRONTOS = ['', '#ffffff', '#faf7f2', '#f4f1ea', '#f1f5f9', '#fdf2f8', '#0a0a0a', '#111827'];
@@ -60,7 +60,65 @@ function SeletorCor({ valor, onChange, prontas, rotulo, permitirPadrao }) {
   );
 }
 
+function PreviaLoja({ ap, nome, logo, produtos }) {
+  const fonte = FONTES[ap.fonteNome] || FONTES.padrao;
+  const foto = { quadrada: 'aspect-square', retrato: 'aspect-[4/5]', paisagem: 'aspect-[4/3]' }[ap.fotos] || 'aspect-[4/5]';
+  const lista = produtos.length ? produtos : [{ id: 'a', nome: 'Produto', categoria: 'Novidades', preco: 59.9 }, { id: 'b', nome: 'Produto', categoria: 'Novidades', preco: 89.9 }, { id: 'c', nome: 'Produto', categoria: 'Mais vendidos', preco: 39.9 }];
+  const cats = [...new Set(lista.map((p) => p.categoria))];
+  const [capa, setCapa] = useState(true);
+  useFonteGoogle(fonte.google);
+  const titulo = ap.titulo || nome || 'Sua loja';
+  const logoEl = (t) => (logo ? <img src={logo} alt="" className={clsx(t, 'rounded-lg object-cover')} /> : <span className={clsx(t, 'rounded-lg bg-[var(--primary)] text-[var(--text-on-primary)] grid place-items-center text-[10px] font-bold')}>{(nome || 'LO').slice(0, 2).toUpperCase()}</span>);
+  return (
+    <div className="relative rounded-[28px] border-[6px] border-neutral-900 overflow-hidden h-[600px] w-full max-w-[320px] mx-auto">
+      <VisualPublico aparencia={{ ...ap, capa: null }} className="!min-h-full h-full overflow-y-auto">
+        {ap.capa && capa && (
+          <div className="absolute inset-0 z-20 flex flex-col text-white bg-[var(--primary)]">
+            <img src={ap.capa} alt="" className="absolute inset-0 w-full h-full object-cover" />
+            <div className="absolute inset-0 bg-gradient-to-b from-black/10 via-black/20 to-black/70" />
+            <div className="relative flex-1 flex flex-col items-center justify-center gap-2 text-center px-4">
+              {logoEl('w-14 h-14')}
+              <p className="text-2xl" style={fonte.familia ? { fontFamily: fonte.familia } : undefined}>{titulo}</p>
+              {ap.apresentacao && <p className="text-[11px] text-white/85 line-clamp-3">{ap.apresentacao}</p>}
+            </div>
+            <button type="button" onClick={() => setCapa(false)} className="relative m-4 py-2.5 rounded-full bg-white text-neutral-900 text-sm font-semibold">{ap.textoEntrar || 'Entrar na loja'}</button>
+          </div>
+        )}
+        <div className="sticky top-0 z-10 bg-[color-mix(in_srgb,var(--bg-app)_88%,transparent)] backdrop-blur border-b border-[var(--border-main)]">
+          <div className="flex items-center gap-2 px-3 h-11">
+            {logoEl('w-7 h-7')}
+            <span className="flex-1 truncate text-sm" style={fonte.familia ? { fontFamily: fonte.familia } : { fontWeight: 600 }}>{titulo}</span>
+            <ShoppingBag size={16} />
+          </div>
+          {cats.length > 1 && <div className="flex gap-1 px-3 pb-2 overflow-hidden">{cats.map((c) => <span key={c} className="shrink-0 px-2 py-0.5 rounded-full bg-[var(--bg-subtle)] text-[10px] text-[var(--text-secondary)]">{c}</span>)}</div>}
+        </div>
+        {cats.map((c) => (
+          <div key={c} className="mt-3">
+            {ap.banners?.[c]
+              ? <div className="relative mx-3 rounded-xl overflow-hidden aspect-[16/5]"><img src={ap.banners[c]} alt="" className="w-full h-full object-cover" /><span className="absolute left-2 bottom-1.5 text-white text-xs font-semibold drop-shadow">{c}</span></div>
+              : <p className="px-3 text-xs font-semibold">{c}</p>}
+            <div className="flex gap-2 px-3 mt-2 overflow-hidden">
+              {lista.filter((p) => p.categoria === c).map((p) => (
+                <div key={p.id} className="w-[42%] shrink-0">
+                  <div className={clsx('relative rounded-xl overflow-hidden bg-[var(--bg-subtle)]', foto)}>
+                    {p.imagemUrl ? <img src={p.imagemUrl} alt="" className="w-full h-full object-cover" /> : <ImageOff size={14} className="absolute inset-0 m-auto text-[var(--text-muted)]" />}
+                    <span className="absolute right-1 bottom-1 w-6 h-6 rounded-full bg-white/95 text-neutral-900 grid place-items-center shadow"><Plus size={12} /></span>
+                  </div>
+                  <p className="text-[10px] truncate mt-1">{p.nome}</p>
+                  <p className="text-[11px] font-semibold">R$ {Number(p.preco || 0).toFixed(2).replace('.', ',')}</p>
+                </div>
+              ))}
+            </div>
+          </div>
+        ))}
+        {ap.capa && !capa && <button type="button" onClick={() => setCapa(true)} className="m-3 text-[11px] underline text-[var(--text-muted)]">Ver a capa de novo</button>}
+      </VisualPublico>
+    </div>
+  );
+}
+
 function Previa({ tipo, ap, nome, logo, produtos }) {
+  if (tipo === 'loja') return <PreviaLoja ap={ap} nome={nome} logo={logo} produtos={produtos} />;
   const exemplo = produtos.length ? produtos.slice(0, 4) : [{ id: 'a', nome: 'Produto exemplo', preco: 59.9 }, { id: 'b', nome: 'Outro produto', preco: 89.9 }, { id: 'c', nome: 'Mais um', preco: 39.9 }];
   const destaques = (ap.destaques || []).map((id) => produtos.find((p) => p.id === id)).filter(Boolean);
   const lista = ap.layout === 'lista';
@@ -145,7 +203,8 @@ export default function BlocoVisual({ temLoja, temAgenda, slug, nome, logo, pode
     catalogoService.listar().then((r) => {
       const lista = Array.isArray(r) ? r : r?.produtos || r?.dados || [];
       setProdutos(lista.filter((p) => !p.tipo || p.tipo === 'FISICO').map((p) => ({
-        id: p.id, nome: p.nome, imagemUrl: p.imagemUrl || null,
+        id: p.id, nome: p.nome, categoria: p.categoria?.nome || 'Outros',
+        imagemUrl: p.imagemUrl || (p.variacoes || []).find((v) => v.imagemUrl)?.imagemUrl || null,
         preco: Math.min(...(p.variacoes || []).map((v) => Number(v.preco) || 0).filter((x) => x > 0), Infinity) || 0,
       })).map((p) => ({ ...p, preco: Number.isFinite(p.preco) ? p.preco : 0 })));
     }).catch(() => {});
@@ -156,10 +215,39 @@ export default function BlocoVisual({ temLoja, temAgenda, slug, nome, logo, pode
   const set = (m) => setAp((a) => ({ ...a, ...m }));
   const erro = (c, t) => (campos.includes(c) ? t : undefined);
 
+  const [subindo, setSubindo] = useState('');
+  // Sobe pro storage e devolve a URL (capa e banners nao pesam no banco).
+  const enviarImagem = async (arquivo, chave) => {
+    if (!arquivo) return null;
+    if (!arquivo.type?.startsWith('image/') || arquivo.type === 'image/svg+xml') { toast?.error?.('Use uma imagem PNG, JPG ou WEBP.'); return null; }
+    setSubindo(chave);
+    try {
+      const fd = new FormData();
+      fd.append('imagem', arquivo);
+      const r = await api.post('/aparencia/imagem', fd, { headers: { 'Content-Type': 'multipart/form-data' } });
+      return r.data.url;
+    } catch (e) {
+      toast?.error?.(e.response?.data?.erro || 'Não foi possível enviar a imagem.');
+      return null;
+    } finally {
+      setSubindo('');
+    }
+  };
   const enviarCapa = async (arquivo) => {
     if (!arquivo) return;
-    try { set({ capa: await reduzirImagem(arquivo, { lado: 1400 }) }); } catch (e) { toast?.error?.(e.message); }
+    if (tipo !== 'loja') {
+      try { set({ capa: await reduzirImagem(arquivo, { lado: 1400 }) }); } catch (e) { toast?.error?.(e.message); }
+      return;
+    }
+    const url = await enviarImagem(arquivo, 'capa');
+    if (url) set({ capa: url });
   };
+  const enviarBanner = async (cat, arquivo) => {
+    const url = await enviarImagem(arquivo, 'banner:' + cat);
+    if (url) setAp((a) => ({ ...a, banners: { ...(a.banners || {}), [cat]: url } }));
+  };
+  const tirarBanner = (cat) => setAp((a) => { const b = { ...(a.banners || {}) }; delete b[cat]; return { ...a, banners: b }; });
+  const categorias = [...new Set(produtos.map((p) => p.categoria))].sort((a, b) => a.localeCompare(b, 'pt-BR'));
 
   const salvar = async () => {
     setSalvando(true);
@@ -227,18 +315,33 @@ export default function BlocoVisual({ temLoja, temAgenda, slug, nome, logo, pode
 
             <section className="space-y-5">
               <h3 className="text-xs font-bold uppercase tracking-wide text-[var(--text-muted)]">Capa e apresentação</h3>
-              <Campo titulo="Imagem de capa" dica="Faixa no topo da página. Use uma imagem larga (ex.: 1400×500).">
-                {ap.capa && <img src={ap.capa} alt="Capa atual" className="w-full h-28 object-cover rounded-xl border border-[var(--border-main)]" />}
+              <Campo titulo={tipo === 'loja' ? 'Capa de abertura' : 'Imagem de capa'}
+                dica={tipo === 'loja' ? 'Tela cheia que aparece ao abrir a loja, com o logo, o nome e o botão de entrar. Use uma foto em pé (ex.: 1080×1920).' : 'Faixa no topo da página. Use uma imagem larga (ex.: 1400×500).'}>
+                {ap.capa && <img src={ap.capa} alt="Capa atual" className={clsx('object-cover rounded-xl border border-[var(--border-main)]', tipo === 'loja' ? 'w-28 aspect-[9/16]' : 'w-full h-28')} />}
                 <div className="flex flex-wrap gap-2">
                   <label className="inline-flex items-center gap-2 min-h-10 px-3 rounded-lg border border-[var(--border-strong)] text-sm font-semibold cursor-pointer">
-                    <Upload size={16} />{ap.capa ? 'Trocar capa' : 'Enviar capa'}
+                    {subindo === 'capa' ? <Loader2 size={16} className="animate-spin" /> : <Upload size={16} />}{ap.capa ? 'Trocar capa' : 'Enviar capa'}
                     <input type="file" accept="image/png,image/jpeg,image/webp" className="sr-only" onChange={(e) => { enviarCapa(e.target.files?.[0]); e.target.value = ''; }} />
                   </label>
                   {ap.capa && <Button variant="ghost" size="sm" icon={Trash2} onClick={() => set({ capa: null })}>Tirar capa</Button>}
                 </div>
-                {ap.capa && <Opcoes rotulo="Altura da capa" valor={ap.alturaCapa} onChange={(v) => set({ alturaCapa: v })} opcoes={[{ v: 'baixa', r: 'Baixa' }, { v: 'media', r: 'Média' }, { v: 'alta', r: 'Alta' }]} />}
+                {tipo === 'loja' && ap.capa && <Input label="Texto do botão da capa" maxLength={24} placeholder="Entrar na loja" value={ap.textoEntrar} onChange={(e) => set({ textoEntrar: e.target.value })} />}
+                {tipo !== 'loja' && ap.capa && <Opcoes rotulo="Altura da capa" valor={ap.alturaCapa} onChange={(v) => set({ alturaCapa: v })} opcoes={[{ v: 'baixa', r: 'Baixa' }, { v: 'media', r: 'Média' }, { v: 'alta', r: 'Alta' }]} />}
                 {erro('capa', true) && <p className="text-xs text-[var(--danger-text)]">Imagem inválida ou grande demais.</p>}
               </Campo>
+              {tipo === 'loja' && (
+                <Campo titulo="Fonte do nome da loja" dica="Usada no topo da loja e na capa.">
+                  <div className="flex flex-wrap gap-2">
+                    {Object.entries(FONTES).map(([v, f]) => (
+                      <button key={v} type="button" aria-pressed={ap.fonteNome === v} onClick={() => set({ fonteNome: v })}
+                        className={clsx('min-h-11 px-3 rounded-lg border text-base', ap.fonteNome === v ? 'border-[var(--primary)] text-[var(--primary)]' : 'border-[var(--border-main)] text-[var(--text-secondary)]')}
+                        style={f.familia ? { fontFamily: f.familia } : undefined}>
+                        {(ap.titulo || nome || 'Sua loja').slice(0, 18)}
+                      </button>
+                    ))}
+                  </div>
+                </Campo>
+              )}
               <Input label="Nome no topo (opcional)" placeholder={nome || 'Nome do negócio'} maxLength={60} value={ap.titulo} onChange={(e) => set({ titulo: e.target.value })} hint="Vazio usa o nome da marca." />
               <Textarea label="Texto de boas-vindas" rows={3} maxLength={280} placeholder={tipo === 'loja' ? 'Ex.: Moda feminina com entrega em todo o Brasil.' : 'Ex.: Atendimento com hora marcada, sem fila.'} value={ap.apresentacao} onChange={(e) => set({ apresentacao: e.target.value })} />
               <div className="grid sm:grid-cols-2 gap-3">
@@ -250,10 +353,27 @@ export default function BlocoVisual({ temLoja, temAgenda, slug, nome, logo, pode
             {tipo === 'loja' && (
               <section className="space-y-5">
                 <h3 className="text-xs font-bold uppercase tracking-wide text-[var(--text-muted)]">Produtos</h3>
-                <Campo titulo="Como mostrar"><Opcoes rotulo="Layout" valor={ap.layout} onChange={(v) => set({ layout: v })} opcoes={[{ v: 'grade2', r: '2 por linha' }, { v: 'grade3', r: '3 por linha' }, { v: 'grade4', r: '4 por linha' }, { v: 'lista', r: 'Lista' }]} /></Campo>
-                {ap.layout !== 'lista' && (
-                  <Campo titulo="Formato das fotos"><Opcoes rotulo="Fotos" valor={ap.fotos} onChange={(v) => set({ fotos: v })} opcoes={[{ v: 'quadrada', r: 'Quadrada' }, { v: 'retrato', r: 'Em pé (roupas)' }, { v: 'paisagem', r: 'Deitada' }]} /></Campo>
-                )}
+                <Campo titulo="Banners das categorias" dica="Uma faixa larga em cima de cada categoria (ex.: 1600×500). Sem banner, aparece só o nome.">
+                  {categorias.length === 0 ? <p className="text-xs text-[var(--text-muted)]">Cadastre produtos com categoria para pôr banners.</p> : (
+                    <div className="space-y-2">
+                      {[...(ap.destaques?.length ? ['Destaques'] : []), ...categorias].map((cat) => {
+                        const b = ap.banners?.[cat];
+                        return (
+                          <div key={cat} className="flex items-center gap-3 p-2 rounded-xl border border-[var(--border-main)]">
+                            <div className="w-24 aspect-[16/5] rounded-lg overflow-hidden bg-[var(--bg-subtle)] shrink-0">{b && <img src={b} alt="" className="w-full h-full object-cover" />}</div>
+                            <span className="flex-1 min-w-0 truncate text-sm text-[var(--text-main)]">{cat}</span>
+                            <label className="inline-flex items-center gap-1.5 min-h-9 px-2.5 rounded-lg border border-[var(--border-strong)] text-xs font-semibold cursor-pointer">
+                              {subindo === 'banner:' + cat ? <Loader2 size={14} className="animate-spin" /> : <Upload size={14} />}{b ? 'Trocar' : 'Enviar'}
+                              <input type="file" accept="image/png,image/jpeg,image/webp" className="sr-only" onChange={(e) => { enviarBanner(cat, e.target.files?.[0]); e.target.value = ''; }} />
+                            </label>
+                            {b && <button type="button" onClick={() => tirarBanner(cat)} aria-label={'Tirar banner de ' + cat} className="w-9 h-9 grid place-items-center rounded-lg text-[var(--text-muted)] hover:bg-[var(--bg-subtle)]"><Trash2 size={15} /></button>}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </Campo>
+                <Campo titulo="Formato das fotos"><Opcoes rotulo="Fotos" valor={ap.fotos} onChange={(v) => set({ fotos: v })} opcoes={[{ v: 'retrato', r: 'Em pé (roupas)' }, { v: 'quadrada', r: 'Quadrada' }, { v: 'paisagem', r: 'Deitada' }]} /></Campo>
                 <Select label="Ordem" value={ap.ordem} onChange={(e) => set({ ordem: e.target.value })}
                   options={[{ value: 'nome', label: 'Nome (A a Z)' }, { value: 'menorPreco', label: 'Menor preço primeiro' }, { value: 'maiorPreco', label: 'Maior preço primeiro' }, { value: 'recentes', label: 'Mais novos primeiro' }]} />
                 {vitrine && [

@@ -1,21 +1,13 @@
 // Moldura das paginas publicas (loja e agenda): aplica tema, fonte e cantos,
 // e mostra aviso, capa e apresentacao configurados em Configuracoes.
-import { useEffect } from 'react';
 import { MapPin, AtSign } from 'lucide-react';
 import clsx from 'clsx';
-import { temaPublico, ALTURA_CAPA, COR_AVISO } from './temaPublico';
+import { temaPublico, ALTURA_CAPA, COR_AVISO, useFonteGoogle } from './temaPublico';
 
 export default function VisualPublico({ aparencia = {}, className, children }) {
   const t = temaPublico(aparencia);
 
-  useEffect(() => {
-    if (!t.fonteGoogle) return undefined;
-    const link = document.createElement('link');
-    link.rel = 'stylesheet';
-    link.href = `https://fonts.googleapis.com/css2?family=${t.fonteGoogle}&display=swap`;
-    document.head.appendChild(link);
-    return () => link.remove();
-  }, [t.fonteGoogle]);
+  useFonteGoogle(t.fonteGoogle);
 
   return (
     <div data-visual="" className={clsx(t.classe, 'min-h-screen bg-[var(--bg-app)] text-[var(--text-main)]', className)} style={t.estilo}>

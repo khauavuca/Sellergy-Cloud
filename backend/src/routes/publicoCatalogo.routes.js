@@ -207,7 +207,8 @@ roteador.get('/:slug', limitadorLeitura, async (req, res) => {
         descricao: config.mostrarDescricao ? p.descricao || null : null,
         categoria: p.categoria?.nome || 'Outros',
         criadoEm: p.criadoEm,
-        imagemUrl: config.mostrarFoto ? p.imagemUrl || null : null,
+        imagemUrl: config.mostrarFoto ? p.imagemUrl || variacoes.find((v) => v.imagemUrl)?.imagemUrl || null : null,
+        fotos: config.mostrarFoto ? [...new Set([p.imagemUrl, ...variacoes.map((v) => v.imagemUrl)].filter(Boolean))].slice(0, 8) : [],
         variacoes: config.mostrarFoto ? variacoes : variacoes.map((v) => ({ ...v, imagemUrl: null })),
       });
     }

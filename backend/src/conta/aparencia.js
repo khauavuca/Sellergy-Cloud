@@ -8,6 +8,22 @@ const opcao = (v, lista, padrao) => (lista.includes(v) ? v : padrao);
 const texto = (v, max) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, max) : '');
 const textoLongo = (v, max) => (typeof v === 'string' ? v.replace(/\r/g, '').trim().slice(0, max) : '');
 
+const FONTES_OK = ['padrao', 'elegante', 'moderna', 'arredondada', 'classica', 'manuscrita', 'luxo'];
+
+/** { 'Nome da categoria': url } — ate 30 banners, so imagem valida. */
+function bannersLimpos(b, campos) {
+  const saida = {};
+  if (!b || typeof b !== 'object' || Array.isArray(b)) return saida;
+  for (const [cat, url] of Object.entries(b).slice(0, 30)) {
+    const nome = texto(cat, 60);
+    if (!nome || !url) continue;
+    const v = validarImagem(url);
+    if (v.erro) { campos.push('banners'); continue; }
+    saida[nome] = v.valor;
+  }
+  return saida;
+}
+
 const PADRAO = {
   tema: 'claro',
   corPrincipal: null,
@@ -30,6 +46,9 @@ const PADRAO = {
   ordem: 'nome',
   destaques: [],
   mostrarCategoria: true,
+  fonteNome: 'padrao',
+  textoEntrar: '',
+  banners: {},
   // so agenda
   mostrarDuracao: true,
 };
@@ -56,7 +75,7 @@ function normalizarAparencia(tipo, e = {}) {
     tema: opcao(e.tema, ['claro', 'escuro'], PADRAO.tema),
     corPrincipal: cor(e.corPrincipal, 'corPrincipal'),
     corFundo: cor(e.corFundo, 'corFundo'),
-    fonte: opcao(e.fonte, ['padrao', 'elegante', 'moderna', 'arredondada', 'classica'], PADRAO.fonte),
+    fonte: opcao(e.fonte, FONTES_OK, PADRAO.fonte),
     cantos: opcao(e.cantos, ['retos', 'suaves', 'redondos'], PADRAO.cantos),
     capa: capa.erro ? null : capa.valor,
     alturaCapa: opcao(e.alturaCapa, ['baixa', 'media', 'alta'], PADRAO.alturaCapa),
@@ -76,6 +95,9 @@ function normalizarAparencia(tipo, e = {}) {
       ordem: opcao(e.ordem, ['nome', 'menorPreco', 'maiorPreco', 'recentes'], PADRAO.ordem),
       destaques: Array.isArray(e.destaques) ? [...new Set(e.destaques.filter((x) => typeof x === 'string' && x.length <= 64))].slice(0, 12) : [],
       mostrarCategoria: e.mostrarCategoria !== false,
+      fonteNome: opcao(e.fonteNome, FONTES_OK, PADRAO.fonteNome),
+      textoEntrar: texto(e.textoEntrar, 24),
+      banners: bannersLimpos(e.banners, campos),
     });
   } else {
     dados.mostrarDuracao = e.mostrarDuracao !== false;

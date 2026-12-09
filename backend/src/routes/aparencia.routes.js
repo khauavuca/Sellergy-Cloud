@@ -5,12 +5,29 @@ const express = require('express');
 const prisma = require('../prisma');
 const middlewareAutenticacao = require('../middlewares/auth.middleware');
 const { requerTenant, requerPapelPrivilegiado } = require('../middlewares/permissoes.middleware');
+const crypto = require('crypto');
 const { TIPOS, normalizarAparencia, aparenciaPublica } = require('../conta/aparencia');
+const { uploadSeguro } = require('../seguranca/uploadSeguro');
+const { aceitarUmaImagem, extensaoDeMime } = require('../middlewares/upload.middleware');
+const { upload } = require('../storage/minio');
 
 const roteador = express.Router();
 roteador.use(middlewareAutenticacao, requerTenant);
 
 const COLUNA = { loja: 'aparenciaLoja', agenda: 'aparenciaAgenda' };
+
+// Capa e banners vao pro storage (o JSON guarda so a URL).
+roteador.post('/imagem', requerPapelPrivilegiado, aceitarUmaImagem('imagem'), uploadSeguro('imagem'), async (req, res) => {
+  try {
+    if (!req.file) return res.status(400).json({ erro: 'Envie uma imagem.' });
+    const key = `vitrine/${req.usuario.clienteId}/${crypto.randomBytes(8).toString('hex')}-${Date.now()}.${extensaoDeMime(req.file.mimetype)}`;
+    const url = await upload({ key, body: req.file.buffer, contentType: req.file.mimetype });
+    return res.status(201).json({ url });
+  } catch (e) {
+    console.error('[aparencia/imagem]', e);
+    return res.status(500).json({ erro: 'Erro ao enviar a imagem.' });
+  }
+});
 
 roteador.get('/:tipo', async (req, res) => {
   const { tipo } = req.params;

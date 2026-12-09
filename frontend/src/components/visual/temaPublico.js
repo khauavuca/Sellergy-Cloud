@@ -7,7 +7,25 @@ export const FONTES = {
   arredondada: { rotulo: 'Arredondada', familia: "'Nunito', system-ui, sans-serif", google: 'Nunito:wght@400;600;700' },
   elegante: { rotulo: 'Elegante', familia: "'Playfair Display', Georgia, serif", google: 'Playfair+Display:wght@400;600;700' },
   classica: { rotulo: 'Clássica', familia: "'Lora', Georgia, serif", google: 'Lora:wght@400;600;700' },
+  luxo: { rotulo: 'Luxo', familia: "'Cormorant Garamond', Georgia, serif", google: 'Cormorant+Garamond:wght@500;600;700' },
+  manuscrita: { rotulo: 'Manuscrita', familia: "'Dancing Script', cursive", google: 'Dancing+Script:wght@500;700' },
 };
+
+import { useEffect } from 'react';
+
+/** Carrega a fonte do Google uma vez (nome no formato da URL css2). */
+export function useFonteGoogle(google) {
+  useEffect(() => {
+    if (!google) return undefined;
+    const href = `https://fonts.googleapis.com/css2?family=${google}&display=swap`;
+    if (document.querySelector(`link[href="${href}"]`)) return undefined;
+    const link = document.createElement('link');
+    link.rel = 'stylesheet';
+    link.href = href;
+    document.head.appendChild(link);
+    return () => link.remove();
+  }, [google]);
+}
 
 const RAIOS = { retos: '4px', suaves: null, redondos: '22px' };
 
