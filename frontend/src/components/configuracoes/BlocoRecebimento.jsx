@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import clsx from 'clsx';
-import { Lock, CheckCircle2, ExternalLink, Pencil } from 'lucide-react';
+import { Lock, CheckCircle2, ExternalLink, Pencil, ArrowRight } from 'lucide-react';
 import pagamentosService from '../../services/pagamentosService';
 import { Button, Input, Badge, Switch, Painel } from '../ui';
 
@@ -112,21 +112,80 @@ export default function BlocoRecebimento({ toast }) {
   };
 
   const ligado = salvo.provedor && salvo.ativo;
+  // Já tem conta conectada: mostra só o resumo. Os passos aparecem ao trocar.
+  const conectado = !!salvo.provedor && comChave.includes(salvo.provedor) && provedor === salvo.provedor && !editando;
+
+  const alternarCobranca = async (v) => {
+    setAtivo(v);
+    setSalvando(true);
+    try {
+      const r = await pagamentosService.salvarConfig({ provedor: salvo.provedor, ativo: v, chave: '' });
+      setSalvo({ provedor: r.provedor, ativo: !!r.ativo });
+      toast.success(v ? 'Cobranças ligadas.' : 'Cobranças pausadas.');
+    } catch (e) {
+      setAtivo(!v);
+      toast.error(e.response?.data?.erro || 'Não deu pra salvar. Tente de novo.');
+    } finally {
+      setSalvando(false);
+    }
+  };
+
+  const cancelarTroca = () => {
+    setEditando(false);
+    setChave('');
+    setErroChave(null);
+    setProvedor(salvo.provedor);
+    setAtivo(salvo.ativo);
+  };
+
+  const titulo = (n, texto) => (
+    <p className="m-0 mb-2 flex items-center gap-2 text-[13px] font-semibold text-[var(--text-main)]">
+      <span className="inline-flex items-center justify-center w-5 h-5 rounded-full bg-[var(--bg-subtle)] text-[11px] text-[var(--text-muted)]">{n}</span>
+      {texto}
+    </p>
+  );
 
   return (
     <Painel
       titulo="Pagamento (Pix)"
-      subtitulo="Conecte a conta onde você já recebe. O Pix das cobranças cai direto nela."
+      subtitulo="O Pix das cobranças cai direto na sua conta."
       acoes={ligado
-        ? <Badge variant="success" size="sm">{NOME_PROVEDOR[salvo.provedor]} ativo</Badge>
-        : <Badge variant="neutral" size="sm">Desligado</Badge>}
+        ? <Badge variant="success" size="sm">Ativo</Badge>
+        : <Badge variant="neutral" size="sm">{salvo.provedor ? 'Pausado' : 'Desligado'}</Badge>}
     >
       {carregando ? (
         <p className="m-0 text-sm text-[var(--text-muted)]">Carregando…</p>
+      ) : conectado ? (
+        <div className="flex flex-col gap-3">
+          <div className="flex flex-wrap items-center gap-3 p-4 rounded-[12px] border border-[var(--border-main)]">
+            <CheckCircle2 size={20} className="text-[var(--success-text)] flex-shrink-0" aria-hidden="true" />
+            <div className="flex-1 min-w-0">
+              <p className="m-0 text-sm font-semibold text-[var(--text-main)]">{NOME_PROVEDOR[salvo.provedor]} conectado</p>
+              <p className="m-0 mt-0.5 flex items-center gap-1.5 font-mono text-xs text-[var(--text-muted)]">
+                <Lock size={11} aria-hidden="true" /> <span className="truncate">{mascara}</span>
+              </p>
+            </div>
+            <Button variant="secondary" size="sm" icon={Pencil} onClick={() => setEditando(true)}>Trocar</Button>
+          </div>
+
+          <div className="flex items-center justify-between gap-3 p-4 rounded-[12px] border border-[var(--border-main)]">
+            <div className="min-w-0">
+              <p className="m-0 text-sm font-semibold text-[var(--text-main)]">Cobrar por Pix</p>
+              <p className="m-0 mt-0.5 text-xs text-[var(--text-muted)]">
+                {ativo ? 'Ligado. Dá pra pausar sem perder a chave.' : 'Pausado. Nenhuma cobrança nova é gerada.'}
+              </p>
+            </div>
+            <Switch checked={ativo} onChange={alternarCobranca} disabled={salvando} aria-label="Cobrar por Pix" />
+          </div>
+
+          <Link to="/app/pagamentos" className="self-start mt-1 inline-flex items-center gap-1 text-[13px] font-semibold text-[var(--primary)]">
+            Ver cobranças <ArrowRight size={14} aria-hidden="true" />
+          </Link>
+        </div>
       ) : (
-        <div className="flex flex-col gap-5">
+        <div className="flex flex-col gap-6">
           <div>
-            <p className="m-0 mb-2 text-[13px] font-semibold text-[var(--text-main)]">1. Onde você tem conta</p>
+            {titulo(1, 'Onde você tem conta')}
             <div className="grid gap-2" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))' }}>
               {PROVEDORES_PAGAMENTO.map((p) => {
                 const ativa = p.id === provedor;
@@ -156,34 +215,31 @@ export default function BlocoRecebimento({ toast }) {
 
           {info && travada && (
             <div>
-              <p className="m-0 mb-2 text-[13px] font-semibold text-[var(--text-main)]">2. {info.rotulo}</p>
+              {titulo(2, info.rotulo)}
               <div className="flex items-center gap-2">
                 <div className="flex-1 min-w-0 h-11 px-3 flex items-center gap-2 rounded-lg border border-[var(--border-main)] bg-[var(--bg-subtle)]">
                   <Lock size={13} className="text-[var(--text-muted)] flex-shrink-0" aria-hidden="true" />
                   <span className="font-mono text-[13px] text-[var(--text-main)] truncate" aria-label="Chave salva">{mascara}</span>
                 </div>
-                <Button variant="secondary" icon={Pencil} onClick={() => setEditando(true)} className="h-11">Editar</Button>
+                <Button variant="secondary" icon={Pencil} onClick={() => setEditando(true)} className="h-11">Trocar</Button>
               </div>
-              <p className="m-0 mt-2 text-xs text-[var(--text-muted)]">Chave salva e cifrada. Só o começo e o fim aparecem aqui.</p>
             </div>
           )}
 
           {info && !travada && (
             <div>
-              <p className="m-0 mb-2 text-[13px] font-semibold text-[var(--text-main)]">2. {temChaveSalva ? `Trocar o ${info.rotulo}` : `Cole o ${info.rotulo}`}</p>
-              <ol className="m-0 mb-3 pl-5 text-[13px] text-[var(--text-secondary)] flex flex-col gap-1">
-                {info.passos.map((t) => <li key={t}>{t}</li>)}
-              </ol>
-              <a href={info.link} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--primary)] mb-3">
-                Abrir o {info.nome} <ExternalLink size={12} aria-hidden="true" />
-              </a>
-              {temChaveSalva && (
-                <p className="m-0 mb-2 text-xs text-[var(--text-muted)]">
-                  Chave atual: <span className="font-mono text-[var(--text-main)]">{mascara}</span>
-                </p>
-              )}
+              {titulo(2, temChaveSalva ? `Novo ${info.rotulo}` : `Cole o ${info.rotulo}`)}
+              <details className="mb-3 rounded-lg bg-[var(--bg-subtle)] px-3 py-2 text-[13px] text-[var(--text-secondary)]">
+                <summary className="cursor-pointer font-semibold text-[var(--text-main)]">Onde acho a chave?</summary>
+                <ol className="m-0 mt-2 pl-5 flex flex-col gap-1">
+                  {info.passos.map((t) => <li key={t}>{t}</li>)}
+                </ol>
+                <a href={info.link} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 mt-2 text-xs font-semibold text-[var(--primary)]">
+                  Abrir o {info.nome} <ExternalLink size={12} aria-hidden="true" />
+                </a>
+              </details>
               <Input
-                label={temChaveSalva ? `Novo ${info.rotulo}` : info.rotulo}
+                label={info.rotulo}
                 type="password"
                 autoComplete="off"
                 value={chave}
@@ -191,31 +247,25 @@ export default function BlocoRecebimento({ toast }) {
                 placeholder={temChaveSalva ? mascara : info.exemplo}
                 error={erroChave || undefined}
               />
-              <div className="mt-2 flex items-center justify-between gap-2">
-                <p className="m-0 text-xs text-[var(--text-muted)] inline-flex items-center gap-1.5">
-                  <Lock size={11} aria-hidden="true" /> A chave fica cifrada e não aparece inteira de novo.
-                </p>
-                {temChaveSalva && (
-                  <Button variant="ghost" size="sm" onClick={() => { setEditando(false); setChave(''); setErroChave(null); }}>Cancelar</Button>
-                )}
-              </div>
+              <p className="m-0 mt-2 text-xs text-[var(--text-muted)] flex items-center gap-1.5">
+                <Lock size={11} aria-hidden="true" /> Fica cifrada. Depois só o começo e o fim aparecem.
+              </p>
             </div>
           )}
 
           {info && (
-            <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-[var(--border-subtle)]">
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-[var(--border-subtle)]">
               <label className="inline-flex items-center gap-2 text-[13px] text-[var(--text-secondary)]">
-                <Switch checked={ativo} onChange={setAtivo} aria-label="Cobranças ativas" />
-                3. Cobranças ativas
+                <Switch checked={ativo} onChange={setAtivo} aria-label="Cobrar por Pix" />
+                Cobrar por Pix
               </label>
-              <Button variant="primary" onClick={salvar} loading={salvando}>{chave.trim() ? 'Salvar e conferir' : 'Salvar'}</Button>
+              <div className="flex items-center gap-2">
+                {salvo.provedor && comChave.includes(salvo.provedor) && (
+                  <Button variant="ghost" onClick={cancelarTroca}>Cancelar</Button>
+                )}
+                <Button variant="primary" onClick={salvar} loading={salvando}>{chave.trim() ? 'Salvar e conferir' : 'Salvar'}</Button>
+              </div>
             </div>
-          )}
-
-          {ligado && (
-            <p className="m-0 text-xs text-[var(--text-muted)]">
-              Pronto pra cobrar. As cobranças ficam em <Link to="/app/pagamentos" className="font-semibold underline">Pagamentos</Link>.
-            </p>
           )}
         </div>
       )}
