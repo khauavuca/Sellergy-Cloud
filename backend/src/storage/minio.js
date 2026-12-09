@@ -217,8 +217,8 @@ async function transformarUrlsAssinadas(obj) {
   for (const [chave, valor] of Object.entries(obj)) {
     if ((chave === 'imagemUrl' || chave === 'capa') && typeof valor === 'string') {
       resultado[chave] = await assinarSeFor(valor);
-    } else if (chave === 'fotos' && Array.isArray(valor)) {
-      // Galeria do produto na loja online.
+    } else if ((chave === 'fotos' || chave === 'fotosExtras') && Array.isArray(valor)) {
+      // Galeria do produto (loja online e painel).
       resultado[chave] = await Promise.all(valor.map((u) => (typeof u === 'string' ? assinarSeFor(u) : u)));
     } else if (chave === 'banners' && valor && typeof valor === 'object' && !Array.isArray(valor)) {
       // Banners das categorias da loja: { categoria: url }.

@@ -243,6 +243,93 @@ roteador.post(
   }
 );
 
+// ==========================================
+// Galeria do PRODUTO (foto principal + extras)
+// ==========================================
+// A lista vista pelo painel e [imagemUrl, ...fotosExtras]: a posicao 0 e a
+// principal (capa na loja). Reordenar/apagar regrava os dois campos juntos.
+const MAX_FOTOS_PRODUTO = 8;
+const fotosDoProduto = (p) => [p.imagemUrl, ...(p.fotosExtras || [])].filter(Boolean);
+const gravarFotos = (id, lista) => prisma.produto.update({
+  where: { id },
+  data: { imagemUrl: lista[0] || null, fotosExtras: lista.slice(1, MAX_FOTOS_PRODUTO) },
+  select: { imagemUrl: true, fotosExtras: true },
+});
+const lerIndice = (txt, lista) => {
+  const i = Number.parseInt(txt, 10);
+  return Number.isInteger(i) && i >= 0 && i < lista.length && String(i) === String(txt) ? i : null;
+};
+
+roteador.get('/:produtoId/fotos', requerPermissao('CATALOGO', 'visualizar'), async (req, res) => {
+  try {
+    const produto = await produtoDoTenant(req.params.produtoId, req.usuario);
+    if (!produto) return res.status(404).json({ erro: 'Produto nao encontrado.' });
+    res.json({ fotos: fotosDoProduto(produto), maximo: MAX_FOTOS_PRODUTO });
+  } catch (erro) {
+    console.error('[catalogo/fotos/listar]', erro);
+    res.status(500).json({ erro: 'Erro ao carregar as fotos.' });
+  }
+});
+
+roteador.post(
+  '/:produtoId/fotos',
+  requerPermissao('CATALOGO', 'editar'),
+  aceitarUmaImagem('imagem'), uploadSeguro('imagem'),
+  async (req, res) => {
+    try {
+      if (!req.file) return res.status(400).json({ erro: 'Arquivo "imagem" obrigatorio.' });
+      const produto = await produtoDoTenant(req.params.produtoId, req.usuario);
+      if (!produto) return res.status(404).json({ erro: 'Produto nao encontrado.' });
+      const lista = fotosDoProduto(produto);
+      if (lista.length >= MAX_FOTOS_PRODUTO) {
+        return res.status(422).json({ erro: `O produto ja tem ${MAX_FOTOS_PRODUTO} fotos. Apague uma para enviar outra.` });
+      }
+      const ext = extensaoDeMime(req.file.mimetype);
+      const key = `produtos/${produto.clienteId}/${produto.id}-${Date.now()}.${ext}`;
+      const url = await upload({ key, body: req.file.buffer, contentType: req.file.mimetype });
+      const salvo = await gravarFotos(produto.id, [...lista, url]);
+      res.status(201).json({ fotos: fotosDoProduto(salvo), maximo: MAX_FOTOS_PRODUTO });
+    } catch (erro) {
+      console.error('[catalogo/fotos/enviar]', erro);
+      res.status(500).json({ erro: 'Erro ao enviar a foto.' });
+    }
+  }
+);
+
+// Vira a principal (vai pra posicao 0); as outras mantem a ordem.
+roteador.put('/:produtoId/fotos/:indice/principal', requerPermissao('CATALOGO', 'editar'), async (req, res) => {
+  try {
+    const produto = await produtoDoTenant(req.params.produtoId, req.usuario);
+    if (!produto) return res.status(404).json({ erro: 'Produto nao encontrado.' });
+    const lista = fotosDoProduto(produto);
+    const i = lerIndice(req.params.indice, lista);
+    if (i === null) return res.status(404).json({ erro: 'Foto nao encontrada.' });
+    const nova = [lista[i], ...lista.filter((_, k) => k !== i)];
+    const salvo = await gravarFotos(produto.id, nova);
+    res.json({ fotos: fotosDoProduto(salvo), maximo: MAX_FOTOS_PRODUTO });
+  } catch (erro) {
+    console.error('[catalogo/fotos/principal]', erro);
+    res.status(500).json({ erro: 'Erro ao trocar a foto principal.' });
+  }
+});
+
+roteador.delete('/:produtoId/fotos/:indice', requerPermissao('CATALOGO', 'editar'), async (req, res) => {
+  try {
+    const produto = await produtoDoTenant(req.params.produtoId, req.usuario);
+    if (!produto) return res.status(404).json({ erro: 'Produto nao encontrado.' });
+    const lista = fotosDoProduto(produto);
+    const i = lerIndice(req.params.indice, lista);
+    if (i === null) return res.status(404).json({ erro: 'Foto nao encontrada.' });
+    const salvo = await gravarFotos(produto.id, lista.filter((_, k) => k !== i));
+    const k = chaveDeUrl(lista[i]);
+    if (k) remover(k).catch((e) => console.error('[catalogo/fotos/remover]', e));
+    res.json({ fotos: fotosDoProduto(salvo), maximo: MAX_FOTOS_PRODUTO });
+  } catch (erro) {
+    console.error('[catalogo/fotos/apagar]', erro);
+    res.status(500).json({ erro: 'Erro ao apagar a foto.' });
+  }
+});
+
 roteador.delete('/:produtoId/imagem', requerPermissao('CATALOGO', 'editar'), async (req, res) => {
   try {
     const produto = await produtoDoTenant(req.params.produtoId, req.usuario);

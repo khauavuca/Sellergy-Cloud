@@ -18,6 +18,7 @@ import catalogoService from '../services/catalogoService';
 import { useAcaoTopo } from '../hooks/useAcaoTopo';
 import { AbasEstoque, BuscaEstoque } from '../components/estoque/NavEstoque';
 import LateralEstoque from '../components/estoque/LateralEstoque';
+import GaleriaFotosProduto from '../components/catalogo/GaleriaFotosProduto';
 
 // Abas da tela (slug da URL). A navegação entre elas fica nas pílulas do
 // topo do painel principal (AbasEstoque) e no menu lateral.
@@ -1079,13 +1080,17 @@ function ModalEditarVariacao({ isOpen, onClose, variacao, onSucesso }) {
   return (
     <Modal isOpen={isOpen} onClose={onClose} title="Editar produto" description={variacao.produto?.nome} size="lg">
       <form id="form-editar-produto" onSubmit={handleSubmit} className="space-y-4">
+        {variacao.produtoId && <GaleriaFotosProduto produtoId={variacao.produtoId} />}
         <div className="flex items-start gap-4">
-          <UploadImagem
-            imagemUrl={form.imagemUrl || null}
-            onUpload={handleUploadImagem}
-            onRemover={handleRemoverImagem}
-            tamanho="md"
-          />
+          <div>
+            <p className="text-xs font-semibold tracking-wide text-[var(--text-secondary)] mb-1.5">Foto desta versão</p>
+            <UploadImagem
+              imagemUrl={form.imagemUrl || null}
+              onUpload={handleUploadImagem}
+              onRemover={handleRemoverImagem}
+              tamanho="md"
+            />
+          </div>
           <div className="flex-1 min-w-0 grid grid-cols-1 md:grid-cols-2 gap-3">
             <Input
               label={rotuloAjuda('Versão / Modelo', "Deixe 'Padrão' se o produto não tem versões.")}

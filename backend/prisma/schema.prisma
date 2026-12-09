@@ -667,6 +667,8 @@ model Produto {
   tipo         TipoProduto         @default(FISICO)
   visibilidade VisibilidadeProduto @default(ATIVO)
   imagemUrl    String? // URL no MinIO (bucket sellergy-midia)
+  // Galeria: fotos alem da principal (imagemUrl), na ordem da loja. Max 7.
+  fotosExtras  String[]            @default([])
   // Aluguel/devolucao — so faz sentido pra FISICO (validado no backend;
   // SERVICO nao tem essa parametrizacao). Quando ligado, a venda exige data
   // de devolucao + identificacao do cliente final (nome/telefone/cpf via Lead).

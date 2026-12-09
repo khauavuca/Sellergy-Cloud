@@ -179,7 +179,7 @@ roteador.get('/:slug', limitadorLeitura, async (req, res) => {
     const produtos = await prisma.produto.findMany({
       where: { clienteId: cliente.id, tipo: 'FISICO', visibilidade: 'ATIVO' },
       select: {
-        id: true, nome: true, descricao: true, imagemUrl: true, criadoEm: true,
+        id: true, nome: true, descricao: true, imagemUrl: true, fotosExtras: true, criadoEm: true,
         categoria: { select: { nome: true } },
         variacoes: { select: { id: true, nome: true, preco: true, estoqueAtual: true, imagemUrl: true }, orderBy: { preco: 'asc' } },
       },
@@ -209,7 +209,8 @@ roteador.get('/:slug', limitadorLeitura, async (req, res) => {
         categoria: p.categoria?.nome || 'Outros',
         criadoEm: p.criadoEm,
         imagemUrl: config.mostrarFoto ? p.imagemUrl || variacoes.find((v) => v.imagemUrl)?.imagemUrl || null : null,
-        fotos: config.mostrarFoto ? [...new Set([p.imagemUrl, ...variacoes.map((v) => v.imagemUrl)].filter(Boolean))].slice(0, 8) : [],
+        // Galeria: principal, extras do produto e depois as fotos das variacoes.
+        fotos: config.mostrarFoto ? [...new Set([p.imagemUrl, ...(p.fotosExtras || []), ...variacoes.map((v) => v.imagemUrl)].filter(Boolean))].slice(0, 12) : [],
         variacoes: config.mostrarFoto ? variacoes : variacoes.map((v) => ({ ...v, imagemUrl: null })),
       });
     }
