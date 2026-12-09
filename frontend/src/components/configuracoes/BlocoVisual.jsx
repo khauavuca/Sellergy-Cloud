@@ -127,6 +127,9 @@ export default function BlocoVisual({ temLoja, temAgenda, slug, nome, logo, pode
   const [salvando, setSalvando] = useState(false);
   const [campos, setCampos] = useState([]);
   const [produtos, setProdutos] = useState([]);
+  // Foto, descricao e sem estoque ficam na config do catalogo (o backend da loja ja le de la).
+  const [vitrine, setVitrine] = useState(null);
+  const [vitrineOriginal, setVitrineOriginal] = useState('');
 
   useEffect(() => {
     api.get(`/aparencia/${tipo}`).then((r) => { setAp(r.data.aparencia); setOriginal(JSON.stringify(r.data.aparencia)); })
@@ -135,6 +138,10 @@ export default function BlocoVisual({ temLoja, temAgenda, slug, nome, logo, pode
 
   useEffect(() => {
     if (!temLoja) return;
+    catalogoService.obterConfig().then((c) => {
+      const v = { mostrarFoto: c?.mostrarFoto !== false, mostrarDescricao: c?.mostrarDescricao !== false, ocultarSemEstoque: c?.ocultarSemEstoque !== false };
+      setVitrine(v); setVitrineOriginal(JSON.stringify(v));
+    }).catch(() => {});
     catalogoService.listar().then((r) => {
       const lista = Array.isArray(r) ? r : r?.produtos || r?.dados || [];
       setProdutos(lista.filter((p) => !p.tipo || p.tipo === 'FISICO').map((p) => ({
@@ -144,7 +151,8 @@ export default function BlocoVisual({ temLoja, temAgenda, slug, nome, logo, pode
     }).catch(() => {});
   }, [temLoja]);
 
-  const mudou = useMemo(() => ap && JSON.stringify(ap) !== original, [ap, original]);
+  const vitrineMudou = tipo === 'loja' && vitrine && JSON.stringify(vitrine) !== vitrineOriginal;
+  const mudou = useMemo(() => (ap && JSON.stringify(ap) !== original) || vitrineMudou, [ap, original, vitrineMudou]);
   const set = (m) => setAp((a) => ({ ...a, ...m }));
   const erro = (c, t) => (campos.includes(c) ? t : undefined);
 
@@ -158,6 +166,7 @@ export default function BlocoVisual({ temLoja, temAgenda, slug, nome, logo, pode
     setCampos([]);
     try {
       const r = await api.put(`/aparencia/${tipo}`, { aparencia: ap });
+      if (vitrineMudou) { await catalogoService.salvarConfig(vitrine); setVitrineOriginal(JSON.stringify(vitrine)); }
       setAp(r.data.aparencia);
       setOriginal(JSON.stringify(r.data.aparencia));
       toast?.success?.(tipo === 'loja' ? 'Visual da loja salvo.' : 'Visual da agenda salvo.');
@@ -247,6 +256,16 @@ export default function BlocoVisual({ temLoja, temAgenda, slug, nome, logo, pode
                 )}
                 <Select label="Ordem" value={ap.ordem} onChange={(e) => set({ ordem: e.target.value })}
                   options={[{ value: 'nome', label: 'Nome (A a Z)' }, { value: 'menorPreco', label: 'Menor preço primeiro' }, { value: 'maiorPreco', label: 'Maior preço primeiro' }, { value: 'recentes', label: 'Mais novos primeiro' }]} />
+                {vitrine && [
+                  ['mostrarFoto', 'Mostrar a foto', 'A imagem cadastrada do produto.'],
+                  ['mostrarDescricao', 'Mostrar a descrição', 'O texto do produto, quando existir.'],
+                  ['ocultarSemEstoque', 'Esconder o que está sem estoque', 'Desligado, aparece como "Esgotado".'],
+                ].map(([k, t, d]) => (
+                  <div key={k} className="flex items-center justify-between gap-3">
+                    <div><p className="text-sm font-semibold text-[var(--text-main)]">{t}</p><p className="text-xs text-[var(--text-muted)]">{d}</p></div>
+                    <Switch checked={vitrine[k]} onChange={(v) => setVitrine((x) => ({ ...x, [k]: v }))} ariaLabel={t} />
+                  </div>
+                ))}
                 <div className="flex items-center justify-between gap-3">
                   <div><p className="text-sm font-semibold text-[var(--text-main)]">Mostrar a categoria no produto</p><p className="text-xs text-[var(--text-muted)]">O nome da categoria acima do nome do produto.</p></div>
                   <Switch checked={ap.mostrarCategoria !== false} onChange={(v) => set({ mostrarCategoria: v })} ariaLabel="Mostrar categoria" />
@@ -291,14 +310,14 @@ export default function BlocoVisual({ temLoja, temAgenda, slug, nome, logo, pode
             {podeEditar && (
               <div className="sticky bottom-0 py-3 bg-[var(--bg-card)] flex flex-wrap gap-2 border-t border-[var(--border-subtle)]">
                 <Button icon={Save} loading={salvando} disabled={!mudou} onClick={salvar}>Salvar visual</Button>
-                {mudou && <Button variant="ghost" onClick={() => setAp(JSON.parse(original))}>Desfazer</Button>}
+                {mudou && <Button variant="ghost" onClick={() => { setAp(JSON.parse(original)); if (vitrineOriginal) setVitrine(JSON.parse(vitrineOriginal)); }}>Desfazer</Button>}
               </div>
             )}
           </fieldset>
 
           <div className="flex-1 min-w-[280px] max-w-[420px] lg:sticky lg:top-4 self-start">
             <p className="text-xs font-semibold text-[var(--text-muted)] mb-2">Prévia</p>
-            <Previa tipo={tipo} ap={ap} nome={nome} logo={logo} produtos={produtos} />
+            <Previa tipo={tipo} ap={ap} nome={nome} logo={logo} produtos={vitrine && !vitrine.mostrarFoto ? produtos.map((p) => ({ ...p, imagemUrl: null })) : produtos} />
           </div>
         </div>
       )}

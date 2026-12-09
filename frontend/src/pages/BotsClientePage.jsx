@@ -64,7 +64,7 @@ const ACOES_BOT_DISPONIVEIS = [
   {
     chave: 'CATALOGO',
     titulo: 'Enviar catálogo',
-    descricao: 'O bot manda o link da loja online quando o cliente pedir para ver o que a loja vende (sem loja online, manda o catálogo em PDF).',
+    descricao: 'O bot manda o link da loja online quando o cliente pedir para ver o que a loja vende.',
   },
   {
     chave: 'AGENDAR',

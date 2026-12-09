@@ -32,7 +32,7 @@ const definicao = {
   type: 'function',
   function: {
     name: 'enviar_catalogo',
-    description: 'Devolve o link do catalogo online (ou envia o PDF, se a loja nao tiver site) pro cliente. Use quando o cliente pedir pra ver o catalogo, os produtos, os precos, ou "o que voces vendem/fazem".',
+    description: 'Devolve o link do catalogo online (loja) pro cliente. Use quando o cliente pedir pra ver o catalogo, os produtos, os precos, ou "o que voces vendem/fazem".',
     parameters: { type: 'object', properties: {}, required: [] },
   },
 };
@@ -47,6 +47,10 @@ async function executar(_argumentos, { clienteId, phoneNumberId, token, telefone
   const { catalogo } = await linksPublicos(clienteId).catch(() => ({ catalogo: null }));
   if (catalogo) {
     return { sucesso: true, link: catalogo, instrucao: 'Mande este link na resposta pro cliente ver os produtos e fazer o pedido.' };
+  }
+  // PDF aposentado (09/12): sem loja online no ar, nao tem catalogo pra mandar.
+  if (!process.env.CATALOGO_PDF_LEGADO) {
+    return { erro: 'A loja online deste negocio esta desligada. Diga ao cliente que vai passar as opcoes por aqui mesmo e pergunte o que ele procura.' };
   }
 
   if (!phoneNumberId || !token || !telefoneCliente) {

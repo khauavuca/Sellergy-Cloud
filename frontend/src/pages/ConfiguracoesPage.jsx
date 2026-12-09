@@ -9,7 +9,6 @@ import {
 import api from '../services/api';
 import { reduzirImagem } from '../utils/reduzirImagem';
 import notificacaoService from '../services/notificacaoService';
-import catalogoService from '../services/catalogoService';
 import devolucaoService from '../services/devolucaoService';
 import SellergyLogo from '../components/SellergyLogo';
 import { useAuthStore } from '../store/auth.store';
@@ -49,7 +48,6 @@ export default function ConfiguracoesPage() {
   const [params, setParams] = useSearchParams();
 
   const podeEditarOperacao = user?.perfil === 'CLIENT' || user?.perfil === 'ADMINISTRADOR';
-  const podeVerCatalogo = !!user?.modulosLiberados?.CATALOGO;
   const temAgenda = !!user?.modulosLiberados?.AGENDA;
   const temVendas = !!user?.modulosLiberados?.VENDAS;
   const temPagamentos = !!user?.modulosLiberados?.PAGAMENTOS;
@@ -78,7 +76,6 @@ export default function ConfiguracoesPage() {
     {
       titulo: 'Vendas',
       itens: [
-        { id: 'catalogo', rotulo: 'Catálogo', icone: BookOpen },
         { id: 'devolucao', rotulo: 'Devoluções e aluguel', icone: RotateCcw },
         { href: '/app/importar', rotulo: 'Importar planilha', icone: FileUp },
       ].filter(Boolean),
@@ -197,14 +194,6 @@ export default function ConfiguracoesPage() {
             )
           )}
 
-          {secao === 'catalogo' && (
-            podeVerCatalogo ? (
-              <BlocoCatalogo toast={toast} />
-            ) : (
-              <AvisoPainel titulo="Catálogo">O módulo de Catálogo não está liberado para sua conta. Fale com o administrador.</AvisoPainel>
-            )
-          )}
-
           {secao === 'devolucao' && (
             podeEditarOperacao ? (
               <BlocoDevolucao toast={toast} />
@@ -251,7 +240,6 @@ const AJUDA = {
   agenda: { titulo: 'Por que cobrar sinal', texto: 'Quem paga sinal falta menos. Sem pagamento dentro do prazo, o horário volta pra agenda, e a fila de encaixe pode ocupar o horário que vagou.' },
   lembretes: { titulo: 'Por onde sai', texto: 'Pelo WhatsApp conectado em WhatsApp e bot: no oficial, com o modelo aprovado e botões; no número por QR, em texto com 1 e 2. Cada lembrete enviado conta na cota mensal do plano.' },
   link: { titulo: 'Onde divulgar', texto: 'Coloque o link na bio do Instagram, no status do WhatsApp e na resposta automática. A cliente escolhe o serviço, o dia e o horário sozinha.' },
-  catalogo: { titulo: 'Como funciona', texto: 'O bot do WhatsApp manda esse PDF quando a cliente pede o catálogo. Ele usa os produtos, preços e estoque cadastrados.' },
   devolucao: { titulo: 'Quando usar', texto: 'Só vale pros produtos marcados como alugado no Estoque. A lista das devoluções pendentes fica na tela Devoluções.' },
   notificacoes: { titulo: 'Só pra você', texto: 'Essas escolhas valem pro seu usuário e controlam o que aparece no sino do topo. Cada pessoa da equipe escolhe as suas.' },
   aparencia: { titulo: 'Só neste aparelho', texto: 'Tema e menu recolhido ficam salvos neste navegador.' },
@@ -621,196 +609,6 @@ function BlocoHorarioFuncionamento({ user, refreshUser, toast }) {
   );
 }
 
-// =====================================================================
-// Catalogo — layout do PDF gerado pelo bot (ver services/catalogoPdf.js e
-// a ferramenta CATALOGO em iaFerramentas). Persiste em ConfiguracaoCatalogo,
-// 1 registro por tenant.
-// =====================================================================
-const REGEX_COR_HEX = /^#[0-9a-fA-F]{6}$/;
-
-const TEMPLATES_CATALOGO = [
-  { valor: 'FOTOS_GRANDES', titulo: 'Fotos grandes', descricao: 'Uma foto por linha. Bom pra poucos produtos com apelo visual.' },
-  { valor: 'LISTA_COMPACTA', titulo: 'Lista compacta', descricao: 'Vários itens por página. Ideal pra catálogos com muitos produtos.' },
-  { valor: 'MINIMALISTA', titulo: 'Minimalista', descricao: 'Só nome e preço, sem foto. Rápido de gerar e ler.' },
-];
-
-const CONFIG_CATALOGO_PADRAO = {
-  template: 'FOTOS_GRANDES',
-  corDestaque: '#2563EB',
-  agruparPor: 'CATEGORIA',
-  mostrarPreco: true,
-  mostrarFoto: true,
-  mostrarDescricao: true,
-  ocultarSemEstoque: true,
-};
-
-function BlocoCatalogo({ toast }) {
-  const [config, setConfig] = useState(CONFIG_CATALOGO_PADRAO);
-  const [carregando, setCarregando] = useState(true);
-  const [salvando, setSalvando] = useState(false);
-
-  useEffect(() => {
-    catalogoService.obterConfig()
-      .then((r) => setConfig(r ? { ...CONFIG_CATALOGO_PADRAO, ...r } : CONFIG_CATALOGO_PADRAO))
-      .catch(() => toast.error('Não foi possível carregar a configuração do catálogo.'))
-      .finally(() => setCarregando(false));
-  }, [toast]);
-
-  const handleSalvar = async () => {
-    setSalvando(true);
-    try {
-      const atualizado = await catalogoService.salvarConfig({
-        template: config.template,
-        corDestaque: config.corDestaque,
-        agruparPor: config.agruparPor,
-        mostrarPreco: config.mostrarPreco,
-        mostrarFoto: config.mostrarFoto,
-        mostrarDescricao: config.mostrarDescricao,
-        ocultarSemEstoque: config.ocultarSemEstoque,
-      });
-      setConfig({ ...CONFIG_CATALOGO_PADRAO, ...atualizado });
-      toast.success('Layout do catálogo atualizado.');
-    } catch (e) {
-      toast.error(e.response?.data?.erro || 'Erro ao salvar.');
-    } finally {
-      setSalvando(false);
-    }
-  };
-
-  if (carregando) {
-    return <CarregandoPainel titulo="Catálogo pra enviar no WhatsApp" />;
-  }
-
-  const corValida = REGEX_COR_HEX.test(config.corDestaque) ? config.corDestaque : '#2563EB';
-  const minimalista = config.template === 'MINIMALISTA';
-
-  return (
-    <>
-      <Painel
-        titulo="Catálogo pra enviar no WhatsApp"
-        subtitulo="Como o catálogo em PDF que o bot envia é organizado e exibido pro cliente final."
-        semPadding
-      >
-        <div className="p-4 flex flex-col gap-4 border-b border-[var(--border-subtle)]">
-          <div>
-            <RotuloGrupo>Modelo</RotuloGrupo>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              {TEMPLATES_CATALOGO.map((t) => (
-                <Escolha
-                  key={t.valor}
-                  ativo={config.template === t.valor}
-                  onClick={() => setConfig((c) => ({ ...c, template: t.valor }))}
-                  titulo={t.titulo}
-                  descricao={t.descricao}
-                />
-              ))}
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div>
-              <label htmlFor="cor-destaque-catalogo" className="block text-xs font-semibold tracking-wide text-[var(--text-secondary)] mb-1.5">
-                Cor de destaque
-              </label>
-              <div className="flex items-center gap-2">
-                <input
-                  type="color"
-                  value={corValida}
-                  onChange={(e) => setConfig((c) => ({ ...c, corDestaque: e.target.value }))}
-                  className="w-10 h-10 rounded-lg border border-[var(--border-main)] cursor-pointer bg-transparent flex-shrink-0"
-                  aria-label="Escolher cor de destaque do catálogo"
-                />
-                <Input
-                  id="cor-destaque-catalogo"
-                  value={config.corDestaque}
-                  onChange={(e) => setConfig((c) => ({ ...c, corDestaque: e.target.value }))}
-                  placeholder="#2563EB"
-                />
-              </div>
-            </div>
-
-            <Select
-              label="Agrupar produtos por"
-              value={config.agruparPor}
-              onChange={(e) => setConfig((c) => ({ ...c, agruparPor: e.target.value }))}
-              options={[
-                { value: 'CATEGORIA', label: 'Categoria' },
-                { value: 'NENHUM', label: 'Sem agrupamento' },
-              ]}
-            />
-          </div>
-        </div>
-
-        <div className="px-4 pt-3 text-xs font-medium text-[var(--text-muted)]">O que aparece no catálogo</div>
-        <LinhaOpcao titulo="Preço" descricao="Mostra o valor de cada produto.">
-          <Switch checked={config.mostrarPreco} onChange={(v) => setConfig((c) => ({ ...c, mostrarPreco: v }))} ariaLabel="Mostrar preço" />
-        </LinhaOpcao>
-        <LinhaOpcao
-          titulo="Foto"
-          descricao={minimalista ? 'O modelo Minimalista nunca mostra foto, mesmo com esta opção ligada.' : 'Mostra a imagem cadastrada do produto.'}
-          desativada={minimalista}
-        >
-          <Switch checked={config.mostrarFoto} disabled={minimalista} onChange={(v) => setConfig((c) => ({ ...c, mostrarFoto: v }))} ariaLabel="Mostrar foto" />
-        </LinhaOpcao>
-        <LinhaOpcao
-          titulo="Descrição"
-          descricao={minimalista ? 'O modelo Minimalista nunca mostra descrição, mesmo com esta opção ligada.' : 'Mostra o texto de descrição do produto, quando existir.'}
-          desativada={minimalista}
-        >
-          <Switch checked={config.mostrarDescricao} disabled={minimalista} onChange={(v) => setConfig((c) => ({ ...c, mostrarDescricao: v }))} ariaLabel="Mostrar descrição" />
-        </LinhaOpcao>
-
-        <div className="px-4 pt-3 text-xs font-medium text-[var(--text-muted)] border-t border-[var(--border-subtle)]">Regras do catálogo</div>
-        <LinhaOpcao
-          titulo="Esconder itens sem estoque"
-          descricao="Produtos físicos com estoque zerado não aparecem no catálogo enviado pelo bot. Serviços não são afetados (não controlam estoque)."
-        >
-          <Switch checked={config.ocultarSemEstoque} onChange={(v) => setConfig((c) => ({ ...c, ocultarSemEstoque: v }))} ariaLabel="Esconder itens sem estoque" />
-        </LinhaOpcao>
-
-        <div className="p-4 flex justify-end border-t border-[var(--border-subtle)]">
-          <Button variant="primary" icon={Save} onClick={handleSalvar} loading={salvando}>
-            Salvar layout
-          </Button>
-        </div>
-      </Painel>
-
-      <Painel titulo="Pré-visualização" subtitulo="Como fica a primeira página do PDF.">
-        <div className="rounded-[10px] border border-[var(--border-main)] overflow-hidden bg-white max-w-[420px]">
-          <div className="p-3" style={{ borderBottom: `3px solid ${corValida}` }}>
-            <div className="text-xs font-bold" style={{ color: corValida }}>Sua Loja</div>
-          </div>
-          <div className="p-3 space-y-2">
-            {!minimalista && config.agruparPor === 'CATEGORIA' && (
-              <div className="text-[10px] font-bold uppercase text-gray-500">Categoria exemplo</div>
-            )}
-            <div className={`flex gap-2 ${config.template === 'LISTA_COMPACTA' ? 'items-center' : 'items-start'}`}>
-              {config.mostrarFoto && !minimalista && (
-                <div className={`bg-gray-200 rounded flex-shrink-0 ${config.template === 'FOTOS_GRANDES' ? 'w-16 h-16' : 'w-8 h-8'}`} />
-              )}
-              <div className="min-w-0">
-                <div className="text-xs font-semibold text-gray-800">Produto exemplo</div>
-                {config.mostrarDescricao && !minimalista && (
-                  <div className="text-[10px] text-gray-500">Descrição curta do produto</div>
-                )}
-                {config.mostrarPreco && (
-                  <div className="text-[10px] font-bold text-gray-700 mt-0.5">R$ 49,90</div>
-                )}
-              </div>
-            </div>
-          </div>
-        </div>
-      </Painel>
-    </>
-  );
-}
-
-// =====================================================================
-// Devolucao — aviso de aluguel prestes a vencer (bot + alerta na plataforma).
-// So o "quantos dias antes" mora aqui; o "este produto e alugado" fica no
-// cadastro do produto (Estoque), e a lista de devolucoes pendentes tem tela
-// propria (app/devolucoes).
-// =====================================================================
 function BlocoDevolucao({ toast }) {
   const [dias, setDias] = useState(1);
   const [carregando, setCarregando] = useState(true);
