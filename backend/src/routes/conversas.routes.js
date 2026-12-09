@@ -236,6 +236,96 @@ roteador.get('/atalhos/dias', ver, async (req, res) => {
 
 // ---------- lista ----------
 
+// ---------- figurinhas e GIFs salvos (menu de emoji da conversa) ----------
+// Ficam antes de /:id pra "figurinhas" nao ser lido como id de conversa.
+
+const MAX_FIGURINHAS = 120;
+const campoFigurinha = { id: true, tipo: true, animada: true, criadoEm: true };
+
+roteador.get('/figurinhas', ver, async (req, res) => {
+  try {
+    const lista = await prisma.figurinhaSalva.findMany({
+      where: { clienteId: req.usuario.clienteId }, orderBy: { criadoEm: 'desc' }, take: MAX_FIGURINHAS, select: campoFigurinha,
+    });
+    res.json({ figurinhas: lista });
+  } catch (e) {
+    erro500(res, 'figurinhas', e);
+  }
+});
+
+roteador.get('/figurinhas/:fid/arquivo', ver, async (req, res) => {
+  try {
+    const f = await prisma.figurinhaSalva.findFirst({ where: { id: String(req.params.fid || ''), clienteId: req.usuario.clienteId } });
+    if (!f) return res.status(404).json({ erro: 'Figurinha não encontrada.' });
+    return midia.enviarAoNavegador(res, { midiaChave: f.midiaChave, midiaMime: f.midiaMime, midiaNome: `figurinha.${midia.extensao(f.midiaMime)}` });
+  } catch (e) {
+    return erro500(res, 'figurinha arquivo', e);
+  }
+});
+
+async function salvarFigurinha(clienteId, dados) {
+  const total = await prisma.figurinhaSalva.count({ where: { clienteId } });
+  if (total >= MAX_FIGURINHAS) throw Object.assign(new Error(`Limite de ${MAX_FIGURINHAS} figurinhas salvas. Apague algumas antes.`), { status: 422 });
+  return prisma.figurinhaSalva.upsert({
+    where: { clienteId_midiaChave: { clienteId, midiaChave: dados.midiaChave } },
+    update: {},
+    create: { clienteId, ...dados },
+    select: campoFigurinha,
+  });
+}
+
+// Salva a figurinha/GIF de uma mensagem da conversa (recebida ou enviada).
+roteador.post('/figurinhas', responder, async (req, res) => {
+  try {
+    const clienteId = req.usuario.clienteId;
+    const m = await prisma.mensagemConversa.findFirst({
+      where: { id: String(req.body?.mensagemId || ''), clienteId, tipo: { in: ['FIGURINHA', 'GIF'] } },
+      select: { tipo: true, midiaChave: true, midiaMime: true, extra: true },
+    });
+    if (!m?.midiaChave) return res.status(404).json({ erro: 'Figurinha não encontrada nessa mensagem.' });
+    const figurinha = await salvarFigurinha(clienteId, {
+      tipo: m.tipo, midiaChave: m.midiaChave, midiaMime: m.midiaMime || 'image/webp', animada: Boolean(m.extra?.animada) || m.tipo === 'GIF',
+    });
+    res.status(201).json({ figurinha });
+  } catch (e) {
+    if (e?.status) return res.status(e.status).json({ erro: e.message });
+    erro500(res, 'salvar figurinha', e);
+  }
+});
+
+// Cria figurinha a partir de uma imagem do computador (vira WEBP 512x512).
+roteador.post('/figurinhas/upload', responder, aceitarArquivo, async (req, res) => {
+  try {
+    const clienteId = req.usuario.clienteId;
+    if (!req.file) return res.status(422).json({ erro: 'Escolha uma imagem.', campos: ['arquivo'] });
+    if (!/^image\/(png|jpe?g|webp|gif)$/.test(midia.mimeBase(req.file.mimetype))) {
+      return res.status(415).json({ erro: 'Use uma imagem PNG, JPG, WEBP ou GIF.' });
+    }
+    let buffer;
+    try {
+      buffer = await midia.converterParaFigurinha(req.file.buffer);
+    } catch (e) {
+      console.error('[conversas] figurinha', e?.message);
+      return res.status(422).json({ erro: 'Não foi possível transformar essa imagem em figurinha.' });
+    }
+    const guardado = await midia.guardar({ clienteId, conversaId: 'figurinhas', buffer, mime: 'image/webp', nome: 'figurinha.webp', tipo: 'FIGURINHA' });
+    const figurinha = await salvarFigurinha(clienteId, { tipo: 'FIGURINHA', midiaChave: guardado.midiaChave, midiaMime: 'image/webp', animada: false });
+    res.status(201).json({ figurinha });
+  } catch (e) {
+    if (e?.status) return res.status(e.status).json({ erro: e.message });
+    erro500(res, 'upload figurinha', e);
+  }
+});
+
+roteador.delete('/figurinhas/:fid', responder, async (req, res) => {
+  try {
+    await prisma.figurinhaSalva.deleteMany({ where: { id: String(req.params.fid || ''), clienteId: req.usuario.clienteId } });
+    res.json({ ok: true });
+  } catch (e) {
+    erro500(res, 'apagar figurinha', e);
+  }
+});
+
 roteador.get('/', ver, async (req, res) => {
   try {
     const clienteId = req.usuario.clienteId;

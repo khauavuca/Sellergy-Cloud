@@ -130,4 +130,31 @@ function converterParaVoz(buffer) {
   });
 }
 
-module.exports = { converterParaVoz, LIMITES, mimeBase, extensao, tipoPeloMime, rotuloDoTipo, guardar, lerBuffer, enviarAoNavegador };
+/**
+ * Imagem (PNG/JPG/WEBP/GIF parado) -> figurinha do WhatsApp: WEBP 512x512
+ * com fundo transparente, abaixo de 100 KB na pratica.
+ */
+function converterParaFigurinha(buffer) {
+  const { spawn } = require('child_process');
+  const ffmpeg = require('ffmpeg-static');
+  return new Promise((resolve, reject) => {
+    const p = spawn(ffmpeg, ['-hide_banner', '-loglevel', 'error', '-i', 'pipe:0', '-frames:v', '1',
+      '-vf', 'scale=512:512:force_original_aspect_ratio=decrease,format=rgba,pad=512:512:(ow-iw)/2:(oh-ih)/2:color=0x00000000',
+      '-c:v', 'libwebp', '-quality', '80', '-f', 'webp', 'pipe:1']);
+    const saida = [];
+    let erro = '';
+    const timer = setTimeout(() => { p.kill('SIGKILL'); reject(new Error('conversao da figurinha demorou demais')); }, 30000);
+    p.stdout.on('data', (d) => saida.push(d));
+    p.stderr.on('data', (d) => { erro += d.toString().slice(0, 500); });
+    p.on('error', (e) => { clearTimeout(timer); reject(e); });
+    p.on('close', (code) => {
+      clearTimeout(timer);
+      if (code === 0 && saida.length) resolve(Buffer.concat(saida));
+      else reject(new Error(`ffmpeg falhou (${code}): ${erro}`));
+    });
+    p.stdin.on('error', () => {});
+    p.stdin.end(buffer);
+  });
+}
+
+module.exports = { converterParaFigurinha, converterParaVoz, LIMITES, mimeBase, extensao, tipoPeloMime, rotuloDoTipo, guardar, lerBuffer, enviarAoNavegador };

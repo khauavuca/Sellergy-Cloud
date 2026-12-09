@@ -2,9 +2,10 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import api from '../../services/api';
 import ConteudoMensagem from './ConteudoMensagem';
 import clsx from 'clsx';
-import { ArrowLeft, Bot, Send, UserRound, Hand, Undo2, AlertTriangle, Paperclip, Mic, Square, X, Lock, SmilePlus, PanelRight } from 'lucide-react';
+import { ArrowLeft, Bot, Send, UserRound, Hand, Undo2, AlertTriangle, Paperclip, Mic, Square, X, Lock, SmilePlus, PanelRight, BookmarkPlus } from 'lucide-react';
 import { Badge, Button, IconButton, Dropdown, DropdownItem, useToast } from '../ui';
 import AtalhosResposta from './AtalhosResposta';
+import SeletorEmoji from './SeletorEmoji';
 import {
   ROTULO_ORIGEM, ROTULO_STATUS, NOME_CANAL, chaveDia, formatarTelefone, hora, iniciais, nomeDaConversa, rotuloDia,
 } from './util';
@@ -13,7 +14,7 @@ const LIMITE = 4096;
 
 const EMOJIS_RAPIDOS = ['👍', '❤️', '😂', '😮', '😢', '🙏'];
 
-function Bolha({ m, conversaId, onReagir, podeReagir }) {
+function Bolha({ m, conversaId, onReagir, podeReagir, onSalvarFigurinha }) {
   // Nota interna: so a equipe ve, nao foi pro WhatsApp.
   if (m.tipo === 'NOTA') {
     return (
@@ -56,6 +57,12 @@ function Bolha({ m, conversaId, onReagir, podeReagir }) {
       )}
       <ConteudoMensagem m={m} conversaId={conversaId} />
       <span className="flex justify-end gap-1.5 items-center text-[11px] text-[var(--text-muted)] mt-1">
+        {onSalvarFigurinha && (m.tipo === 'FIGURINHA' || m.tipo === 'GIF') && m.midiaMime && !m.extra?.falhaDownload && (
+          <button type="button" onClick={() => onSalvarFigurinha(m)} title={m.tipo === 'GIF' ? 'Salvar GIF' : 'Salvar figurinha'}
+            className="inline-flex items-center gap-0.5 font-semibold text-[var(--primary)] hover:underline">
+            <BookmarkPlus size={12} aria-hidden="true" />Salvar
+          </button>
+        )}
         {podeReagir && m.idExterno && (
           <Dropdown align={entrada ? 'left' : 'right'} trigger={
             <button type="button" aria-label="Reagir" className="mr-auto opacity-60 hover:opacity-100 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]"><SmilePlus size={13} /></button>
@@ -238,6 +245,32 @@ export default function ConversaAberta({
     }
   };
 
+  const inserirEmoji = (emoji) => {
+    const el = campo.current;
+    const ini = el?.selectionStart ?? rascunho.length;
+    const fim = el?.selectionEnd ?? rascunho.length;
+    setRascunho((r) => r.slice(0, ini) + emoji + r.slice(fim));
+    setTimeout(() => { el?.focus(); el?.setSelectionRange(ini + emoji.length, ini + emoji.length); }, 0);
+  };
+
+  const enviarDoSeletor = async (file, opcoes) => {
+    try {
+      await enviarArquivo(file, opcoes);
+    } catch (e) {
+      toast.error(e.response?.data?.erro || 'Não foi possível enviar.');
+      throw e;
+    }
+  };
+
+  const salvarFigurinha = async (m) => {
+    try {
+      await api.post('/conversas/figurinhas', { mensagemId: m.id });
+      toast.success(m.tipo === 'GIF' ? 'GIF salvo. Ele fica no botão 😊.' : 'Figurinha salva. Ela fica no botão 😊.');
+    } catch (e) {
+      toast.error(e.response?.data?.erro || 'Não foi possível salvar.');
+    }
+  };
+
   const inserir = (texto) => {
     setRascunho((r) => (r.trim() ? `${r.trimEnd()}\n${texto}` : texto));
     setTimeout(() => campo.current?.focus(), 0);
@@ -333,7 +366,7 @@ export default function ConversaAberta({
           <div key={it.chave} className="self-center text-[11px] font-semibold text-[var(--text-secondary)] bg-[var(--bg-card)] border border-[var(--border-main)] rounded-[10px] px-2.5 py-0.5">
             {it.dia}
           </div>
-        ) : <Bolha key={it.m.id} m={it.m} conversaId={conversa.id} podeReagir={podeResponder && !bloqueado} onReagir={reagir} />))}
+        ) : <Bolha key={it.m.id} m={it.m} conversaId={conversa.id} podeReagir={podeResponder && !bloqueado} onReagir={reagir} onSalvarFigurinha={podeResponder ? salvarFigurinha : null} />))}
       </div>
 
       <div className="border-t border-[var(--border-subtle)] px-2 sm:px-4 pt-2 pb-2.5 flex flex-col gap-2">
@@ -385,6 +418,7 @@ export default function ConversaAberta({
                 <IconButton icon={Paperclip} ariaLabel="Anexar foto, vídeo, áudio ou documento" disabled={bloqueado || Boolean(gravando)} onClick={() => entradaArquivo.current?.click()} />
                 <input ref={entradaArquivo} type="file" className="hidden" tabIndex={-1}
                   onChange={(e) => { anexar(e.target.files?.[0]); e.target.value = ''; }} />
+                <SeletorEmoji desabilitado={bloqueado || Boolean(gravando)} onEmoji={inserirEmoji} onEnviarArquivo={enviarDoSeletor} />
               </>
             )}
             <label htmlFor="resposta-whatsapp" className="sr-only">Mensagem para {nome}</label>

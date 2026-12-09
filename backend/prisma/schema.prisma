@@ -2219,6 +2219,22 @@ model Conversa {
   @@map("conversas")
 }
 
+// Figurinhas e GIFs que a equipe guardou pra mandar de novo (menu de emoji da
+// conversa). Aponta pra midia ja guardada no MinIO (nunca apagada).
+model FigurinhaSalva {
+  id         String   @id @default(uuid())
+  clienteId  String
+  tipo       String   // FIGURINHA | GIF
+  midiaChave String
+  midiaMime  String
+  animada    Boolean  @default(false)
+  criadoEm   DateTime @default(now())
+
+  @@unique([clienteId, midiaChave])
+  @@index([clienteId, criadoEm])
+  @@map("figurinhas_salvas")
+}
+
 model MensagemConversa {
   id             String   @id @default(uuid())
   conversaId     String
