@@ -10,7 +10,8 @@ export default function VisualPublico({ aparencia = {}, className, children }) {
   useFonteGoogle(t.fonteGoogle);
 
   return (
-    <div data-visual="" className={clsx(t.classe, 'min-h-screen bg-[var(--bg-app)] text-[var(--text-main)]', className)} style={t.estilo}>
+    <div data-visual="" // Coluna de altura minima da tela: o rodape (mt-auto) fica no fim mesmo com pouco produto.
+      className={clsx(t.classe, 'min-h-screen flex flex-col [&>*]:w-full bg-[var(--bg-app)] text-[var(--text-main)]', className)} style={t.estilo}>
       {t.raio && (
         <style>{`[data-visual] .rounded-2xl,[data-visual] .rounded-xl,[data-visual] .rounded-lg,[data-visual] .rounded-md{border-radius:${t.raio}}[data-visual] img.rounded-xl{border-radius:${t.raio === '4px' ? '4px' : '16px'}}`}</style>
       )}
@@ -68,10 +69,11 @@ export function Apresentacao({ aparencia = {}, semContato = false }) {
 }
 
 /** Rodape da loja: como recebe, endereco e Instagram, no fim da pagina. */
-export function RodapeLoja({ aparencia = {}, textoEntrega }) {
+export function RodapeLoja({ aparencia = {}, textoEntrega, folgaBarra = false }) {
   if (!textoEntrega && !aparencia.endereco && !aparencia.instagram) return null;
   return (
-    <footer className="max-w-3xl mx-auto px-4 mt-10 pt-5 pb-4 border-t border-[var(--border-main)] space-y-2 text-sm text-[var(--text-muted)]">
+    <div className="mt-auto pt-10">
+    <footer className={clsx('max-w-3xl mx-auto px-4 pt-5 border-t', folgaBarra ? 'pb-24' : 'pb-5', ' border-[var(--border-main)] space-y-2 text-sm text-[var(--text-muted)]')}>
       {textoEntrega && <p className="first-letter:uppercase">{textoEntrega}</p>}
       {(aparencia.endereco || aparencia.instagram) && (
         <div className="flex flex-wrap gap-x-5 gap-y-1">
@@ -80,5 +82,6 @@ export function RodapeLoja({ aparencia = {}, textoEntrega }) {
         </div>
       )}
     </footer>
+    </div>
   );
 }

@@ -197,7 +197,7 @@ export default function LojaPage() {
   ].filter(Boolean).join(' ou ').replace(/ ou (frete grátis)/, ' · $1');
 
   return (
-    <VisualPublico aparencia={{ ...ap, capa: null }} className="pb-24">
+    <VisualPublico aparencia={{ ...ap, capa: null }} className={tela === 'loja' ? undefined : 'pb-24'}>
       {abertura && ap.capa && <Abertura negocio={negocio} ap={ap} onEntrar={entrar} />}
       <BarraLoja
         negocio={negocio}
@@ -218,7 +218,7 @@ export default function LojaPage() {
           )}
           <Vitrine loja={loja} ap={ap} sacola={sacola} ordenar={ordenar} onAbrir={setAberto} onAdicionar={(v) => definirQtd(v.id, (sacola[v.id] || 0) + 1, v.maximo)} />
           {/* Como recebe, endereco e Instagram ficam no fim da pagina. */}
-          <RodapeLoja aparencia={ap} textoEntrega={textoEntrega} />
+          <RodapeLoja aparencia={ap} textoEntrega={textoEntrega} folgaBarra={qtdItens > 0 && !aberto} />
         </>
       )}
       {aberto && <DetalheProduto p={aberto} sacola={sacola} onFechar={() => setAberto(null)} onDefinir={definirQtd} />}
