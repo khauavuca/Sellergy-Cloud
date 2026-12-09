@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Sparkles, AlertTriangle, Lock } from 'lucide-react';
+import { Sparkles, AlertTriangle, Lock, X } from 'lucide-react';
 import clsx from 'clsx';
 import { Button } from '../ui';
 import { useAuthStore } from '../../store/auth.store';
@@ -18,10 +18,18 @@ const TEXTO = {
   CONTA_CANCELADA: () => 'Assinatura cancelada. Você ainda consulta seus dados.',
 };
 
+// Fechar no X: aviso comum fica escondido neste navegador; aviso critico
+// (atraso, somente leitura) so ate fechar a aba.
+const CHAVE_FECHADO = 'sellergy:faixa-assinatura-fechada';
+const lerFechado = () => {
+  try { return localStorage.getItem(CHAVE_FECHADO) || sessionStorage.getItem(CHAVE_FECHADO); } catch { return null; }
+};
+
 export default function AssinaturaBanner() {
   const { resumo, recarregar } = useResumoConta();
   const user = useAuthStore((s) => s.user);
   const [aberto, setAberto] = useState(false);
+  const [fechado, setFechado] = useState(lerFechado);
   const a = resumo?.assinatura;
   if (!a) return null;
 
@@ -31,6 +39,12 @@ export default function AssinaturaBanner() {
   const critico = a.somenteLeitura || a.aviso === 'PAGAMENTO_ATRASADO';
   const Icone = a.somenteLeitura ? Lock : critico ? AlertTriangle : Sparkles;
   const texto = emTeste ? `Teste grátis: faltam ${a.diasRestantesTrial} dias com tudo liberado.` : TEXTO[a.aviso]?.(a);
+  const motivo = emTeste ? 'TRIAL' : a.aviso;
+  if (fechado === motivo) return null;
+  const fechar = () => {
+    try { (critico ? sessionStorage : localStorage).setItem(CHAVE_FECHADO, motivo); } catch { /* sem storage: so some agora */ }
+    setFechado(motivo);
+  };
   const podeAssinar = user?.perfil === 'CLIENT' && ['TRIAL', 'ATIVA', 'ATRASADA', 'CANCELADA'].includes(a.status);
 
   return (
@@ -44,7 +58,7 @@ export default function AssinaturaBanner() {
       >
         <Icone size={16} className="flex-shrink-0" aria-hidden="true" />
         <p className="flex-1">{texto}</p>
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <Link
             to="/app/plano"
             className="inline-flex items-center justify-center min-h-11 px-3 rounded-lg font-semibold underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]"
@@ -54,6 +68,9 @@ export default function AssinaturaBanner() {
           {podeAssinar && (
             <Button className="min-h-11" variant={critico ? 'primary' : 'secondary'} onClick={() => setAberto(true)}>Escolher plano</Button>
           )}
+          <button type="button" onClick={fechar} aria-label="Fechar aviso" title="Fechar" className="w-11 h-11 grid place-items-center rounded-lg hover:bg-black/5 dark:hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]">
+            <X size={18} />
+          </button>
         </div>
       </div>
       <ModalPlanos isOpen={aberto} onClose={() => setAberto(false)} assinatura={a} onAssinado={recarregar} />
