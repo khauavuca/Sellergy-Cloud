@@ -1,7 +1,9 @@
 // Conteudo de uma mensagem do WhatsApp na conversa: foto, video, GIF, audio,
 // voz, documento, figurinha, localizacao, contato ou texto. A midia vem pela
 // API (com login), nunca direto do storage.
-import { Download, FileText, MapPin, UserRound } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { Download, FileText, MapPin, UserRound, X } from 'lucide-react';
 import api from '../../services/api';
 
 const urlMidia = (conversaId, mensagemId, baixar = false) =>
