@@ -106,6 +106,8 @@ async function lerLoja(clienteId) {
     ocultarSemEstoque: config ? config.ocultarSemEstoque : true,
     // So vale com recebimento conectado (sem ele o pedido espera o aceite).
     pixAutomatico: config?.pixAutomatico === true && pagamento?.ativo === true,
+    // E-mail pro dono quando o Pix de um pedido cai. Padrao: ligado.
+    emailVendaPaga: config ? config.emailVendaPaga !== false : true,
     slug,
     link: slug ? `${baseUrlPublica()}/loja/${slug}` : null,
     pagamentoConectado: pagamento?.ativo === true,
@@ -134,7 +136,7 @@ roteador.put('/loja', requerPapelPrivilegiado, async (req, res) => {
     const b = req.body || {};
     const campos = [];
     const data = {};
-    for (const k of ['online', 'aceitaRetirada', 'aceitaEntrega', 'ocultarSemEstoque', 'pixAutomatico']) {
+    for (const k of ['online', 'aceitaRetirada', 'aceitaEntrega', 'ocultarSemEstoque', 'pixAutomatico', 'emailVendaPaga']) {
       if (b[k] !== undefined) {
         if (typeof b[k] !== 'boolean') campos.push(k);
         else data[k] = b[k];

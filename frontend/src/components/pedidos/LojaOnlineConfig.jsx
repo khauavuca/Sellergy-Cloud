@@ -186,6 +186,9 @@ export default function LojaOnlineConfig({ podeEditar }) {
                 <Linha titulo="Mandar o Pix sozinho" descricao="O cliente recebe o Pix no WhatsApp e na página do pedido na hora, sem você precisar aceitar.">
                   <Interruptor checked={!!loja.pixAutomatico} onChange={(v) => salvar({ pixAutomatico: v })} disabled={desabilitado} ariaLabel="Mandar o Pix sozinho" />
                 </Linha>
+                <Linha titulo="Me avisar por e-mail a cada venda" descricao="Quando o Pix de um pedido cai, chega um e-mail com o valor, o cliente e os itens.">
+                  <Interruptor checked={loja.emailVendaPaga !== false} onChange={(v) => salvar({ emailVendaPaga: v })} disabled={desabilitado} ariaLabel="Me avisar por e-mail a cada venda" />
+                </Linha>
               </div>
             </>
           ) : (

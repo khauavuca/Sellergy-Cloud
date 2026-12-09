@@ -375,6 +375,8 @@ async function aposPagamento(resultado, { automatico }) {
     titulo: `Pedido #${pedido.numero} pago`,
     mensagem: `${automatico ? 'Pagamento confirmado' : 'Marcado como pago'}: ${brl(pedido.total)}. Venda #${venda.numero} lançada e estoque baixado. Pode separar.`,
   });
+  // Pix que caiu sozinho = venda nova: avisa o dono por e-mail (se ligado).
+  if (automatico) await require('./emailVendaPaga').enviarEmailVendaPaga(pedido);
   if (estoqueInsuficiente) {
     await avisarNegocio(pedido, {
       titulo: 'Pedido pago com estoque insuficiente',
