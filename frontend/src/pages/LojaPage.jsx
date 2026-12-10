@@ -50,6 +50,22 @@ function Qtd({ valor, onMenos, onMais, max, nome }) {
   );
 }
 
+// Etapas do topo da compra. Cliente ja logado nao ve a etapa "Conta".
+function EtapasCompra({ atual, logado }) {
+  const etapas = logado ? ['Sacola', 'Entrega', 'Pagamento'] : ['Sacola', 'Conta', 'Entrega', 'Pagamento'];
+  const ativa = Math.max(0, etapas.indexOf(atual));
+  return (
+    <ol className="flex items-center gap-2 text-xs font-semibold" aria-label="Etapas da compra">
+      {etapas.map((t, i) => (
+        <li key={t} className={clsx('flex items-center gap-1.5', i <= ativa ? 'text-[var(--text-main)]' : 'text-[var(--text-muted)]')} aria-current={i === ativa ? 'step' : undefined}>
+          <span className={clsx('w-5 h-5 rounded-full grid place-items-center text-[10px]', i < ativa ? 'bg-[var(--primary)] text-[var(--text-on-primary)]' : i === ativa ? 'border-2 border-[var(--primary)]' : 'border border-[var(--border-main)]')}>{i < ativa ? <Check size={11} /> : i + 1}</span>
+          {t}{i < etapas.length - 1 && <span className="w-3 h-px bg-[var(--border-main)]" aria-hidden="true" />}
+        </li>
+      ))}
+    </ol>
+  );
+}
+
 export default function LojaPage() {
   const { slug } = useParams();
   const navigate = useNavigate();
@@ -302,14 +318,7 @@ export default function LojaPage() {
             <button type="button" onClick={() => setTela('loja')} className="inline-flex items-center gap-1 min-h-11 text-sm font-semibold text-[var(--text-secondary)]">
               <ArrowLeft size={16} /> Continuar comprando
             </button>
-            <ol className="flex items-center gap-2 text-xs font-semibold" aria-label="Etapas da compra">
-              {['Sacola', 'Conta', 'Entrega', 'Pagamento'].map((t, i) => (
-                <li key={t} className={clsx('flex items-center gap-1.5', i <= 0 ? 'text-[var(--text-main)]' : 'text-[var(--text-muted)]')} aria-current={i === 0 ? 'step' : undefined}>
-                  <span className={clsx('w-5 h-5 rounded-full grid place-items-center text-[10px]', i < 0 ? 'bg-[var(--primary)] text-[var(--text-on-primary)]' : i === 0 ? 'border-2 border-[var(--primary)]' : 'border border-[var(--border-main)]')}>{i < 0 ? <Check size={11} /> : i + 1}</span>
-                  {t}{i < 3 && <span className="w-3 h-px bg-[var(--border-main)]" aria-hidden="true" />}
-                </li>
-              ))}
-            </ol>
+            <EtapasCompra atual="Sacola" logado={Boolean(contaAtual)} />
             <section className="rounded-2xl border border-[var(--border-main)] bg-[var(--bg-card)]">
               <h2 className="px-4 pt-4 text-base font-semibold text-[var(--text-main)]">Sua sacola</h2>
               {linhas.length === 0 ? (
@@ -351,14 +360,7 @@ export default function LojaPage() {
             <button type="button" onClick={() => setTela('sacola')} className="inline-flex items-center gap-1 min-h-11 text-sm font-semibold text-[var(--text-secondary)]">
               <ArrowLeft size={16} /> Voltar pra sacola
             </button>
-            <ol className="flex items-center gap-2 text-xs font-semibold" aria-label="Etapas da compra">
-              {['Sacola', 'Conta', 'Entrega', 'Pagamento'].map((t, i) => (
-                <li key={t} className={clsx('flex items-center gap-1.5', i <= 1 ? 'text-[var(--text-main)]' : 'text-[var(--text-muted)]')} aria-current={i === 1 ? 'step' : undefined}>
-                  <span className={clsx('w-5 h-5 rounded-full grid place-items-center text-[10px]', i < 1 ? 'bg-[var(--primary)] text-[var(--text-on-primary)]' : i === 1 ? 'border-2 border-[var(--primary)]' : 'border border-[var(--border-main)]')}>{i < 1 ? <Check size={11} /> : i + 1}</span>
-                  {t}{i < 3 && <span className="w-3 h-px bg-[var(--border-main)]" aria-hidden="true" />}
-                </li>
-              ))}
-            </ol>
+            <EtapasCompra atual="Conta" logado={Boolean(contaAtual)} />
             <EntrarCliente inline slug={slug} motivo={presente ? 'Pra usar seu presente e concluir a compra.' : 'Pra concluir a compra.'} onPronto={irParaReceber} />
           </div>
         )}
@@ -368,14 +370,7 @@ export default function LojaPage() {
             <button type="button" onClick={() => setTela('sacola')} className="inline-flex items-center gap-1 min-h-11 text-sm font-semibold text-[var(--text-secondary)]">
               <ArrowLeft size={16} /> Voltar pra sacola
             </button>
-            <ol className="flex items-center gap-2 text-xs font-semibold" aria-label="Etapas da compra">
-              {['Sacola', 'Conta', 'Entrega', 'Pagamento'].map((t, i) => (
-                <li key={t} className={clsx('flex items-center gap-1.5', i <= 2 ? 'text-[var(--text-main)]' : 'text-[var(--text-muted)]')} aria-current={i === 2 ? 'step' : undefined}>
-                  <span className={clsx('w-5 h-5 rounded-full grid place-items-center text-[10px]', i < 2 ? 'bg-[var(--primary)] text-[var(--text-on-primary)]' : i === 2 ? 'border-2 border-[var(--primary)]' : 'border border-[var(--border-main)]')}>{i < 2 ? <Check size={11} /> : i + 1}</span>
-                  {t}{i < 3 && <span className="w-3 h-px bg-[var(--border-main)]" aria-hidden="true" />}
-                </li>
-              ))}
-            </ol>
+            <EtapasCompra atual="Entrega" logado={Boolean(contaAtual)} />
 
             <div className="flex items-center justify-between gap-3 rounded-xl bg-[var(--bg-subtle)] px-3.5 py-2.5 text-sm">
               <span className="min-w-0 truncate text-[var(--text-secondary)]">Comprando como <strong className="text-[var(--text-main)]">{contaAtual?.nome || contaAtual?.telefone}</strong> · {contaAtual?.telefone}</span>

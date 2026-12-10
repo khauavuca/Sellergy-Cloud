@@ -532,7 +532,10 @@ export default function AgendarPage() {
               s={servico} v={variacao} mostrarDuracao={ap.mostrarDuracao !== false}
               onFechar={fecharAgendamento}
               onVoltar={passo === 'dados' ? () => { setPasso('horario'); setErro(null); } : undefined}
-              passo={passoAtual === 'conta' ? 'Passo 2 de 3 · sua conta' : passoAtual === 'dados' ? 'Passo 3 de 3 · confirmar' : 'Passo 1 de 3 · dia e horário'}
+              // Cliente ja logado nao passa pela etapa da conta: sao so 2 passos.
+              passo={sessaoCliente?.conta
+                ? (passoAtual === 'dados' ? 'Passo 2 de 2 · confirmar' : 'Passo 1 de 2 · dia e horário')
+                : passoAtual === 'conta' ? 'Passo 2 de 3 · sua conta' : passoAtual === 'dados' ? 'Passo 3 de 3 · confirmar' : 'Passo 1 de 3 · dia e horário'}
               rodape={passoAtual === 'conta' ? (
                 <p className="text-center text-sm text-[var(--text-muted)] py-2.5">Entre ou crie sua conta pra confirmar</p>
               ) : passo === 'dados' && inicio ? (
