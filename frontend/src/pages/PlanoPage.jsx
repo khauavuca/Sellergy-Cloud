@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { CheckCircle2, ExternalLink, FileText, Lock, PauseCircle, RefreshCw, XCircle } from 'lucide-react';
+import { CheckCircle2, FileText, Lock, PauseCircle, RefreshCw, XCircle } from 'lucide-react';
 import api from '../services/api';
 import { useAuthStore } from '../store/auth.store';
 import { useAcaoTopo } from '../hooks/useAcaoTopo';
@@ -8,6 +8,7 @@ import {
 } from '../components/ui';
 import { useResumoConta } from '../components/conta/useResumoConta';
 import ModalPlanos from '../components/conta/ModalPlanos';
+import ModalPagarFatura from '../components/conta/PagarFatura';
 import ConfirmarAcao from '../components/conta/ConfirmarAcao';
 import FaixaAssinatura from '../components/plano/FaixaAssinatura';
 import CartoesPlanos from '../components/plano/CartoesPlanos';
@@ -161,6 +162,7 @@ export default function PlanoPage() {
   const mesAtual = new Date().toLocaleDateString('pt-BR', { month: 'long' });
   const faturaDestaque = (emAtraso || contaTravada) ? pend.pagarPrimeiro : null;
   const pagavel = (f) => f?.linkPagamento && (f.status === 'ABERTA' || f.status === 'VENCIDA');
+  const [pagando, setPagando] = useState(null);
 
   let valorPlano = null;
   if (planoContratado && a?.ciclo) {
@@ -190,16 +192,13 @@ export default function PlanoPage() {
               </div>
             </div>
             {pagavel(faturaDestaque) ? (
-              <a
-                href={faturaDestaque.linkPagamento}
-                target="_blank"
-                rel="noopener noreferrer"
+              <button
+                type="button"
+                onClick={() => setPagando(faturaDestaque.id)}
                 className="w-full inline-flex items-center justify-center gap-2 h-10 px-4 rounded-lg bg-[var(--primary)] text-[var(--text-on-primary)] text-sm font-semibold hover:bg-[var(--primary-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)] focus-visible:ring-offset-2"
               >
                 Pagar a fatura
-                <ExternalLink size={14} aria-hidden="true" />
-                <span className="sr-only">(abre em nova aba)</span>
-              </a>
+              </button>
             ) : (
               <p className="m-0 text-xs text-[var(--text-muted)]">O link de pagamento ainda não foi gerado para esta fatura.</p>
             )}
@@ -397,11 +396,10 @@ export default function PlanoPage() {
                         </td>
                         <td className={`${td} whitespace-nowrap`}>
                           {pagavel(f) ? (
-                            <a href={f.linkPagamento} target="_blank" rel="noopener noreferrer" className={linkPagar}>
+                            <button type="button" onClick={() => setPagando(f.id)} className={linkPagar}>
                               Pagar
-                              <ExternalLink size={12} aria-hidden="true" />
-                              <span className="sr-only">fatura de {competencia(f.competencia)} (abre em nova aba)</span>
-                            </a>
+                              <span className="sr-only">fatura de {competencia(f.competencia)}</span>
+                            </button>
                           ) : (
                             <span className="text-xs text-[var(--text-muted)]">—</span>
                           )}
@@ -420,6 +418,7 @@ export default function PlanoPage() {
       {a && (
         <ModalPlanos isOpen={modalPlanos} onClose={() => setModalPlanos(false)} assinatura={a} onAssinado={aposAssinar} />
       )}
+      <ModalPagarFatura faturaId={pagando} onClose={() => { setPagando(null); carregarFaturas(); }} onPago={aposAssinar} />
 
       <ConfirmarAcao
         isOpen={confirmarCancelar}

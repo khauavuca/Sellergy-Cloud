@@ -197,8 +197,9 @@ async function assinarPlano(clienteId, plano, { ciclo = 'MENSAL', formaPagamento
     // Link da cobranca em aberto mais proxima (pagina do Asaas: Pix, boleto ou cartao).
     const cobrancas = await asaas.cobrancasDaAssinatura(assinaturaId).catch(() => []);
     const aberta = cobrancas.find((c) => ['PENDING', 'OVERDUE'].includes(c.status));
-    if (aberta) await sincronizarCobranca(clienteId, aberta);
-    return { cliente, fatura: null, linkPagamento: aberta?.invoiceUrl || null, modo: 'AUTOMATICO' };
+    const local = aberta ? await sincronizarCobranca(clienteId, aberta) : null;
+    // faturaId: a tela abre o pagamento (Pix ou boleto) dentro do sistema.
+    return { cliente, fatura: null, faturaId: local && !local.ignorada ? local.id : null, linkPagamento: aberta?.invoiceUrl || null, modo: 'AUTOMATICO' };
   }
 
   // Modo manual.

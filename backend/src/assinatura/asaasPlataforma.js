@@ -159,6 +159,16 @@ async function obterCobranca(pagamentoId) {
   return chamar(`/payments/${pagamentoId}`);
 }
 
+/** QR Code e copia e cola do Pix de uma cobranca. */
+async function pixDaCobranca(pagamentoId) {
+  return chamar(`/payments/${pagamentoId}/pixQrCode`);
+}
+
+/** Linha digitavel do boleto de uma cobranca. */
+async function boletoDaCobranca(pagamentoId) {
+  return chamar(`/payments/${pagamentoId}/identificationField`);
+}
+
 function dataIso(d) {
   const x = new Date(d);
   // Data no fuso do processo (TZ=America/Sao_Paulo na imagem), sem hora.
@@ -174,6 +184,8 @@ module.exports = {
   cancelarAssinatura,
   cobrancasDaAssinatura,
   obterCobranca,
+  pixDaCobranca,
+  boletoDaCobranca,
   dataIso,
   ErroAsaas,
   erroParaCliente,

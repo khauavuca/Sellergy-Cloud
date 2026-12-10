@@ -14,8 +14,6 @@
 const crypto = require('crypto');
 const prisma = require('../prisma');
 const asaas = require('./asaasPlataforma');
-const { sincronizarCobranca, recalcularStatus } = require('./cobranca');
-const { avisar } = require('./avisos');
 
 const EVENTOS_DE_COBRANCA = new Set([
   'PAYMENT_CREATED', 'PAYMENT_UPDATED', 'PAYMENT_CONFIRMED', 'PAYMENT_RECEIVED',
@@ -72,19 +70,7 @@ async function processarWebhook({ headers, body, query }) {
 
     // statusAnterior vem da fatura que a cobranca realmente casou (pelo id ou
     // pela competencia); cobranca ignorada nunca conta como "paga agora".
-    const fatura = await sincronizarCobranca(cliente.id, pg);
-    const pagaAgora = !fatura.ignorada && fatura.status === 'PAGA' && fatura.statusAnterior !== 'PAGA';
-    if (pagaAgora) {
-      await prisma.cliente.updateMany({ where: { id: cliente.id, statusAssinatura: { in: ['TRIAL', 'CANCELADA'] } }, data: { statusAssinatura: 'ATIVA' } });
-    }
-    await recalcularStatus(cliente.id);
-    if (pagaAgora) {
-      await avisar(cliente.id, {
-        titulo: 'Pagamento confirmado',
-        mensagem: `Recebemos R$ ${Number(pg.value).toFixed(2).replace('.', ',')} da sua mensalidade do Sellergy. Obrigado!`,
-        dados: { faturaId: fatura.id },
-      });
-    }
+    await require('./pagamentoFatura').aplicarCobranca(cliente.id, pg);
     return { status: 200, corpo: { ok: true } };
   } catch (e) {
     // Libera o evento pra o Asaas reenviar.

@@ -6,6 +6,7 @@ import api from '../../services/api';
 import Modal from '../Modal';
 import { Button, Input, useToast } from '../ui';
 import { FORMA_PAGAMENTO, brl, mascararCpfCnpj } from './rotulosAssinatura';
+import { PagarFatura } from './PagarFatura';
 
 const DESCRICAO_RECURSOS = {
   notaFiscal: 'Nota fiscal (NFC-e e NFS-e)',
@@ -158,7 +159,11 @@ export default function ModalPlanos({ isOpen, onClose, assinatura, onAssinado })
             </div>
           </div>
 
-          {resultado.linkPagamento ? (
+          {resultado.faturaId ? (
+            <div className="rounded-xl border border-[var(--border-main)] p-4">
+              <PagarFatura faturaId={resultado.faturaId} formaInicial={forma} onPago={onAssinado} />
+            </div>
+          ) : resultado.linkPagamento ? (
             <div className="rounded-xl bg-[var(--bg-subtle)] p-4 space-y-3">
               <p className="text-sm text-[var(--text-secondary)] flex gap-2">
                 <Lock size={16} className="flex-shrink-0 mt-0.5" aria-hidden="true" />

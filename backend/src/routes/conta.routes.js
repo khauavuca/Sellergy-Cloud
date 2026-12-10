@@ -296,6 +296,7 @@ roteador.post('/assinar', limitadorAssinatura, async (req, res) => {
       statusAssinatura: r.cliente.statusAssinatura,
       modo: r.modo,
       linkPagamento: r.linkPagamento,
+      faturaId: r.faturaId || null,
       fatura: r.fatura,
     });
   } catch (e) {
@@ -323,6 +324,31 @@ roteador.post('/cancelar', limitadorCancelar, async (req, res) => {
   }
 });
 
+// Pagar a fatura na tela: Pix (QR e copia e cola) e boleto (linha e PDF).
+// ?so=status so confere se o pagamento ja caiu (a tela consulta enquanto
+// espera o Pix), por isso o limite e folgado.
+const limitadorPagamento = rateLimit({
+  windowMs: 15 * 60 * 1000, max: 240, standardHeaders: true, legacyHeaders: false,
+  keyGenerator: porLoja('pagar'),
+  message: { erro: 'Muitas consultas. Tente de novo em alguns minutos.' },
+});
+roteador.get('/faturas/:id/pagamento', requerPapelPrivilegiado, limitadorPagamento, async (req, res) => {
+  try {
+    const clienteId = clienteIdDe(req);
+    if (!clienteId) return res.status(400).json({ erro: 'clienteId obrigatorio.' });
+    const { dadosDePagamento } = require('../assinatura/pagamentoFatura');
+    res.json(await dadosDePagamento(clienteId, String(req.params.id), { so: req.query.so === 'status' ? 'status' : null }));
+  } catch (e) {
+    if (e.codigo === 'FATURA_NAO_ENCONTRADA') return res.status(404).json({ erro: e.message });
+    if (e.codigo === 'ASAAS_PLATAFORMA') {
+      console.error('[conta/pagamento] asaas', e.status, e.message);
+      return res.status(503).json({ erro: 'Não conseguimos falar com o sistema de pagamento agora. Tente de novo em alguns minutos.' });
+    }
+    console.error('[conta/pagamento]', e);
+    res.status(500).json({ erro: 'Erro ao carregar o pagamento.' });
+  }
+});
+
 // Faturas da assinatura: so a dona ou administrador (vendedor nao ve).
 roteador.get('/faturas', requerPapelPrivilegiado, async (req, res) => {
   try {
@@ -330,7 +356,7 @@ roteador.get('/faturas', requerPapelPrivilegiado, async (req, res) => {
     if (!clienteId) return res.status(400).json({ erro: 'clienteId obrigatorio.' });
     const faturas = await prisma.faturaAssinatura.findMany({
       where: { clienteId }, orderBy: { vencimento: 'desc' }, take: 24,
-      select: { id: true, competencia: true, valor: true, vencimento: true, status: true, linkPagamento: true, pagaEm: true },
+      select: { id: true, competencia: true, valor: true, vencimento: true, status: true, linkPagamento: true, pagaEm: true, formaPagamento: true },
     });
     res.json(faturas);
   } catch (e) {
