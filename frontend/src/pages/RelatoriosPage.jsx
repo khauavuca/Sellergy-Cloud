@@ -1331,7 +1331,7 @@ function AbaEstoque({ intervalo }) {
         </Painel>
 
         <Painel titulo="Curva ABC" subtitulo="Produtos ordenados pela receita que trazem" semPadding corpoClassName="overflow-x-auto">
-          <BlocoCurvaABC curva={dados?.curvaABC} carregando={carregando} />
+          <Paginar itens={dados?.curvaABC}>{(f) => <BlocoCurvaABC curva={dados?.curvaABC} pagina={f} carregando={carregando} />}</Paginar>
         </Painel>
 
         <Painel titulo="Margem por produto" subtitulo="Os 50 produtos com a melhor margem de lucro" semPadding corpoClassName="overflow-x-auto">
@@ -1455,7 +1455,7 @@ function SeloClasse({ classe }) {
 }
 
 // Tabela da curva ABC (o resumo por classe fica na coluna lateral).
-function BlocoCurvaABC({ curva, carregando }) {
+function BlocoCurvaABC({ curva, pagina, carregando }) {
   if (carregando && !curva) return <div className="px-4 py-6 text-center text-[13px] text-[var(--text-muted)]">Calculando…</div>;
   if (!curva || curva.length === 0) {
     return <div className="px-4 py-12 text-center text-[13px] text-[var(--text-muted)]">Sem vendas no período.</div>;
@@ -1472,7 +1472,7 @@ function BlocoCurvaABC({ curva, carregando }) {
           </tr>
         </thead>
         <tbody>
-          {curva.slice(0, 30).map((p) => (
+          {(pagina || curva.slice(0, 30)).map((p) => (
             <tr key={p.variacaoId} className="border-b border-[var(--border-subtle)] last:border-b-0">
               <td className="px-4 py-2.5 text-center"><SeloClasse classe={p.classe} /></td>
               <td className="px-4 py-2.5">
