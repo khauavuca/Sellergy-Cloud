@@ -33,16 +33,20 @@ roteador.post('/assinatura/asaas', async (req, res) => {
 // POST /webhooks/frete/melhor-envio — avisos de rastreio das etiquetas
 // compradas pelo aplicativo do Sellergy. Autenticidade: X-ME-Signature (HMAC
 // do corpo CRU com o secret do aplicativo), conferida em tempo constante;
-// sem assinatura valida nada e lido nem aplicado. O efeito e idempotente e o
+// sem assinatura valida nada e lido nem aplicado (responde 200 e ignora). O efeito e idempotente e o
 // envio so "anda pra frente" (frete/envioService.js).
 roteador.post('/frete/melhor-envio', async (req, res) => {
   try {
     const me = require('../adapters/frete/melhorEnvio');
     const amb = await require('../frete/ambiente').garantirAmbiente();
-    if (!amb.configurado) return res.status(404).json({ erro: 'nao configurado' });
+    // O Melhor Envio so aceita cadastrar o webhook se a URL responder 2xx ao
+    // teste dele (que pode chegar antes da chave estar no CRM, e sem evento).
+    // Por isso o que nao e autentico recebe 200 e e IGNORADO: nada e lido nem
+    // aplicado sem assinatura valida.
+    if (!amb.configurado) return res.status(200).json({ ok: true, ignorado: 'nao-configurado' });
     if (!me.assinaturaValida(req.rawBody, req.headers['x-me-signature'], amb.clientSecret)) {
-      console.warn('[webhook/frete] assinatura invalida de', req.ip);
-      return res.status(401).json({ erro: 'assinatura invalida' });
+      console.warn('[webhook/frete] ignorado: assinatura ausente ou invalida, de', req.ip);
+      return res.status(200).json({ ok: true, ignorado: 'assinatura' });
     }
     const r = await require('../frete/envioService').processarWebhook(req.body);
     return res.status(200).json(r);
