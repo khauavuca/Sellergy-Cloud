@@ -1,5 +1,6 @@
 // Moldura das paginas publicas (loja e agenda): aplica tema, fonte e cantos,
 // e mostra aviso, banner e apresentacao configurados em Configuracoes.
+import { useEffect, useRef } from 'react';
 import { MapPin } from 'lucide-react';
 import clsx from 'clsx';
 import { temaPublico, ALTURA_CAPA, COR_AVISO, useFonteGoogle } from './temaPublico';
@@ -9,15 +10,30 @@ export default function VisualPublico({ aparencia = {}, className, children }) {
 
   useFonteGoogle(t.fonteGoogle);
 
+  // Altura do aviso em --altura-aviso: o cabecalho fixo da vitrine gruda logo abaixo dele.
+  const raizRef = useRef(null);
+  const avisoRef = useRef(null);
+  useEffect(() => {
+    const raiz = raizRef.current;
+    const aviso = avisoRef.current;
+    if (!raiz) return undefined;
+    if (!aviso) { raiz.style.removeProperty('--altura-aviso'); return undefined; }
+    const medir = () => raiz.style.setProperty('--altura-aviso', `${aviso.offsetHeight}px`);
+    medir();
+    const obs = new ResizeObserver(medir);
+    obs.observe(aviso);
+    return () => obs.disconnect();
+  }, [aparencia.aviso]);
+
   return (
-    <div data-visual="" // Coluna de altura minima da tela: o rodape (mt-auto) fica no fim mesmo com pouco produto.
+    <div data-visual="" ref={raizRef} // Coluna de altura minima da tela: o rodape (mt-auto) fica no fim mesmo com pouco produto.
       className={clsx(t.classe, 'min-h-screen flex flex-col [&>*]:w-full bg-[var(--bg-app)] text-[var(--text-main)]', className)} style={t.estilo}>
       {t.raio && (
         <style>{`[data-visual] .rounded-2xl,[data-visual] .rounded-xl,[data-visual] .rounded-lg,[data-visual] .rounded-md{border-radius:${t.raio}}[data-visual] img.rounded-xl{border-radius:${t.raio === '4px' ? '4px' : '16px'}}`}</style>
       )}
       {/* Aviso fixo no topo durante o scroll; o fundo da pagina por baixo evita transparencia nas cores com opacidade. */}
       {aparencia.aviso && (
-        <div className="sticky top-0 z-30 bg-[var(--bg-app)]">
+        <div ref={avisoRef} className="sticky top-0 z-40 bg-[var(--bg-app)]">
           <div role="note" className={clsx('px-4 py-2 text-center text-sm font-semibold', COR_AVISO[aparencia.corAviso] || COR_AVISO.destaque)}>
             {aparencia.aviso}
           </div>
