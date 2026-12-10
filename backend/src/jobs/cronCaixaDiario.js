@@ -132,6 +132,17 @@ function agendar() {
   console.log(`[cronCaixaDiario] Proxima execucao em ~${horas}h`);
   setTimeout(async () => {
     await executarRotinaDiaria();
+    // Resumo do dia que acabou, por e-mail, pra cada negocio com movimento.
+    // Com trava: so uma instancia manda, mesmo com mais de uma API no ar.
+    try {
+      const { comTrava } = require('../utils/travaRotina');
+      await comTrava('email-resumo-diario', async () => {
+        const r = await require('../financeiro/emailsCaixa').enviarResumosDiarios();
+        console.log(`[cronCaixaDiario] resumo do dia por e-mail: ${r.enviados}/${r.negocios}`);
+      }, { ttlMs: 30 * 60_000, manterPorMs: 6 * 60 * 60_000 });
+    } catch (e) {
+      console.error('[cronCaixaDiario] resumo por e-mail:', e?.message);
+    }
     agendar(); // re-agenda pra proxima 00:01
   }, ms);
 }

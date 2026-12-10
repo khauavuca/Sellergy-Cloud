@@ -41,10 +41,33 @@ async function avisarNoWhatsapp(clienteId, texto) {
   }
 }
 
-/** Aviso nos dois lugares. `whatsapp` pode ser um texto diferente (mais curto). */
-async function avisar(clienteId, { titulo, mensagem, whatsapp = null, dados = null }) {
-  await avisarNoSistema(clienteId, titulo, mensagem, dados);
-  if (whatsapp !== false) await avisarNoWhatsapp(clienteId, whatsapp || `*${titulo}*\n${mensagem}`);
+/** O mesmo aviso por e-mail, pro dono da conta. Nunca derruba o fluxo. */
+async function avisarPorEmail(clienteId, titulo, mensagem) {
+  try {
+    const { enviarAoDono } = require('../utils/emailDono');
+    const { baseUrlApp } = require('../utils/emailModelo');
+    return await enviarAoDono(clienteId, {
+      assunto: titulo,
+      selo: 'Seu plano',
+      titulo,
+      paragrafos: String(mensagem || '').split(/\n+/).filter(Boolean),
+      botao: { texto: 'Ver meu plano', link: `${baseUrlApp()}/app/plano` },
+      rodape: 'Você recebe este aviso porque é o titular da conta no Sellergy Cloud.',
+    });
+  } catch (e) {
+    console.error('[assinatura/email]', e?.message);
+    return { ok: false, motivo: 'FALHA' };
+  }
 }
 
-module.exports = { avisar, avisarNoSistema, avisarNoWhatsapp };
+/**
+ * Aviso no sistema, no WhatsApp e por e-mail. `whatsapp` pode ser um texto
+ * diferente (mais curto); `whatsapp: false` ou `email: false` pulam o canal.
+ */
+async function avisar(clienteId, { titulo, mensagem, whatsapp = null, email = true, dados = null }) {
+  await avisarNoSistema(clienteId, titulo, mensagem, dados);
+  if (whatsapp !== false) await avisarNoWhatsapp(clienteId, whatsapp || `*${titulo}*\n${mensagem}`);
+  if (email !== false) await avisarPorEmail(clienteId, titulo, mensagem);
+}
+
+module.exports = { avisar, avisarNoSistema, avisarNoWhatsapp, avisarPorEmail };

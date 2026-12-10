@@ -272,7 +272,7 @@ roteador.post('/assinar', limitadorAssinatura, async (req, res) => {
     if (!require('../legal/versao').aceitouTermos(req.body)) {
       return res.status(422).json({ erro: 'Para assinar, aceite os Termos de uso e a Política de privacidade.', campos: ['aceiteTermos'] });
     }
-    await require('../legal/aceite').registrarAceite({ req, contexto: 'ASSINATURA', detalhe: { plano, ciclo, formaPagamento } });
+    const aceite = await require('../legal/aceite').registrarAceite({ req, contexto: 'ASSINATURA', detalhe: { plano, ciclo, formaPagamento } });
     // Cupom (cadastrado no painel admin, Planos e precos). O uso e reservado
     // com a linha travada no banco e devolvido se a assinatura falhar.
     let extra = {};
@@ -296,6 +296,13 @@ roteador.post('/assinar', limitadorAssinatura, async (req, res) => {
       const { registrarDescontoTemporario, somarMeses } = require('../assinatura/cobranca');
       await registrarDescontoTemporario(req.usuario.clienteId, somarMeses(new Date(), cupomUsado.duracaoMeses));
     }
+    // Comprovante da contratacao com a copia do aceite, fora da resposta.
+    prisma.usuario.findFirst({ where: { id: req.usuario.id, clienteId: req.usuario.clienteId }, select: { nome: true, email: true } })
+      .then((usuario) => require('../utils/emailDono').enviarAoDono(req.usuario.clienteId, require('../assinatura/emailsConta').montarComprovanteAssinatura({
+        nomeNegocio: r.cliente.brandNome || r.cliente.nome, plano: obterPlano(r.cliente.plano).nome, ciclo: r.cliente.cicloAssinatura,
+        formaPagamento, valor: Number(r.fatura?.valor || 0), vencimento: r.fatura?.vencimento, aceite, usuario,
+      })))
+      .catch((e) => console.error('[conta/assinar] comprovante', e?.message));
     res.status(201).json({
       plano: obterPlano(r.cliente.plano).nome,
       ciclo: r.cliente.cicloAssinatura,

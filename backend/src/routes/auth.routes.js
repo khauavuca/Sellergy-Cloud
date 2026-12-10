@@ -56,7 +56,12 @@ roteador.post('/cadastro', limitadorCadastro, async (req, res) => {
     const { erro, campos, dados } = validarCadastro(req.body);
     if (erro) return res.status(422).json({ erro, campos });
 
-    const { usuario } = await criarContaComTeste(dados);
+    const { usuario, cliente } = await criarContaComTeste(dados);
+    // Boas-vindas por e-mail, fora da resposta (falha de SMTP nao segura o cadastro).
+    require('../utils/emailDono').enviarAoDono(cliente.id, require('../assinatura/emailsConta').montarBoasVindas({
+      nomeResponsavel: usuario.nome, nomeNegocio: cliente.nome,
+      diasDeTeste: require('../planos/catalogo').DIAS_DE_TRIAL, trialAte: cliente.trialAte,
+    })).catch((e) => console.error('[auth/cadastro] boas-vindas', e?.message));
     const token = sessaoUsuario.assinarToken(usuario, SEGREDO_JWT);
     const csrfToken = definirSessao(res, token);
     const corpo = await montarUsuarioDaSessao(usuario);
