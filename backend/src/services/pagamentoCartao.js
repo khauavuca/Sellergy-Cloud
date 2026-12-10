@@ -42,6 +42,9 @@ function chavePublicaValida(provedor, chave) {
 async function opcoesCartao(clienteId) {
   const config = await prisma.configuracaoPagamento.findUnique({ where: { clienteId }, select: { provedor: true, ativo: true, credencialId: true } });
   if (!config?.ativo || !config.credencialId) return null;
+  const { modoPagamento } = require('./pagamentoService');
+  const real = modoPagamento() === 'live' || process.env.NODE_ENV !== 'production';
+  if (!real) return null;
   if (EMBUTIDO.includes(config.provedor)) {
     const cred = await carregarCredencialDecifrada({ credencialId: config.credencialId, clienteId }).catch(() => null);
     const chavePublica = cred?.dados?.publicKey;
@@ -88,6 +91,10 @@ async function cobrarCartao({ clienteId, origem, refId, valor, descricao, corpo,
   const { config, psp } = await provedorDoTenant(clienteId);
   if (!EMBUTIDO.includes(config.provedor) || typeof psp.cobrarCartao !== 'function') {
     throw erro('Essa loja recebe cartão pela página do banco.', 409, 'CARTAO_SO_LINK');
+  }
+  // Modo de teste (fixture) "aprova" qualquer token sem cobrar: nunca em producao.
+  if (psp.modo !== 'live' && process.env.NODE_ENV === 'production') {
+    throw erro('Cartão indisponível agora. Pague com Pix.', 409, 'CARTAO_INDISPONIVEL');
   }
   const jaPago = await prisma.cobranca.findFirst({ where: { clienteId, origem, refId, status: 'PAGO' }, select: { id: true } });
   if (jaPago) throw erro('Esse pagamento já foi feito.', 409, 'JA_PAGO');
