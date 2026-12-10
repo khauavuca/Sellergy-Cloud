@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useParams } from 'react-router-dom';
-import { Calendar, Clock, User, CheckCircle2, AlertCircle, Loader2, Bell, Copy, X, ChevronRight } from 'lucide-react';
+import { Calendar, Clock, User, CheckCircle2, AlertCircle, Loader2, Bell, Copy, X, ChevronRight, ChevronLeft } from 'lucide-react';
 import clsx from 'clsx';
 import api from '../services/api';
 import { Button, Input } from '../components/ui';
@@ -17,6 +17,7 @@ const DIAS_VISIVEIS = 14;
 const fmtBRL = (v) => Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 const isoDia = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const hora = (iso) => new Date(iso).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+const diaPorExtenso = (iso) => { const t = new Date(iso).toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: '2-digit' }); return t.charAt(0).toUpperCase() + t.slice(1); };
 
 function proximosDias() {
   const hoje = new Date();
@@ -225,7 +226,7 @@ function TelaSinal({ slug, confirmado }) {
 
 // Janela (folha de baixo no celular) com profissional, dia, horario e dados
 // do servico escolhido. A lista de servicos fica limpa atras dela.
-function JanelaAgendar({ s, v, mostrarDuracao, onFechar, children, rodape }) {
+function JanelaAgendar({ s, v, mostrarDuracao, onFechar, onVoltar, passo, children, rodape }) {
   const fechar = useRef(null);
   useEffect(() => {
     fechar.current?.focus();
@@ -240,6 +241,11 @@ function JanelaAgendar({ s, v, mostrarDuracao, onFechar, children, rodape }) {
       <button type="button" aria-label="Fechar" onClick={onFechar} className="absolute inset-0 bg-black/45" tabIndex={-1} />
       <div className="relative w-full sm:max-w-lg max-h-[92dvh] flex flex-col rounded-t-3xl sm:rounded-3xl bg-[var(--bg-card)] shadow-2xl overflow-hidden">
         <div className="flex items-center gap-3 px-5 pt-5 pb-4 border-b border-[var(--border-main)]">
+          {onVoltar && (
+            <button type="button" onClick={onVoltar} aria-label="Voltar para dia e horário" className="w-10 h-10 -ml-2 shrink-0 rounded-full grid place-items-center text-[var(--text-main)]">
+              <ChevronLeft size={22} />
+            </button>
+          )}
           {s.imagemUrl && <img src={s.imagemUrl} alt="" className="w-12 h-12 rounded-xl object-cover shrink-0" />}
           <div className="flex-1 min-w-0">
             <h2 className="text-base font-semibold text-[var(--text-main)] leading-snug">{s.nome}{s.variacoes.length > 1 ? ` · ${v.nome}` : ''}</h2>
@@ -247,12 +253,13 @@ function JanelaAgendar({ s, v, mostrarDuracao, onFechar, children, rodape }) {
               <span className="font-semibold text-[var(--text-main)] tabular-nums">{fmtBRL(v.preco)}</span>
               {mostrarDuracao && <span className="inline-flex items-center gap-1 text-xs text-[var(--text-muted)]"><Clock size={12} />{v.duracaoMin} min</span>}
             </p>
+            {passo && <p className="text-xs text-[var(--text-muted)] mt-0.5">{passo}</p>}
           </div>
           <button ref={fechar} type="button" onClick={onFechar} aria-label="Fechar" className="w-10 h-10 shrink-0 rounded-full grid place-items-center bg-[var(--bg-subtle)] text-[var(--text-main)]">
             <X size={18} />
           </button>
         </div>
-        <div className="flex-1 min-h-0 overflow-y-auto overscroll-none px-5 py-5 space-y-7">{children}</div>
+        <div key={passo} className="flex-1 min-h-0 overflow-y-auto overscroll-none px-5 py-5 space-y-7">{children}</div>
         {rodape && <div className="px-5 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] border-t border-[var(--border-main)] bg-[var(--bg-card)]">{rodape}</div>}
       </div>
     </div>
@@ -340,17 +347,16 @@ export default function AgendarPage() {
   const [detalhe, setDetalhe] = useState(null);
   const escolherVariacao = (servico, v) => {
     recomecarHorario();
+    setPasso('horario');
     setVariacaoId(v.id);
     setEspecialistaId(servico.profissionais.length === 1 ? servico.profissionais[0].id : null);
   };
 
+  // A janela tem 2 passos: 'horario' (profissional, dia e horario) e 'dados'.
+  const [passo, setPasso] = useState('horario');
   const fecharAgendamento = useCallback(() => {
-    setVariacaoId(null); setEspecialistaId(null); setInicio(null); setHorarios([]); setErro(null);
+    setVariacaoId(null); setEspecialistaId(null); setInicio(null); setHorarios([]); setErro(null); setPasso('horario');
   }, []);
-  const refDados = useRef(null);
-  useEffect(() => {
-    if (inicio) refDados.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  }, [inicio]);
 
   // O brinde vale so pro servico dele; o desconto vale pra qualquer um.
   const presenteValeAqui = !!presente && (presente.tipo === 'DESCONTO' || presente.brinde?.produtoId === servicoDaVariacao?.id);
@@ -371,6 +377,7 @@ export default function AgendarPage() {
       if (err.response?.data?.codigo === 'HORARIO_OCUPADO') {
         setHorarios((hs) => hs.filter((h) => h.inicio !== inicio));
         setInicio(null);
+        setPasso('horario');
       }
     } finally {
       setEnviando(false);
@@ -492,15 +499,19 @@ export default function AgendarPage() {
             <JanelaAgendar
               s={servico} v={variacao} mostrarDuracao={ap.mostrarDuracao !== false}
               onFechar={fecharAgendamento}
-              rodape={inicio ? (
+              onVoltar={passo === 'dados' ? () => { setPasso('horario'); setErro(null); } : undefined}
+              passo={passo === 'dados' ? 'Passo 2 de 2 · seus dados' : 'Passo 1 de 2 · dia e horário'}
+              rodape={passo === 'dados' && inicio ? (
                 <Button type="submit" variant="primary" size="lg" fullWidth loading={enviando}>
                   {ap.textoBotao || 'Confirmar'} {hora(inicio)}
                 </Button>
+              ) : inicio ? (
+                <Button type="button" variant="primary" size="lg" fullWidth onClick={() => setPasso('dados')}>Continuar · {hora(inicio)}</Button>
               ) : (
                 <p className="text-center text-sm text-[var(--text-muted)] py-2.5">{especialistaId ? 'Escolha um horário' : 'Escolha o profissional'}</p>
               )}
             >
-            {servico && servico.profissionais.length > 1 && (
+            {passo === 'horario' && servico.profissionais.length > 1 && (
               <Etapa numero={1} titulo="Com quem?">
                 <div className="flex flex-wrap gap-2">
                   <Escolha ativo={especialistaId === QUALQUER} onClick={() => { recomecarHorario(); setEspecialistaId(QUALQUER); }} className="flex items-center gap-2">
@@ -517,7 +528,7 @@ export default function AgendarPage() {
               </Etapa>
             )}
 
-            {variacao && especialistaId && (
+            {passo === 'horario' && especialistaId && (
               <Etapa numero={servico.profissionais.length > 1 ? 2 : 1} titulo="Dia e horário">
                 <div className="flex gap-2 overflow-x-auto pb-1 -mx-1 px-1">
                   {dias.map((d) => {
@@ -558,7 +569,7 @@ export default function AgendarPage() {
                 ) : (
                   <div className="grid grid-cols-4 sm:grid-cols-5 gap-2">
                     {horarios.map((h) => (
-                      <Escolha key={h.inicio} ativo={inicio === h.inicio} onClick={() => setInicio(h.inicio)} className="text-center">
+                      <Escolha key={h.inicio} ativo={inicio === h.inicio} onClick={() => { setInicio(h.inicio); setPasso('dados'); setErro(null); }} className="text-center">
                         <span className="text-sm font-semibold text-[var(--text-main)] tabular-nums">{hora(h.inicio)}</span>
                       </Escolha>
                     ))}
@@ -567,9 +578,17 @@ export default function AgendarPage() {
               </Etapa>
             )}
 
-            {inicio && (
-              <div ref={refDados} className="space-y-4 border-t border-[var(--border-main)] pt-6 scroll-mt-2">
-                <h2 className="text-sm font-semibold text-[var(--text-main)]"><span className="text-[var(--text-muted)] mr-1.5">{servico.profissionais.length > 1 ? 3 : 2}.</span>Seus dados</h2>
+            {passo === 'dados' && inicio && (
+              <div className="space-y-4">
+                <div className="flex items-center gap-3 rounded-xl bg-[var(--bg-subtle)] px-3.5 py-3">
+                  <Calendar size={18} className="text-[var(--text-muted)] shrink-0" aria-hidden="true" />
+                  <div className="flex-1 min-w-0 text-sm">
+                    <p className="font-semibold text-[var(--text-main)]">{diaPorExtenso(inicio)} às {hora(inicio)}</p>
+                    {especialistaId !== QUALQUER && servico.profissionais.length > 1 && <p className="text-[var(--text-muted)]">com {servico.profissionais.find((x) => x.id === especialistaId)?.nome}</p>}
+                  </div>
+                  <button type="button" onClick={() => { setPasso('horario'); setErro(null); }} className="min-h-11 px-1 text-sm font-semibold text-[var(--primary)]">Trocar</button>
+                </div>
+                <h2 className="text-sm font-semibold text-[var(--text-main)]">Seus dados</h2>
                 {erro && (
                   <div role="alert" className="flex items-start gap-2 px-3 py-2.5 rounded-xl bg-[var(--danger-soft)]">
                     <AlertCircle size={16} className="text-[var(--danger)] mt-0.5" />
