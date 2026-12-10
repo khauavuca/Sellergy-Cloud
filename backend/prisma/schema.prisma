@@ -2100,6 +2100,10 @@ model Pedido {
   status       String    @default("NOVO") // NOVO | AGUARDANDO_PAGAMENTO | PAGO | ENTREGUE | CANCELADO
   cobrancaId   String?
   linkPagamento String?
+  // Loja com pagamento na hora: forma que o cliente escolheu (PIX | CARTAO)
+  // e o motivo quando o banco recusou gerar a cobranca.
+  formaEscolhida String?
+  erroCobranca   String?
   vendaId      String?   @unique
   tokenPublico String    @unique
   pagoEm       DateTime?

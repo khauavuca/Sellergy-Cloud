@@ -30,7 +30,7 @@ const { enviarMensagemTenant } = require('../services/mensagemTenant');
 const { criarNotificacaoTenant } = require('../utils/notificacoes');
 const {
   STATUS, podeIr, origensPara, normalizarItens, recalcularPedido, validarContato,
-  ErroPedido, textos, linkPedido, brl, HORAS_PARA_EXPIRAR,
+  ErroPedido, textos, linkPedido, brl, HORAS_PARA_EXPIRAR, motivoDoErro,
 } = require('./regras');
 
 const MAX_RETENTATIVAS = 5;
@@ -198,25 +198,38 @@ async function avisarNegocio(pedido, { titulo, mensagem }) {
  * cobrado: o Pix vai no WhatsApp e aparece na pagina do pedido. Se a
  * cobranca falhar (PSP fora, CPF faltando...), cai no fluxo do aceite.
  */
-async function aposPedidoDaLoja(pedido, { pixAutomatico = false } = {}) {
+async function aposPedidoDaLoja(pedido, { pixAutomatico = false, forma = 'PIX' } = {}) {
   const negocio = await nomeDoNegocio(pedido.clienteId);
   if (pixAutomatico && (await recebimentoAtivo(pedido.clienteId))) {
-    try {
-      const r = await aceitarECobrar(pedido);
-      await avisarNegocio(r.pedido, {
-        titulo: `Pedido novo #${pedido.numero}`,
-        mensagem: `${pedido.nomeCliente} pediu ${brl(pedido.total)} pela loja online. O Pix já foi enviado; o pedido anda sozinho quando o pagamento cair.`,
-      });
-      return { pixEnviado: true, pedido: r.pedido };
-    } catch (e) {
-      console.error(`[pedidos] pix automatico falhou no pedido ${pedido.id}:`, e?.codigo || e?.message);
-      await avisarNegocio(pedido, {
-        titulo: `Pedido novo #${pedido.numero}`,
-        mensagem: `${pedido.nomeCliente} pediu ${brl(pedido.total)} pela loja online. Não deu pra gerar o Pix sozinho: aceite o pedido pra mandar a cobrança.`,
-      });
-      await avisarCliente(pedido, textos.recebido({ pedido, negocio, link: linkPedido(baseUrlPublica(), pedido.tokenPublico) }));
-      return { pixEnviado: false, pedido };
+    // Pagamento pela loja: o cliente paga na pagina do pedido, na forma que escolheu.
+    const escolhida = forma === 'CARTAO' ? 'CARTAO' : 'PIX';
+    let erroCobranca = null;
+    if (escolhida === 'PIX') {
+      try {
+        const r = await aceitarECobrar(pedido);
+        await prisma.pedido.updateMany({ where: { id: pedido.id, clienteId: pedido.clienteId }, data: { formaEscolhida: 'PIX', erroCobranca: null } });
+        await avisarNegocio(r.pedido, {
+          titulo: `Pedido novo #${pedido.numero}`,
+          mensagem: `${pedido.nomeCliente} pediu ${brl(pedido.total)} pela loja online. O Pix já foi enviado; o pedido anda sozinho quando o pagamento cair.`,
+        });
+        return { pixEnviado: true, pedido: r.pedido };
+      } catch (e) {
+        erroCobranca = motivoDoErro(e);
+        console.error(`[pedidos] pix automatico falhou no pedido ${pedido.id}:`, e?.codigo || '', erroCobranca);
+      }
     }
+    // Cartao escolhido, ou o banco recusou o Pix: o pedido ja fica esperando o
+    // pagamento e a pagina dele oferece o cartao e uma nova tentativa de Pix
+    // (nada de mandar o cliente combinar no WhatsApp).
+    const aberto = await mudarStatus(pedido, STATUS.AGUARDANDO_PAGAMENTO, { formaEscolhida: escolhida, erroCobranca });
+    await avisarNegocio(aberto, {
+      titulo: `Pedido novo #${pedido.numero}`,
+      mensagem: erroCobranca
+        ? `${pedido.nomeCliente} pediu ${brl(pedido.total)} pela loja online. O banco não gerou o Pix (${erroCobranca}). O cliente pode pagar com cartão ou tentar o Pix de novo na página do pedido.`
+        : `${pedido.nomeCliente} pediu ${brl(pedido.total)} pela loja online e vai pagar com cartão na página do pedido. O pedido anda sozinho quando o pagamento cair.`,
+    });
+    await avisarCliente(aberto, textos.pagarNaPagina({ pedido: aberto, negocio, link: linkPedido(baseUrlPublica(), aberto.tokenPublico) }));
+    return { pixEnviado: false, pedido: aberto };
   }
   await avisarNegocio(pedido, {
     titulo: `Pedido novo #${pedido.numero}`,
@@ -229,6 +242,38 @@ async function aposPedidoDaLoja(pedido, { pixAutomatico = false } = {}) {
 async function recebimentoAtivo(clienteId) {
   const c = await prisma.configuracaoPagamento.findUnique({ where: { clienteId }, select: { ativo: true } });
   return c?.ativo === true;
+}
+
+/**
+ * Gera (ou reaproveita) o Pix de um pedido que ja espera o pagamento, sem
+ * mandar mensagem: e o botao "tentar o Pix de novo" da pagina do pedido.
+ */
+async function gerarPixDoPedido(pedido) {
+  if (pedido.status !== STATUS.AGUARDANDO_PAGAMENTO) {
+    throw new ErroPedido('Esse pedido não está esperando pagamento.', { status: 409, codigo: 'TRANSICAO_INVALIDA' });
+  }
+  const atual = pedido.cobrancaId
+    ? await prisma.cobranca.findFirst({ where: { id: pedido.cobrancaId, clienteId: pedido.clienteId } })
+    : null;
+  if (atual && atual.status === 'PENDENTE' && atual.metodo === 'PIX' && atual.qrCode) return atual;
+  const negocio = await nomeDoNegocio(pedido.clienteId);
+  try {
+    const cobranca = await criarCobranca({
+      clienteId: pedido.clienteId, origem: 'PEDIDO', refId: pedido.id, valor: pedido.total, metodo: 'PIX',
+      descricao: `Pedido #${pedido.numero} — ${negocio}`.slice(0, 120),
+      pagador: await pagadorDoPedido(pedido),
+    });
+    await prisma.pedido.updateMany({
+      where: { id: pedido.id, clienteId: pedido.clienteId, status: STATUS.AGUARDANDO_PAGAMENTO },
+      data: { cobrancaId: cobranca.id, linkPagamento: cobranca.linkUrl || null, erroCobranca: null },
+    });
+    return cobranca;
+  } catch (e) {
+    const motivo = motivoDoErro(e);
+    console.error(`[pedidos] nova tentativa de pix falhou no pedido ${pedido.id}:`, e?.codigo || '', motivo);
+    await prisma.pedido.updateMany({ where: { id: pedido.id, clienteId: pedido.clienteId }, data: { erroCobranca: motivo } });
+    throw e;
+  }
 }
 
 async function pedidoDoTenant(clienteId, id) {
@@ -475,6 +520,7 @@ module.exports = {
   criarPedido,
   aposPedidoDaLoja,
   aceitarECobrar,
+  gerarPixDoPedido,
   registrarPagamento,
   aposPagamento,
   marcarComoPago,

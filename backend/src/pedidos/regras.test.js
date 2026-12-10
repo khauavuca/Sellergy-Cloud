@@ -124,3 +124,19 @@ test('mensagem da cobranca leva link, Pix e total formatado', () => {
   assert.match(t, /000201PIX/);
   assert.equal(brl(0.5), 'R$ 0,50');
 });
+
+test('motivoDoErro: usa o texto do banco, curto e sem quebra de linha', () => {
+  const { motivoDoErro } = require('./regras');
+  assert.equal(motivoDoErro({ message: 'PSP MERCADO_PAGO HTTP 400', detalhe: { message: 'Collector user without key enabled for QR render', cause: [] } }), 'Collector user without key enabled for QR render');
+  assert.equal(motivoDoErro({ message: 'PSP X HTTP 400', detalhe: { cause: [{ description: 'Invalid  payer\nemail' }] } }), 'Invalid payer email');
+  assert.equal(motivoDoErro({ message: 'PSP ASAAS HTTP 400', detalhe: { errors: [{ description: 'CPF inválido' }] } }), 'CPF inválido');
+  assert.equal(motivoDoErro(new Error('rede caiu')), 'rede caiu');
+  assert.equal(motivoDoErro({ detalhe: { message: 'x'.repeat(500) } }).length, 200);
+});
+
+test('textos.pagarNaPagina: manda o link do pedido, sem falar em combinar', () => {
+  const { textos } = require('./regras');
+  const t = textos.pagarNaPagina({ pedido: { nomeCliente: 'Ana Souza', numero: 7, itens: [{ nome: 'Blusa', quantidade: 1 }], total: 50 }, negocio: 'Loja', link: 'https://x/pedido/abc' });
+  assert.match(t, /Pague por aqui: https:\/\/x\/pedido\/abc/);
+  assert.match(t, /#7/);
+});

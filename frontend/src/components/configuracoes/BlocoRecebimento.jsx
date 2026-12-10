@@ -29,14 +29,14 @@ function PixDaLoja() {
   return (
     <div className="flex items-center justify-between gap-3 p-4 rounded-[12px] border border-[var(--border-main)]">
       <div className="min-w-0">
-        <p className="m-0 text-sm font-semibold text-[var(--text-main)]">Mandar o Pix sozinho nos pedidos da loja</p>
+        <p className="m-0 text-sm font-semibold text-[var(--text-main)]">Cliente paga pela loja online</p>
         <p className="m-0 mt-0.5 text-xs text-[var(--text-muted)]">
           {loja.pixAutomatico
-            ? 'Ligado. O pedido da loja online já chega com o Pix enviado ao cliente.'
-            : 'Desligado. O Pix só sai quando você aceita o pedido em Pedidos.'}
+            ? 'Ligado. O cliente escolhe Pix ou cartão e paga na tela do pedido.'
+            : 'Desligado. O cliente manda o pedido no seu WhatsApp e a cobrança sai quando você aceita.'}
         </p>
       </div>
-      <Switch checked={!!loja.pixAutomatico} onChange={alternar} disabled={salvando} aria-label="Mandar o Pix sozinho nos pedidos da loja" />
+      <Switch checked={!!loja.pixAutomatico} onChange={alternar} disabled={salvando} aria-label="Cliente paga pela loja online" />
     </div>
   );
 }

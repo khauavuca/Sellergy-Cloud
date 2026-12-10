@@ -189,7 +189,8 @@ export default function PedidoDetalhe({ pedidoId, podeEditar, onMudou, onFechar 
           )}
           {podeEditar && pedido.status === 'AGUARDANDO_PAGAMENTO' && (
             <>
-              <p className="m-0 text-xs text-[var(--text-muted)]">Esperando o cliente pagar. Quando o pagamento cair, o pedido vai sozinho para “Pago · separar”.</p>
+              <p className="m-0 text-xs text-[var(--text-muted)]">Esperando o cliente pagar{pedido.formaEscolhida ? ` com ${pedido.formaEscolhida === 'CARTAO' ? 'cartão' : 'Pix'} na página do pedido` : ''}. Quando o pagamento cair, o pedido vai sozinho para “Pago · separar”.</p>
+              {pedido.erroCobranca && <p role="alert" className="m-0 text-xs px-3 py-2 rounded-lg bg-[var(--warning-soft)] text-[var(--warning-text)]">O banco não gerou o Pix deste pedido: {pedido.erroCobranca}</p>}
               <Button fullWidth icon={Wallet} disabled={ocupado} onClick={() => setModal('pago')}>Marcar como pago</Button>
               <div className="grid grid-cols-2 gap-2">
                 <Button variant="secondary" size="sm" icon={RotateCw} loading={acao === 'reenviar'} disabled={ocupado} onClick={() => executar('reenviar', 'reenviar', null, 'Cobrança reenviada.')}>Reenviar cobrança</Button>

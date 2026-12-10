@@ -254,12 +254,26 @@ function resumoItens(itens, max = 3) {
   return resto > 0 ? `${partes.join(', ')} e mais ${resto}` : partes.join(', ');
 }
 
+/**
+ * Motivo curto de uma recusa do banco ao gerar a cobranca, pro lojista ler.
+ * Nunca inclui dado de quem paga nem credencial. PURA.
+ */
+function motivoDoErro(e) {
+  const d = e?.detalhe;
+  const doBanco = d && typeof d === 'object'
+    ? (Array.isArray(d.cause) && d.cause[0]?.description) || d.message || (Array.isArray(d.errors) && d.errors[0]?.description) || null
+    : null;
+  const texto = String(doBanco || e?.message || 'erro desconhecido').replace(/\s+/g, ' ').trim();
+  return texto.slice(0, 200);
+}
+
 function linkPedido(baseUrl, token) {
   return `${String(baseUrl || '').replace(/\/$/, '')}/pedido/${token}`;
 }
 
 const textos = {
   recebido: ({ pedido, negocio, link }) => `Oi, ${primeiroNome(pedido.nomeCliente)}! Recebemos seu pedido #${pedido.numero} na ${negocio}: ${resumoItens(pedido.itens)}, total ${brl(pedido.total)}. Já já mandamos o Pix por aqui. Acompanhe: ${link}`,
+  pagarNaPagina: ({ pedido, negocio, link }) => `Oi, ${primeiroNome(pedido.nomeCliente)}! Recebemos seu pedido #${pedido.numero} na ${negocio}: ${resumoItens(pedido.itens)}, total ${brl(pedido.total)}. Pague por aqui: ${link}`,
   cobranca: ({ pedido, negocio, link, pix }) => [
     `Oi, ${primeiroNome(pedido.nomeCliente)}! Separei pra você na ${negocio}: ${resumoItens(pedido.itens)}${pedido.frete > 0 ? ` + entrega ${brl(pedido.frete)}` : ''}, total ${brl(pedido.total)}.`,
     `Pague por aqui: ${link}`,
@@ -280,6 +294,7 @@ module.exports = {
   TRANSICOES,
   podeIr,
   origensPara,
+  motivoDoErro,
   normalizarItens,
   recalcularPedido,
   validarContato,

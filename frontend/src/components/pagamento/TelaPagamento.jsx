@@ -7,7 +7,7 @@
 //     a chave publica) e o servidor recebe so o token;
 //   - Asaas (ou loja sem chave publica): botao que abre a pagina do banco.
 import { useEffect, useRef, useState } from 'react';
-import { Copy, CreditCard, QrCode, Clock, Lock, ShieldCheck, Loader2, ExternalLink, AlertCircle, Check } from 'lucide-react';
+import { Copy, CreditCard, QrCode, Clock, Lock, ShieldCheck, Loader2, ExternalLink, AlertCircle, Check, RotateCw } from 'lucide-react';
 import clsx from 'clsx';
 import api from '../../services/api';
 import { copiarTexto } from '../pedidos/util';
@@ -44,12 +44,35 @@ function carregarScript(src) {
   });
 }
 
-function PainelPix({ pix }) {
+function PainelPix({ pix, falhou, onGerar, onCartao }) {
   const [copiado, setCopiado] = useState(false);
+  const [gerando, setGerando] = useState(false);
+  const [erroGerar, setErroGerar] = useState(null);
+  const gerar = async () => {
+    setErroGerar(null);
+    setGerando(true);
+    try { await onGerar(); } catch (e) { setErroGerar(e.response?.data?.erro || 'O Pix não está disponível agora.'); } finally { setGerando(false); }
+  };
   const restante = useRelogio(pix.expiraEm);
   const copiar = async () => {
     if (await copiarTexto(pix.copiaECola)) { setCopiado(true); setTimeout(() => setCopiado(false), 2500); }
   };
+  if (!pix.copiaECola && onGerar) {
+    const semPix = falhou || erroGerar;
+    return (
+      <div className="space-y-3 text-center">
+        <p className="text-sm text-[var(--text-secondary)]">{semPix ? (erroGerar || 'Não conseguimos gerar o Pix agora.') : 'Gere o código Pix e pague pelo app do seu banco.'}</p>
+        <button type="button" onClick={gerar} disabled={gerando} className={clsx('w-full h-12 rounded-xl text-[15px] font-semibold inline-flex items-center justify-center gap-2 disabled:opacity-60', semPix && onCartao ? 'border border-[var(--border-strong)] text-[var(--text-main)]' : 'bg-[var(--primary)] text-[var(--text-on-primary)]')}>
+          {gerando ? <Loader2 size={18} className="animate-spin" /> : semPix ? <RotateCw size={17} /> : <QrCode size={18} />} {semPix ? 'Tentar o Pix de novo' : 'Gerar o Pix'}
+        </button>
+        {semPix && onCartao && (
+          <button type="button" onClick={onCartao} className="w-full h-12 rounded-xl bg-[var(--primary)] text-[var(--text-on-primary)] text-[15px] font-semibold inline-flex items-center justify-center gap-2">
+            <CreditCard size={18} /> Pagar com cartão
+          </button>
+        )}
+      </div>
+    );
+  }
   if (!pix.copiaECola) {
     return <p className="text-sm text-center text-[var(--text-secondary)] py-6">O Pix deste pedido chega no seu WhatsApp.</p>;
   }
@@ -174,8 +197,8 @@ function CartaoPagarme({ chavePublica, valor, onToken, ocupado }) {
  *   pix:{ copiaECola?:string, qrImagem?:string, expiraEm?:string }, cartao?:{modo:string, provedor:string, chavePublica?:string}|null,
  *   rotaCartao:string, onPago:()=>void }} p
  */
-export default function TelaPagamento({ valor, rotulo, detalhe, pix, cartao, rotaCartao, onPago }) {
-  const [aba, setAba] = useState('pix');
+export default function TelaPagamento({ valor, rotulo, detalhe, pix, cartao, rotaCartao, onPago, formaInicial, pixFalhou, onGerarPix }) {
+  const [aba, setAba] = useState(formaInicial === 'CARTAO' && cartao ? 'cartao' : 'pix');
   const [ocupado, setOcupado] = useState(false);
   const [aviso, setAviso] = useState(null);
 
@@ -225,7 +248,7 @@ export default function TelaPagamento({ valor, rotulo, detalhe, pix, cartao, rot
         </div>
       )}
 
-      {aba === 'pix' && <PainelPix pix={pix} />}
+      {aba === 'pix' && <PainelPix pix={pix} falhou={pixFalhou} onGerar={onGerarPix} onCartao={cartao ? () => { setAba('cartao'); setAviso(null); } : null} />}
 
       {aba === 'cartao' && cartao && (
         <div className="space-y-4">

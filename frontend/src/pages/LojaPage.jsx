@@ -3,7 +3,7 @@
 // servidor (o navegador so manda produto + quantidade).
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { ShoppingBag, Plus, Minus, Store, Bike, AlertCircle, Loader2, ArrowLeft, MapPinPlus, MapPin, Check } from 'lucide-react';
+import { ShoppingBag, Plus, Minus, Store, Bike, AlertCircle, Loader2, ArrowLeft, MapPinPlus, MapPin, Check, QrCode, CreditCard } from 'lucide-react';
 import clsx from 'clsx';
 import api from '../services/api';
 import { Button, Input, Textarea } from '../components/ui';
@@ -79,6 +79,7 @@ export default function LojaPage() {
   const [cotacao, setCotacao] = useState({ estado: 'nada' });
   const [abertura, setAbertura] = useState(() => { try { return !sessionStorage.getItem(`loja:${slug}:entrou`); } catch { return true; } });
   const [entrega, setEntrega] = useState('RETIRADA');
+  const [forma, setForma] = useState('PIX');
   const [form, setForm] = useState({ nome: '', telefone: '', cpf: '', endereco: '', observacao: '' });
   const [endereco, setEndereco] = useState(ENDERECO_VAZIO);
   const [campos, setCampos] = useState([]);
@@ -199,6 +200,7 @@ export default function LojaPage() {
         cpf: loja.pedeCpf ? form.cpf : undefined,
         observacao: form.observacao || undefined,
         presente: presente?.codigo || undefined,
+        forma: loja.pagamentoNaHora ? forma : undefined,
       }, { headers: cabecalhoCliente() });
       try { sessionStorage.removeItem(chaveSacola(slug)); } catch { /* ok */ }
       navigate(`/pedido/${r.data.token}`);
@@ -458,9 +460,29 @@ export default function LojaPage() {
                 <p className="text-sm text-[var(--danger-text)]">{erro}</p>
               </div>
             )}
-            <p className="text-xs text-[var(--text-muted)]">{loja.pagamentoNaHora ? 'Na próxima tela você paga com Pix ou cartão.' : `${negocio.nome} confere o pedido e manda o pagamento no seu WhatsApp.`}</p>
+            {loja.pagamentoNaHora ? (
+              <fieldset className="space-y-2">
+                <legend className="text-sm font-semibold text-[var(--text-main)] mb-2">Como você quer pagar</legend>
+                <div className="grid grid-cols-2 gap-2">
+                  {[['PIX', 'Pix', 'Aprovado na hora', QrCode], ['CARTAO', 'Cartão', 'Crédito', CreditCard]].map(([id, nome, dica, Icone]) => (
+                    <label key={id} className={clsx('flex items-center gap-3 min-h-14 px-3 rounded-xl border cursor-pointer', forma === id ? 'border-[var(--primary)] bg-[var(--bg-subtle)]' : 'border-[var(--border-main)] bg-[var(--bg-card)]')}>
+                      <input type="radio" name="forma-pagamento" value={id} checked={forma === id} onChange={() => setForma(id)} className="sr-only" />
+                      <Icone size={20} aria-hidden="true" className={forma === id ? 'text-[var(--primary)]' : 'text-[var(--text-muted)]'} />
+                      <span className="min-w-0">
+                        <span className="block text-sm font-semibold text-[var(--text-main)]">{nome}</span>
+                        <span className="block text-xs text-[var(--text-muted)]">{dica}</span>
+                      </span>
+                      {forma === id && <Check size={16} aria-hidden="true" className="ml-auto text-[var(--primary)]" />}
+                    </label>
+                  ))}
+                </div>
+                <p className="text-xs text-[var(--text-muted)]">Você paga na próxima tela, aqui mesmo.</p>
+              </fieldset>
+            ) : (
+              <p className="text-xs text-[var(--text-muted)]">{negocio.nome} confere o pedido e manda o pagamento no seu WhatsApp.</p>
+            )}
             <Button type="submit" size="lg" fullWidth loading={enviando} disabled={linhas.length === 0 || faltaMinimo > 0 || !freteOk || (entrega === 'ENTREGA' && enderecoSel === 'novo')}>
-              Ir para o pagamento · {fmtBRL(total)}
+              {loja.pagamentoNaHora ? `Pagar com ${forma === 'CARTAO' ? 'cartão' : 'Pix'}` : 'Enviar pedido'} · {fmtBRL(total)}
             </Button>
           </form>
         )}

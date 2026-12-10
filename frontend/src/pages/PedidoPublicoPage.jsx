@@ -95,6 +95,9 @@ export default function PedidoPublicoPage() {
             cartao={pagamento.cartao}
             rotaCartao={`/publico/loja/pedido/${token}`}
             onPago={carregar}
+            formaInicial={pagamento.forma}
+            pixFalhou={pagamento.pixFalhou}
+            onGerarPix={pagamento.podeGerarPix ? async () => { await api.post(`/publico/loja/pedido/${token}/pix`); await carregar(); } : undefined}
           />
         ) : (
           <>
@@ -132,7 +135,13 @@ export default function PedidoPublicoPage() {
           </p>
         )}
 
-        {negocio.whatsappUrl && pedido.status !== 'CANCELADO' && (
+        {negocio.whatsappUrl && dados.pagaNaLoja && (
+          <a href={negocio.whatsappUrl} target="_blank" rel="noopener noreferrer" className="flex items-center justify-center gap-2 min-h-11 text-sm font-semibold text-[var(--text-secondary)]">
+            <MessageCircle size={16} aria-hidden="true" /> Precisa de ajuda? Fale com a loja
+          </a>
+        )}
+
+        {negocio.whatsappUrl && !dados.pagaNaLoja && pedido.status !== 'CANCELADO' && (
           <a
             href={negocio.whatsappUrl}
             target="_blank"

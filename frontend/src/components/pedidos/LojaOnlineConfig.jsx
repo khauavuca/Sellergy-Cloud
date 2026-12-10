@@ -202,15 +202,22 @@ export default function LojaOnlineConfig({ podeEditar }) {
           <h3 className="text-sm font-semibold text-[var(--text-main)]">Como o cliente paga</h3>
           {loja.pagamentoConectado ? (
             <>
-              <p className="text-sm text-[var(--text-muted)] mt-1">
-                {loja.pixAutomatico
-                  ? 'Assim que o pedido chega, o Pix sai pela sua conta conectada e o pedido anda sozinho quando o pagamento cai.'
-                  : 'Quando você aceita o pedido, o Pix sai pela sua conta conectada e o pedido anda sozinho quando o pagamento cai.'}
-              </p>
+              <div role="radiogroup" aria-label="Como o cliente paga" className="grid sm:grid-cols-2 gap-2 mt-2">
+                {[
+                  [true, 'Pela loja', 'O cliente escolhe Pix ou cartão ao fechar o pedido e paga na tela seguinte. O pedido anda sozinho quando o pagamento cai.'],
+                  [false, 'Pelo WhatsApp', 'O cliente manda o pedido no seu WhatsApp. Você confere, aceita e a cobrança sai pela sua conta conectada.'],
+                ].map(([valor, titulo, descricao]) => {
+                  const marcado = !!loja.pixAutomatico === valor;
+                  return (
+                    <button key={titulo} type="button" role="radio" aria-checked={marcado} disabled={desabilitado} onClick={() => !marcado && salvar({ pixAutomatico: valor })}
+                      className={clsx('text-left p-3 rounded-xl border min-h-11 disabled:opacity-60', marcado ? 'border-[var(--primary)] bg-[var(--bg-subtle)]' : 'border-[var(--border-main)]')}>
+                      <span className="block text-sm font-semibold text-[var(--text-main)]">{titulo}</span>
+                      <span className="block text-xs text-[var(--text-muted)] mt-0.5">{descricao}</span>
+                    </button>
+                  );
+                })}
+              </div>
               <div className="mt-2">
-                <Linha titulo="Mandar o Pix sozinho" descricao="O cliente recebe o Pix no WhatsApp e na página do pedido na hora, sem você precisar aceitar.">
-                  <Interruptor checked={!!loja.pixAutomatico} onChange={(v) => salvar({ pixAutomatico: v })} disabled={desabilitado} ariaLabel="Mandar o Pix sozinho" />
-                </Linha>
                 <Linha titulo="Me avisar por e-mail a cada venda" descricao="Quando o Pix de um pedido cai, chega um e-mail com o valor, o cliente e os itens.">
                   <Interruptor checked={loja.emailVendaPaga !== false} onChange={(v) => salvar({ emailVendaPaga: v })} disabled={desabilitado} ariaLabel="Me avisar por e-mail a cada venda" />
                 </Linha>

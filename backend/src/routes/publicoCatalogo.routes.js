@@ -20,7 +20,7 @@ const QRCode = require('qrcode');
 const prisma = require('../prisma');
 const { temRecurso } = require('../planos/recursos');
 const { situacaoAssinatura } = require('../assinatura/situacao');
-const { criarPedido, aposPedidoDaLoja } = require('../pedidos/pedidoService');
+const { criarPedido, aposPedidoDaLoja, gerarPixDoPedido } = require('../pedidos/pedidoService');
 const { ErroPedido, nomeDaVariacao } = require('../pedidos/regras');
 const { aparenciaPublica } = require('../conta/aparencia');
 const { consultarPresente } = require('../services/campanhaPresente');
@@ -151,6 +151,22 @@ roteador.post('/pedido/:token/cartao-link', limitadorCartao, async (req, res) =>
   }
 });
 
+// "Tentar o Pix de novo" / "Gerar o Pix" na pagina do pedido (loja com
+// pagamento pela loja). Reaproveita o Pix pendente; nao manda mensagem.
+roteador.post('/pedido/:token/pix', limitadorCartao, async (req, res) => {
+  try {
+    const token = req.params.token;
+    if (typeof token !== 'string' || !/^[A-Za-z0-9_-]{16,64}$/.test(token)) return res.status(404).json({ erro: 'Pedido não encontrado.' });
+    const pedido = await prisma.pedido.findUnique({ where: { tokenPublico: token } });
+    if (!pedido || pedido.status !== 'AGUARDANDO_PAGAMENTO') return res.status(409).json({ erro: 'Esse pedido não está esperando pagamento.' });
+    await gerarPixDoPedido(pedido);
+    return res.json({ ok: true });
+  } catch (e) {
+    // 409 (e nao 502): a Cloudflare troca o corpo de um 502 da origem.
+    return res.status(409).json({ erro: 'O Pix não está disponível agora. Pague com cartão ou tente de novo em alguns minutos.', codigo: 'PIX_INDISPONIVEL' });
+  }
+});
+
 roteador.get('/pedido/:token', limitadorLeitura, async (req, res) => {
   try {
     const token = req.params.token;
@@ -159,7 +175,7 @@ roteador.get('/pedido/:token', limitadorLeitura, async (req, res) => {
       where: { tokenPublico: token },
       select: {
         id: true, clienteId: true, numero: true, nomeCliente: true, itens: true, subtotal: true, frete: true, total: true,
-        entrega: true, endereco: true, status: true, cobrancaId: true, linkPagamento: true,
+        entrega: true, endereco: true, status: true, cobrancaId: true, linkPagamento: true, formaEscolhida: true, erroCobranca: true,
         criadoEm: true, pagoEm: true, entregueEm: true, canceladoEm: true,
       },
     });
@@ -185,6 +201,21 @@ roteador.get('/pedido/:token', limitadorLeitura, async (req, res) => {
           cartao: await require('../services/pagamentoCartao').opcoesCartao(pedido.clienteId).catch(() => null),
         };
       }
+    }
+    // Pagamento pela loja: o cliente escolheu a forma ao fechar o pedido e paga
+    // aqui mesmo. Sem Pix pendente (escolheu cartao, ou o banco recusou o Pix),
+    // a tela oferece o cartao e o botao de gerar o Pix.
+    const pagaNaLoja = pedido.status === 'AGUARDANDO_PAGAMENTO' && !!pedido.formaEscolhida;
+    if (pagaNaLoja) {
+      if (!pagamento) {
+        pagamento = {
+          metodo: 'PIX', pixCopiaECola: null, qrCodeImagem: null, link: null, vencimento: null,
+          cartao: await require('../services/pagamentoCartao').opcoesCartao(pedido.clienteId).catch(() => null),
+        };
+      }
+      pagamento.forma = pedido.formaEscolhida;
+      pagamento.pixFalhou = !pagamento.pixCopiaECola && !!pedido.erroCobranca;
+      pagamento.podeGerarPix = true;
     }
 
     // Botao "mandar no WhatsApp da loja" (mensagem pronta com o pedido).
@@ -214,6 +245,7 @@ roteador.get('/pedido/:token', limitadorLeitura, async (req, res) => {
         canceladoEm: pedido.canceladoEm,
       },
       pagamento,
+      pagaNaLoja,
     });
   } catch (e) {
     console.error('[publico/loja/pedido]', e);
@@ -380,7 +412,7 @@ roteador.post('/:slug/pedidos', limitadorEscrita, async (req, res) => {
     });
     contaCliente.completarCadastrosDaSessao(sessao).catch(() => {});
     // Avisos fora da resposta critica: falha no WhatsApp nao derruba o pedido.
-    await aposPedidoDaLoja(pedido, { pixAutomatico: loja.config.pixAutomatico === true })
+    await aposPedidoDaLoja(pedido, { pixAutomatico: loja.config.pixAutomatico === true, forma: corpo.forma === 'CARTAO' ? 'CARTAO' : 'PIX' })
       .catch((e) => console.error('[publico/loja] avisos do pedido', e?.message));
     // Depois do pedido o cliente manda no WhatsApp do negocio, com a mensagem pronta.
     const numero = await whatsappDoNegocio(loja.cliente.id).catch(() => null);

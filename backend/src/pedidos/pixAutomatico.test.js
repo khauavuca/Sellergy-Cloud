@@ -81,11 +81,26 @@ test('ligado sem recebimento conectado: nao tenta cobrar', async () => {
   assert.match(estado.notificacoes[0].mensagem, /Aceite pra mandar o Pix/);
 });
 
-test('ligado mas a cobranca falha: cai no aceite e avisa o negocio', async () => {
+test('ligado mas o banco recusa o Pix: o pedido espera o pagamento na pagina, com o motivo gravado', async () => {
   estado.recebimentoAtivo = true; estado.falharCobranca = true;
   const r = await aposPedidoDaLoja(novoPedido(), { pixAutomatico: true });
   assert.equal(r.pixEnviado, false);
-  assert.equal(estado.pedido.status, 'NOVO');
-  assert.match(estado.notificacoes[0].mensagem, /Não deu pra gerar o Pix sozinho/);
-  assert.match(estado.mensagens[0].texto, /Recebemos seu pedido #7/);
+  assert.equal(estado.pedido.status, 'AGUARDANDO_PAGAMENTO');
+  assert.equal(estado.pedido.formaEscolhida, 'PIX');
+  assert.equal(estado.pedido.erroCobranca, 'PSP fora do ar');
+  assert.match(estado.notificacoes[0].mensagem, /O banco não gerou o Pix \(PSP fora do ar\)/);
+  assert.match(estado.mensagens[0].texto, /Pague por aqui: .*\/pedido\/tok_abcdefghijklmnop/);
+  assert.doesNotMatch(estado.mensagens[0].texto, /Já já mandamos o Pix/);
+});
+
+test('ligado e o cliente escolheu cartao: nao gera Pix e o pedido espera o pagamento na pagina', async () => {
+  estado.recebimentoAtivo = true; estado.falharCobranca = false;
+  const r = await aposPedidoDaLoja(novoPedido(), { pixAutomatico: true, forma: 'CARTAO' });
+  assert.equal(r.pixEnviado, false);
+  assert.equal(estado.cobrancas.length, 0);
+  assert.equal(estado.pedido.status, 'AGUARDANDO_PAGAMENTO');
+  assert.equal(estado.pedido.formaEscolhida, 'CARTAO');
+  assert.equal(estado.pedido.erroCobranca, null);
+  assert.match(estado.notificacoes[0].mensagem, /vai pagar com cartão/);
+  assert.match(estado.mensagens[0].texto, /Pague por aqui:/);
 });
