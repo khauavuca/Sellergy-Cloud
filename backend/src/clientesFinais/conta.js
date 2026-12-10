@@ -1,6 +1,6 @@
 // Conta do cliente final ("conta Sellergy"): entra com o telefone e um codigo
 // de 6 digitos que chega pelo WhatsApp da loja/agenda onde ele esta. Sem
-// senha. A sessao e um token proprio (segredo separado do painel), 30 dias.
+// senha. A sessao e um token proprio (segredo separado do painel), sem prazo.
 //
 // Privacidade: a conta so enxerga o que e dela (pelo telefone verificado) e
 // "Meus lugares" lista so os negocios onde ela ja e cliente. Nada de vitrine
@@ -15,7 +15,8 @@ const { telefoneParaExibir } = require('./porTelefone');
 const MINUTOS_CODIGO = 10;
 const MAX_TENTATIVAS = 5;
 const MAX_CODIGOS_POR_HORA = 5;
-const DIAS_SESSAO = 30;
+// Sessao do cliente final nao vence: entrou uma vez, fica logado ate sair
+// ("Sair" na conta) ou limpar o navegador.
 const AUDIENCIA = 'cliente-final';
 
 function segredo() {
@@ -75,7 +76,7 @@ async function pedirCodigo({ telefone, clienteId, nomeNegocio }) {
 }
 
 function emitirToken(conta) {
-  return jwt.sign({ sub: conta.id, tel: conta.telefone }, segredo(), { audience: AUDIENCIA, expiresIn: `${DIAS_SESSAO}d` });
+  return jwt.sign({ sub: conta.id, tel: conta.telefone }, segredo(), { audience: AUDIENCIA });
 }
 
 /** Confere (e gasta) o codigo mais recente desse telefone. Lanca erro se nao bater. */
@@ -301,6 +302,17 @@ async function completarCadastrosDaSessao(sessao) {
   await completarCadastros(conta);
 }
 
+/**
+ * Visita com sessao aberta: devolve um token novo (prazo recomeca) e capta o
+ * cliente no negocio da loja/agenda que ele abriu (entra nas campanhas dela).
+ */
+async function renovarSessao(sessao, clienteId = null) {
+  const conta = await prisma.contaCliente.findUnique({ where: { id: sessao.contaId } });
+  if (!conta) throw erro('Sessão expirada. Entre de novo.', 401);
+  const atual = await prisma.contaCliente.update({ where: { id: conta.id }, data: { ultimoAcesso: new Date() } });
+  return abrirSessao(atual, clienteId);
+}
+
 async function minhaConta(sessao) {
   const conta = await prisma.contaCliente.findUnique({ where: { id: sessao.contaId } });
   if (!conta) throw erro('Sessão expirada. Entre de novo.', 401);
@@ -382,7 +394,7 @@ async function resumo(sessao) {
 }
 
 module.exports = {
-  pedirCodigo, entrar, lerSessao, minhaConta, salvarPerfil, resumo, completarCadastrosDaSessao,
+  pedirCodigo, entrar, lerSessao, renovarSessao, minhaConta, salvarPerfil, resumo, completarCadastrosDaSessao,
   situacao, entrarComSenha, cadastrar, salvarEnderecos, lerEndereco,
   // puras
   lerNascimento, lerEmail,

@@ -52,6 +52,8 @@ const PADRAO = {
   mostrarCategoria: true,
   fonteNome: 'padrao',
   textoEntrar: '',
+  // Pedir login/cadastro ao entrar na loja (antes da vitrine).
+  exigirConta: false,
   banners: {},
   // so agenda
   mostrarDuracao: true,
@@ -103,6 +105,7 @@ function normalizarAparencia(tipo, e = {}) {
       mostrarCategoria: e.mostrarCategoria !== false,
       fonteNome: opcao(e.fonteNome, FONTES_OK, PADRAO.fonteNome),
       textoEntrar: texto(e.textoEntrar, 24),
+      exigirConta: e.exigirConta === true,
       banners: bannersLimpos(e.banners, campos),
     });
   } else {

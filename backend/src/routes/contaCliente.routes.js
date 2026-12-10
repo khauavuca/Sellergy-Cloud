@@ -94,6 +94,16 @@ roteador.post('/entrar', limitadorEntrar, async (req, res) => {
   }
 });
 
+// POST /publico/conta/renovar { slug } -> { token, conta } (prazo recomeca; capta na loja)
+roteador.post('/renovar', limitador, exigirSessao, async (req, res) => {
+  try {
+    const clienteId = await clienteDoSlug(req.body?.slug);
+    return res.json(await conta.renovarSessao(req.sessaoCliente, clienteId));
+  } catch (e) {
+    return responder(res, e, 'renovar');
+  }
+});
+
 roteador.get('/eu', limitador, exigirSessao, async (req, res) => {
   try {
     return res.json(await conta.minhaConta(req.sessaoCliente));

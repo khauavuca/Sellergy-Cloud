@@ -13,7 +13,8 @@ import Vitrine, { Abertura, BarraLoja, DetalheProduto } from '../components/loja
 import { SeloPresente, CampoPresente } from '../components/visual/PresenteCampanha';
 import { usePresente, descontoDoPresente } from '../components/visual/usePresente';
 import EntrarCliente from '../components/conta/EntrarCliente';
-import { cabecalhoCliente, useContaCliente, sair as sairDaConta, contaApi, atualizarConta } from '../services/contaCliente';
+import PortaoConta from '../components/loja/PortaoConta';
+import { cabecalhoCliente, useContaCliente, sair as sairDaConta, contaApi, atualizarConta, salvarSessao } from '../services/contaCliente';
 const menorPreco = (p) => Math.min(...p.variacoes.map((v) => v.preco));
 
 const ENDERECO_VAZIO = {
@@ -72,6 +73,16 @@ export default function LojaPage() {
   const [enderecoSel, setEnderecoSel] = useState(null);
   const [salvandoEnd, setSalvandoEnd] = useState(false);
   const sessaoCliente = useContaCliente();
+  // Quem ja tem conta: cada visita renova a sessao (nao expira pra quem volta)
+  // e capta o cliente nesta loja, pras campanhas dela chegarem no WhatsApp.
+  const temSessao = Boolean(sessaoCliente?.token);
+  useEffect(() => {
+    if (!temSessao) return;
+    contaApi.renovar(slug)
+      .then((r) => salvarSessao(r.data.token, r.data.conta))
+      .catch((e) => { if (e.response?.status === 401) sairDaConta(); });
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [slug]);
   // Brinde de servico se resgata na agenda, nao aqui.
   const presente = presenteHook.presente?.brinde?.tipoProduto === 'SERVICO' ? null : presenteHook.presente;
 
@@ -246,6 +257,16 @@ export default function LojaPage() {
     loja.entrega.aceitaEntrega ? `receba em casa${loja.entrega.cidadeLoja ? ' (frete pelo CEP)' : porDistancia ? (menorFaixa !== null ? ` (frete a partir de ${fmtBRL(menorFaixa)})` : '') : loja.entrega.freteEntrega ? ` (${fmtBRL(loja.entrega.freteEntrega)})` : ''}` : null,
     gratisAcima > 0 ? `frete grátis acima de ${fmtBRL(gratisAcima)}` : null,
   ].filter(Boolean).join(' ou ').replace(/ ou (frete grátis)/, ' · $1');
+
+  // Loja com "Pedir conta ao entrar": depois da capa (ou direto, sem capa),
+  // quem nao entrou ainda faz login ou cadastro antes da vitrine.
+  if (ap.exigirConta && !contaAtual && !(abertura && ap.capa)) {
+    return (
+      <VisualPublico aparencia={{ ...ap, capa: null }}>
+        <PortaoConta slug={slug} negocio={negocio} />
+      </VisualPublico>
+    );
+  }
 
   return (
     <VisualPublico aparencia={{ ...ap, capa: null }} className={telaAtual === 'loja' ? undefined : 'pb-24'}>

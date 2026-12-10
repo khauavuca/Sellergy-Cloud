@@ -392,6 +392,9 @@ export default function BlocoVisual({ temLoja, temAgenda, slug, nome, logo, pode
                     <Switch checked={vitrine[k]} onChange={(v) => setVitrine((x) => ({ ...x, [k]: v }))} ariaLabel={t} />
                   </div>
                 ))}
+                <Campo titulo="Quando pedir a conta do cliente" dica={ap.exigirConta ? 'Ele entra ou cria a conta antes de ver a loja, e já passa a receber as campanhas no WhatsApp.' : 'Ele vê a loja à vontade e entra ou cria a conta só ao fechar o pedido.'}>
+                  <Opcoes rotulo="Quando pedir a conta" valor={ap.exigirConta ? 'entrada' : 'compra'} onChange={(v) => set({ exigirConta: v === 'entrada' })} opcoes={[{ v: 'entrada', r: 'Ao entrar na loja' }, { v: 'compra', r: 'Na hora de comprar' }]} />
+                </Campo>
                 <div className="flex items-center justify-between gap-3">
                   <div><p className="text-sm font-semibold text-[var(--text-main)]">Mostrar a categoria no produto</p><p className="text-xs text-[var(--text-muted)]">O nome da categoria acima do nome do produto.</p></div>
                   <Switch checked={ap.mostrarCategoria !== false} onChange={(v) => set({ mostrarCategoria: v })} ariaLabel="Mostrar categoria" />

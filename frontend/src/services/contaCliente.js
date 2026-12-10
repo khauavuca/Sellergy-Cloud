@@ -53,6 +53,7 @@ export const contaApi = {
   login: (telefone, senha, slug) => api.post('/publico/conta/login', { telefone, senha, slug }),
   cadastrar: (dados) => api.post('/publico/conta/cadastrar', dados),
   salvarEnderecos: (enderecos) => api.put('/publico/conta/enderecos', { enderecos }, { headers: cabecalhoCliente() }),
+  renovar: (slug) => api.post('/publico/conta/renovar', { slug }, { headers: cabecalhoCliente() }),
   eu: () => api.get('/publico/conta/eu', { headers: cabecalhoCliente() }),
   salvar: (dados) => api.put('/publico/conta/eu', dados, { headers: cabecalhoCliente() }),
   resumo: () => api.get('/publico/conta/resumo', { headers: cabecalhoCliente() }),
