@@ -25,8 +25,9 @@ function guardar(chave, opcoes) {
   cache.set(chave, { ate: Date.now() + TTL_MS, opcoes });
 }
 
-/** A loja oferece transportadora? (app configurado + opcoes da loja + conta conectada) */
+/** A loja oferece transportadora? (entrega por envio escolhida + app configurado + opcoes da loja + conta conectada) */
 async function transportadoraDisponivel(clienteId, config) {
+  if (config?.entregaModo !== 'ENVIO') return false;
   if (!ambiente().configurado || !config?.aceitaEntrega || !envioPronto(config.envioConfig)) return false;
   return contaAtiva(clienteId);
 }
@@ -75,7 +76,9 @@ async function cotarTransportadoras({ clienteId, config, cepDestino, itens, semC
     guardar(chave, cotadas);
   }
 
-  const ativos = new Set(envio.servicos);
+  // Loja que ja tinha ligado um servico que exige agencia: ele nao e oferecido.
+  const bloqueados = await require('./servicos').servicosBloqueados();
+  const ativos = new Set(envio.servicos.filter((id) => !bloqueados.has(id)));
   const dias = Number(envio.diasPostagem) || 0;
   const opcoes = cotadas
     // So o que a loja ligou; e um pacote por etiqueta (Correios, Loggi e J&T

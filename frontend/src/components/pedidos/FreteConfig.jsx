@@ -23,7 +23,8 @@ function cidadeInicial(loja) {
   return { cidade: r?.cidade || o.cidade || '', uf: r?.uf || o.uf || '' };
 }
 
-export default function FreteConfig({ loja, salvar, salvando, podeEditar }) {
+// soGratis: a loja entrega por envio (transportadoras); daqui so vale o frete gratis.
+export default function FreteConfig({ loja, salvar, salvando, podeEditar, soGratis = false }) {
   const [modo, setModo] = useState(loja.freteModo || 'FIXO');
   const [fixo, setFixo] = useState(num(loja.freteEntrega));
   const [faixas, setFaixas] = useState(loja.freteFaixas?.length ? loja.freteFaixas.map((f) => ({ ateKm: num(f.ateKm), valor: num(f.valor) })) : FAIXAS_EXEMPLO);
@@ -51,6 +52,7 @@ export default function FreteConfig({ loja, salvar, salvando, podeEditar }) {
   const mudarFaixa = (i, campo, v) => setFaixas((l) => l.map((f, j) => (j === i ? { ...f, [campo]: v } : f)));
   const enviar = (e) => {
     e.preventDefault();
+    if (soGratis) { salvar({ freteGratisAcima: paraNum(gratis) }); return; }
     const corpo = {
       freteModo: modo,
       freteGratisAcima: paraNum(gratis),
@@ -73,17 +75,17 @@ export default function FreteConfig({ loja, salvar, salvando, podeEditar }) {
         <Bike size={20} className="text-[var(--text-muted)] mt-0.5" />
         <div className="flex-1 min-w-0">
           <h2 className="text-base font-semibold text-[var(--text-main)]">Frete da entrega</h2>
-          <p className="text-sm text-[var(--text-muted)] mt-0.5">{loja.aceitaEntrega ? 'O cliente vê o valor e o prazo pelo CEP, antes de fechar o pedido.' : 'Ligue "Entrega" ao lado para configurar.'}</p>
+          <p className="text-sm text-[var(--text-muted)] mt-0.5">{!loja.aceitaEntrega ? 'Ligue "Entrega" ao lado para configurar.' : soGratis ? 'O valor e o prazo vêm das transportadoras, pelo CEP do cliente.' : 'O cliente vê o valor pelo endereço, antes de fechar o pedido.'}</p>
         </div>
       </div>
 
       <form onSubmit={enviar} className="mt-4 space-y-3">
         <fieldset disabled={desab} className="space-y-3 border-0 p-0 m-0">
           {/* Na cidade */}
-          <section className="rounded-xl bg-[var(--bg-subtle)] p-4 space-y-3">
+          {!soGratis && <section className="rounded-xl bg-[var(--bg-subtle)] p-4 space-y-3">
             <div>
               <h3 className="text-sm font-semibold text-[var(--text-main)]">Na sua cidade</h3>
-              <p className="text-xs text-[var(--text-muted)]">Motoboy ou você mesmo. Pra fora da cidade, o envio é pelas transportadoras (seção Transportadoras).</p>
+              <p className="text-xs text-[var(--text-muted)]">Motoboy ou você mesmo.</p>
             </div>
             <div className="grid grid-cols-[1fr_80px] gap-2 max-w-sm">
               <Input label="Cidade da loja" value={reg.cidade} onChange={(e) => setReg((x) => ({ ...x, cidade: e.target.value }))} placeholder="São Paulo" hint="A entrega da loja vale só nela." />
@@ -127,7 +129,7 @@ export default function FreteConfig({ loja, salvar, salvando, podeEditar }) {
                   {faixas.length < 10 && <Button type="button" variant="ghost" size="sm" icon={Plus} onClick={() => setFaixas((l) => [...l, { ateKm: '', valor: '' }])}>Adicionar faixa</Button>}
                   {ordenadas.length > 0 && (
                     <p className="text-xs text-[var(--text-muted)]">
-                      {ordenadas.map((f, i) => `${i === 0 ? 'até' : `de ${ordenadas[i - 1].ateKm} a`} ${f.ateKm} km: R$ ${f.valor || '0'}`).join(' · ')} · {`acima de ${ordenadas[ordenadas.length - 1].ateKm} km, só por transportadora.`}
+                      {ordenadas.map((f, i) => `${i === 0 ? 'até' : `de ${ordenadas[i - 1].ateKm} a`} ${f.ateKm} km: R$ ${f.valor || '0'}`).join(' · ')} · {`acima de ${ordenadas[ordenadas.length - 1].ateKm} km não entrega.`}
                     </p>
                   )}
                 </div>
@@ -149,19 +151,19 @@ export default function FreteConfig({ loja, salvar, salvando, podeEditar }) {
                 </div>
               </>
             )}
-          </section>
+          </section>}
 
           {/* Frete gratis */}
           <section className="rounded-xl bg-[var(--bg-subtle)] p-4 flex flex-wrap items-end gap-3">
             <div className="flex-1 min-w-[200px]">
               <h3 className="text-sm font-semibold text-[var(--text-main)]">Frete grátis</h3>
-              <p className="text-xs text-[var(--text-muted)]">Quando os produtos somam pelo menos esse valor. Por transportadora, vale pra opção mais barata. Vazio = sem frete grátis.</p>
+              <p className="text-xs text-[var(--text-muted)]">{soGratis ? 'Quando os produtos somam pelo menos esse valor, a opção de envio mais barata sai grátis pro cliente (a loja paga a etiqueta). Vazio = sem frete grátis.' : 'Quando os produtos somam pelo menos esse valor. Vazio = sem frete grátis.'}</p>
             </div>
             <div className="w-40"><Input aria-label="Frete grátis acima de" label="Acima de (R$)" inputMode="decimal" placeholder="299,00" value={gratis} onChange={(e) => setGratis(e.target.value)} /></div>
           </section>
         </fieldset>
         {podeEditar && loja.aceitaEntrega && (
-          <Button type="submit" variant="primary" loading={salvando} className="min-h-11">{modo !== modoSalvo ? `Salvar e usar ${nomeModo[modo]}` : 'Salvar frete'}</Button>
+          <Button type="submit" variant="primary" loading={salvando} className="min-h-11">{soGratis ? 'Salvar frete grátis' : modo !== modoSalvo ? `Salvar e usar ${nomeModo[modo]}` : 'Salvar frete'}</Button>
         )}
       </form>
     </Card>

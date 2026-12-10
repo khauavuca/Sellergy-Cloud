@@ -1,7 +1,7 @@
 // Aba "Loja online" do /app/pedidos: liga/desliga, entrega, frete, minimo e link.
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Copy, ExternalLink, Loader2, AlertCircle, Store } from 'lucide-react';
+import { Copy, ExternalLink, Loader2, AlertCircle, Store, Bike, Truck } from 'lucide-react';
 import api from '../../services/api';
 import clsx from 'clsx';
 import { Button, Card, Input, useToast } from '../ui';
@@ -157,10 +157,30 @@ export default function LojaOnlineConfig({ podeEditar }) {
           <Linha titulo="Retirada no local" descricao="O cliente busca e paga antes ou na hora.">
             <Interruptor checked={loja.aceitaRetirada} onChange={(v) => salvar({ aceitaRetirada: v })} disabled={desabilitado} ariaLabel="Aceita retirada" />
           </Linha>
-          <Linha titulo="Entrega" descricao="Você leva até o cliente (motoboy, Correios...).">
+          <Linha titulo="Entrega" descricao="O pedido vai até o cliente.">
             <Interruptor checked={loja.aceitaEntrega} onChange={(v) => salvar({ aceitaEntrega: v })} disabled={desabilitado} ariaLabel="Faz entrega" />
           </Linha>
         </div>
+
+        {loja.aceitaEntrega && (
+          <div className="mt-2">
+            <p className="text-sm font-semibold text-[var(--text-main)]">Como você entrega</p>
+            <div role="radiogroup" aria-label="Como você entrega" className="grid sm:grid-cols-2 gap-2 mt-2">
+              {[
+                { v: 'PROPRIA', Icone: Bike, t: 'Entrega própria', d: 'Motoboy ou você mesmo, na sua cidade. Você define o valor.' },
+                { v: 'ENVIO', Icone: Truck, t: 'Entrega por envio', d: 'Correios e transportadoras pelo Melhor Envio. O frete é cotado na hora.' },
+              ].map((m) => (
+                <button key={m.v} type="button" role="radio" aria-checked={loja.entregaModo === m.v} disabled={desabilitado}
+                  onClick={() => loja.entregaModo !== m.v && salvar({ entregaModo: m.v })}
+                  className={clsx('text-left p-3 min-h-11 rounded-xl border bg-[var(--bg-card)] disabled:opacity-60', loja.entregaModo === m.v ? 'border-[var(--primary)] ring-1 ring-[var(--primary)]' : 'border-[var(--border-main)]')}>
+                  <span className="flex items-center gap-2 text-sm font-semibold text-[var(--text-main)]"><m.Icone size={16} aria-hidden="true" />{m.t}</span>
+                  <span className="block text-xs text-[var(--text-muted)] mt-0.5">{m.d}</span>
+                </button>
+              ))}
+            </div>
+            <p className="text-xs text-[var(--text-muted)] mt-2">{loja.entregaModo === 'ENVIO' ? 'A loja só mostra a entrega depois que a conta do Melhor Envio estiver conectada e as transportadoras escolhidas.' : 'Vale um jeito por vez. Ao trocar, o outro deixa de aparecer pro cliente.'}</p>
+          </div>
+        )}
 
         <form onSubmit={salvarValores} className="grid sm:grid-cols-2 gap-3 mt-4">
           <Input label="Pedido mínimo (R$)" aria-label="Pedido mínimo em reais" inputMode="decimal" placeholder="Sem mínimo" value={form.pedidoMinimo} onChange={(e) => setForm({ ...form, pedidoMinimo: e.target.value })} disabled={!podeEditar} hint="Conta só os produtos." />
@@ -169,9 +189,9 @@ export default function LojaOnlineConfig({ podeEditar }) {
         {!podeEditar && <p className="text-xs text-[var(--text-muted)] mt-3">Só o dono ou um administrador muda a loja.</p>}
       </Card>
 
-      <FreteConfig key={JSON.stringify([loja.freteModo, loja.freteFaixas, loja.origemEntrega, loja.freteEntrega, loja.aceitaEntrega, loja.freteRegioes, loja.freteGratisAcima])} loja={loja} salvar={salvar} salvando={salvando} podeEditar={podeEditar} />
+      <FreteConfig key={JSON.stringify([loja.freteModo, loja.freteFaixas, loja.origemEntrega, loja.freteEntrega, loja.aceitaEntrega, loja.freteRegioes, loja.freteGratisAcima, loja.entregaModo])} loja={loja} salvar={salvar} salvando={salvando} podeEditar={podeEditar} soGratis={loja.entregaModo === 'ENVIO'} />
 
-      <TransportadorasConfig loja={loja} podeEditar={podeEditar} />
+      {loja.aceitaEntrega && loja.entregaModo === 'ENVIO' && <TransportadorasConfig loja={loja} podeEditar={podeEditar} />}
 
       <Card padding="md">
         <h2 className="text-base font-semibold text-[var(--text-main)]">Link da loja</h2>

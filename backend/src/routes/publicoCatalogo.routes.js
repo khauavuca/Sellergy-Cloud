@@ -323,6 +323,13 @@ roteador.get('/:slug', limitadorLeitura, async (req, res) => {
     }
     const categorias = [...new Set(vitrine.map((p) => p.categoria))].sort((a, b) => a.localeCompare(b, 'pt-BR'));
 
+    // Entrega por envio: so vale com transportadora pronta (conta conectada e
+    // servicos escolhidos). Sem isso a loja nao oferece entrega.
+    const porEnvio = config.entregaModo === 'ENVIO';
+    const temTransportadora = await transportadoraDisponivel(cliente.id, config);
+    const fazEntrega = Boolean(config.aceitaEntrega && (!porEnvio || temTransportadora));
+    const propriaLigada = fazEntrega && !porEnvio;
+
     res.json({
       negocio: {
         nome: cliente.brandNome || cliente.nome, logo: cliente.brandLogo || null, corDestaque: config.corDestaque || null,
@@ -331,18 +338,18 @@ roteador.get('/:slug', limitadorLeitura, async (req, res) => {
       aparencia: aparenciaPublica('loja', cliente.aparenciaLoja),
       entrega: {
         aceitaRetirada: config.aceitaRetirada,
-        aceitaEntrega: config.aceitaEntrega,
-        freteEntrega: config.aceitaEntrega ? Number(config.freteEntrega) || 0 : null,
-        freteModo: config.aceitaEntrega && config.freteModo === 'DISTANCIA' ? 'DISTANCIA' : 'FIXO',
+        aceitaEntrega: fazEntrega,
+        freteEntrega: propriaLigada ? Number(config.freteEntrega) || 0 : null,
+        freteModo: propriaLigada && config.freteModo === 'DISTANCIA' ? 'DISTANCIA' : 'FIXO',
         // So o necessario pra mostrar "a partir de" e o limite.
-        freteFaixas: config.aceitaEntrega && config.freteModo === 'DISTANCIA' && Array.isArray(config.freteFaixas) ? config.freteFaixas : [],
+        freteFaixas: propriaLigada && config.freteModo === 'DISTANCIA' && Array.isArray(config.freteFaixas) ? config.freteFaixas : [],
         pedidoMinimo: Number(config.pedidoMinimo) > 0 ? Number(config.pedidoMinimo) : null,
         // Frete sai pelo endereco (km ou estado): a loja cota antes de fechar.
-        cotaPeloEndereco: Boolean(config.aceitaEntrega && cotaPeloEndereco(config)),
-        cidadeLoja: config.aceitaEntrega && config.freteRegioes?.ativo ? { cidade: config.freteRegioes.cidade, uf: config.freteRegioes.uf } : null,
-        freteGratisAcima: config.aceitaEntrega && Number(config.freteGratisAcima) > 0 ? Number(config.freteGratisAcima) : null,
+        cotaPeloEndereco: Boolean(propriaLigada && cotaPeloEndereco(config)),
+        cidadeLoja: propriaLigada && config.freteRegioes?.ativo ? { cidade: config.freteRegioes.cidade, uf: config.freteRegioes.uf } : null,
+        freteGratisAcima: fazEntrega && Number(config.freteGratisAcima) > 0 ? Number(config.freteGratisAcima) : null,
         // Transportadoras ligadas: o checkout cota pelo CEP e mostra as opcoes (com logo, preco e prazo).
-        transportadoras: await transportadoraDisponivel(cliente.id, config),
+        transportadoras: temTransportadora,
       },
       pedeCpf: exigeCpf(cliente),
       // Pix gerado na hora (com link de cartao, quando o banco tem): o checkout avisa que paga na proxima tela.
@@ -381,10 +388,15 @@ roteador.post('/:slug/frete', limitadorCotacao, async (req, res) => {
     const endereco = req.body?.enderecoDados || {};
     const opcoes = [];
 
+    // A loja escolhe UM jeito de entregar: propria (motoboy) ou por envio (transportadoras).
+    const porEnvio = config.entregaModo === 'ENVIO';
+
     // 1) Entrega da propria loja.
-    const propria = cotaPeloEndereco(config)
-      ? await cotarEntrega(config, endereco)
-      : { valor: Number(config.freteEntrega) || 0, km: null, zona: 'CIDADE' };
+    const propria = porEnvio
+      ? { erro: 'Não achamos uma forma de envio pra esse endereço. Fale com a loja.', codigo: 'FORA_DA_AREA' }
+      : cotaPeloEndereco(config)
+        ? await cotarEntrega(config, endereco)
+        : { valor: Number(config.freteEntrega) || 0, km: null, zona: 'CIDADE' };
 
     // 2) Transportadoras (so com a sacola: peso e medidas saem do banco).
     let transportadoras = { opcoes: [] };

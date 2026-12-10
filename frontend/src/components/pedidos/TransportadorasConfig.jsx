@@ -45,8 +45,10 @@ export default function TransportadorasConfig({ loja, podeEditar }) {
 
   if (erro) return <Card padding="md"><p role="alert" className="flex items-start gap-2 text-sm text-[var(--danger-text)]"><AlertCircle size={16} className="mt-0.5 shrink-0" aria-hidden="true" />{erro}</p></Card>;
   if (!dados || !form) return <Card padding="md"><div className="grid place-items-center py-6"><Loader2 className="animate-spin text-[var(--text-muted)]" aria-label="Carregando" /></div></Card>;
-  // Instalacao sem o aplicativo do Melhor Envio configurado: nao mostra nada.
-  if (!dados.disponivel) return null;
+  // Instalacao sem o aplicativo do Melhor Envio configurado.
+  if (!dados.disponivel) {
+    return <Card padding="md"><p className="flex items-start gap-2 text-sm text-[var(--text-secondary)]"><Truck size={18} className="mt-0.5 shrink-0 text-[var(--text-muted)]" aria-hidden="true" />A entrega por envio ainda não foi liberada nesta conta. Fale com o suporte ou use a entrega própria por enquanto.</p></Card>;
+  }
 
   const { conta } = dados;
   const conectada = conta.conectada === true;

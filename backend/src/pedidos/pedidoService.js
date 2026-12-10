@@ -115,6 +115,9 @@ async function criarPedido({ clienteId, origem, entrada, config, exigeCpf = fals
       throw new ErroPedido('Essa forma de envio não está mais disponível pra esse endereço. Escolha outra.', { campos: ['envio'], codigo: 'ENVIO_INDISPONIVEL', status: 409 });
     }
     freteCalculado = opcaoEnvio.valor;
+  } else if (origem === 'CATALOGO' && entrega === 'ENTREGA' && config.entregaModo === 'ENVIO') {
+    // Loja que entrega por envio: sem transportadora escolhida nao ha frete a cobrar.
+    throw new ErroPedido('Escolha a forma de envio pra continuar.', { campos: ['envio'], codigo: 'ENVIO_OBRIGATORIO' });
   } else if (origem === 'CATALOGO' && entrega === 'ENTREGA' && cotaPeloEndereco(config)) {
     const cot = await cotarEntrega(config, contato.enderecoDados || {});
     if (cot.erro) throw new ErroPedido(cot.erro, { campos: ['endereco'], codigo: cot.codigo });

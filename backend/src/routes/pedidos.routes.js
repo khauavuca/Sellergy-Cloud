@@ -115,6 +115,8 @@ async function lerLoja(clienteId) {
     online: config?.online === true,
     aceitaRetirada: config ? config.aceitaRetirada : true,
     aceitaEntrega: config ? config.aceitaEntrega : false,
+    // Como entrega: PROPRIA (motoboy/lojista) ou ENVIO (transportadoras). Um por vez.
+    entregaModo: config?.entregaModo === 'ENVIO' ? 'ENVIO' : 'PROPRIA',
     freteEntrega: config?.freteEntrega ?? null,
     freteModo: config?.freteModo === 'DISTANCIA' ? 'DISTANCIA' : 'FIXO',
     freteFaixas: Array.isArray(config?.freteFaixas) ? config.freteFaixas : [],
@@ -171,6 +173,10 @@ roteador.put('/loja', requerPapelPrivilegiado, async (req, res) => {
       if (rg.erro) return res.status(422).json({ erro: rg.erro, campos: ['freteRegioes'] });
       data.freteRegioes = rg.regioes === null ? Prisma.DbNull : rg.regioes;
     }
+    if (b.entregaModo !== undefined) {
+      if (!['PROPRIA', 'ENVIO'].includes(b.entregaModo)) campos.push('entregaModo');
+      else data.entregaModo = b.entregaModo;
+    }
     if (b.freteModo !== undefined) {
       if (!['FIXO', 'DISTANCIA'].includes(b.freteModo)) campos.push('freteModo');
       else data.freteModo = b.freteModo;
@@ -206,7 +212,7 @@ roteador.put('/loja', requerPapelPrivilegiado, async (req, res) => {
     // Um modo de frete por vez: por distancia so vale com faixas e o endereco
     // de saida achado no mapa; sem isso toda entrega falharia na loja.
     const modoFinal = data.freteModo ?? atual?.freteModo ?? 'FIXO';
-    if (modoFinal === 'DISTANCIA') {
+    if (modoFinal === 'DISTANCIA' && (data.entregaModo ?? atual?.entregaModo ?? 'PROPRIA') !== 'ENVIO') {
       const faixas = data.freteFaixas ?? atual?.freteFaixas;
       const origem = data.origemEntrega ?? atual?.origemEntrega;
       if (!Array.isArray(faixas) || !faixas.length) {

@@ -142,6 +142,18 @@ test('chave do aplicativo: a do CRM vale no lugar da do servidor; incompleta nao
   assert.deepEqual([nada.configurado, nada.origem], [false, null]);
 });
 
+test('servico que exige agencia de postagem nao e oferecido', () => {
+  const { exigeAgencia } = me._internos;
+  assert.equal(exigeAgencia({ id: 1, requirements: ['names', 'addresses', 'documents'] }), false, 'PAC');
+  assert.equal(exigeAgencia({ id: 3, requirements: ['names', 'phones', 'addresses', 'documents', 'invoice'] }), false, 'Jadlog');
+  assert.equal(exigeAgencia({ id: 12, requirements: ['names'] }), true, 'LATAM eFacil (lista fixa)');
+  assert.equal(exigeAgencia({ id: 35, requirements: null }), true, 'Total Express (lista fixa)');
+  assert.equal(exigeAgencia({ id: 99, requirements: { rules: { 'options.agency_id': ['required'] } } }), true, 'regra declarada pela API');
+  assert.equal(exigeAgencia({ id: 98, requirements: { rules: { 'options.agency_id': ['nullable'] } } }), false);
+  assert.equal(exigeAgencia({ id: 36, requirements: null }), false);
+  assert.equal(exigeAgencia(null), false);
+});
+
 test('id da opcao do checkout: so "ME:<numero>"', () => {
   assert.equal(lerIdOpcao(idOpcao(17)), 17);
   for (const x of ['PROPRIA', 'ME:', 'ME:abc', 'ME:1; DROP', '1', null, undefined, 'ME:1234567']) assert.equal(lerIdOpcao(x), null);

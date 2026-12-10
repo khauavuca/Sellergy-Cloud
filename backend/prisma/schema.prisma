@@ -1342,6 +1342,8 @@ model ConfiguracaoCatalogo {
   online            Boolean            @default(false)
   aceitaRetirada    Boolean            @default(true)
   aceitaEntrega     Boolean            @default(false)
+  // Como entrega: PROPRIA (motoboy/lojista: fixo ou km) | ENVIO (transportadoras, frete/). Um por vez.
+  entregaModo       String             @default("PROPRIA")
   freteEntrega      Float?
   // FIXO (freteEntrega) | DISTANCIA (freteFaixas [{ateKm, valor}] a partir de origemEntrega {cep,numero,rua,cidade,uf,lat,lon}).
   freteModo         String             @default("FIXO")

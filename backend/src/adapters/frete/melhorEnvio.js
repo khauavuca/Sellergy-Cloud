@@ -124,6 +124,21 @@ function logoSegura(url) {
   }
 }
 
+// Servicos que so aceitam o envio com uma agencia/unidade de postagem
+// escolhida (o Sellergy ainda nao pede isso ao lojista): o carrinho recusa com
+// 422 e a etiqueta nao sai. Conferido na API real em 10/12/2026:
+//   12 = LATAM Cargo eFacil ("requer uma unidade LATAM Cargo valida")
+//   35 = Total Express Standard ("O campo agencia e obrigatorio")
+// Alem da lista, vale a regra que a propria API declara (options.agency_id required).
+const SERVICOS_COM_AGENCIA = new Set([12, 35]);
+
+/** O servico exige agencia de postagem? PURA. */
+function exigeAgencia(s) {
+  if (SERVICOS_COM_AGENCIA.has(Number(s?.id))) return true;
+  const regra = s?.requirements?.rules?.['options.agency_id'];
+  return Array.isArray(regra) ? regra.includes('required') : regra === 'required';
+}
+
 /** Lista publica de servicos (PAC, SEDEX, .Package...) com a transportadora. */
 async function listarServicos() {
   const j = await chamar('/api/v2/me/shipment/services', {});
@@ -133,6 +148,7 @@ async function listarServicos() {
     transportadoraId: Number(s.company?.id) || null,
     transportadora: String(s.company?.name || '').slice(0, 60),
     logo: logoSegura(s.company?.picture),
+    exigeAgencia: exigeAgencia(s),
   })).filter((s) => Number.isInteger(s.id) && s.id > 0 && s.nome && s.transportadora);
 }
 
@@ -353,5 +369,6 @@ module.exports = {
   ErroMelhorEnvio, urlAutorizacao, trocarCodigo, renovarToken, dadosDaConta, saldo, listarServicos, cotar,
   adicionarAoCarrinho, comprar, gerar, removerDoCarrinho, consultar, linkDeImpressao, baixarPdf, podeCancelar, cancelar, assinaturaValida,
   logoSegura,
-  _internos: { lerCotacao, logoSegura, mensagemDoErro, urlDeArquivoSegura, acharUrl },
+  SERVICOS_COM_AGENCIA,
+  _internos: { lerCotacao, logoSegura, mensagemDoErro, urlDeArquivoSegura, acharUrl, exigeAgencia },
 };
