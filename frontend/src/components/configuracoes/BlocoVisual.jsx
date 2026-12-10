@@ -252,6 +252,13 @@ export default function BlocoVisual({ temLoja, temAgenda, slug, nome, logo, pode
     if (url) setAp((a) => ({ ...a, banners: { ...(a.banners || {}), [cat]: url } }));
   };
   const tirarBanner = (cat) => setAp((a) => { const b = { ...(a.banners || {}) }; delete b[cat]; return { ...a, banners: b }; });
+  const [categoriasServico, setCategoriasServico] = useState([]);
+  useEffect(() => {
+    if (!temAgenda || !slug) return;
+    api.get(`/publico/agenda/${slug}`).then((r) => {
+      setCategoriasServico([...new Set((r.data?.servicos || []).map((s) => s.categoria).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'pt-BR')));
+    }).catch(() => {});
+  }, [temAgenda, slug]);
   const categorias = [...new Set(produtos.map((p) => p.categoria))].sort((a, b) => a.localeCompare(b, 'pt-BR'));
 
   const salvar = async () => {
@@ -269,6 +276,22 @@ export default function BlocoVisual({ temLoja, temAgenda, slug, nome, logo, pode
     } finally {
       setSalvando(false);
     }
+  };
+
+  // Uma linha da lista de banners (categoria de produto ou de servico).
+  const linhaBanner = (cat) => {
+    const b = ap.banners?.[cat];
+    return (
+      <div key={cat} className="flex items-center gap-3 p-2 rounded-xl border border-[var(--border-main)]">
+        <div className="w-24 aspect-[16/5] rounded-lg overflow-hidden bg-[var(--bg-subtle)] shrink-0">{b && <img src={b} alt="" className="w-full h-full object-cover" />}</div>
+        <span className="flex-1 min-w-0 truncate text-sm text-[var(--text-main)]">{cat}</span>
+        <label className="inline-flex items-center gap-1.5 min-h-9 px-2.5 rounded-lg border border-[var(--border-strong)] text-xs font-semibold cursor-pointer">
+          {subindo === 'banner:' + cat ? <Loader2 size={14} className="animate-spin" /> : <Upload size={14} />}{b ? 'Trocar' : 'Enviar'}
+          <input type="file" accept="image/png,image/jpeg,image/webp,image/avif,image/heic,image/heif" className="sr-only" onChange={(e) => { enviarBanner(cat, e.target.files?.[0]); e.target.value = ''; }} />
+        </label>
+        {b && <button type="button" onClick={() => tirarBanner(cat)} aria-label={'Tirar banner de ' + cat} className="w-9 h-9 grid place-items-center rounded-lg text-[var(--text-muted)] hover:bg-[var(--bg-subtle)]"><Trash2 size={15} /></button>}
+      </div>
+    );
   };
 
   const link = slug ? `${window.location.origin}/${tipo === 'loja' ? 'loja' : 'agendar'}/${slug}` : null;
@@ -362,20 +385,7 @@ export default function BlocoVisual({ temLoja, temAgenda, slug, nome, logo, pode
                 <Campo titulo="Banners das categorias" dica="Uma faixa larga em cima de cada categoria (ex.: 1600×500). Sem banner, aparece só o nome.">
                   {categorias.length === 0 ? <p className="text-xs text-[var(--text-muted)]">Cadastre produtos com categoria para pôr banners.</p> : (
                     <div className="space-y-2">
-                      {[...(ap.destaques?.length ? ['Destaques'] : []), ...categorias].map((cat) => {
-                        const b = ap.banners?.[cat];
-                        return (
-                          <div key={cat} className="flex items-center gap-3 p-2 rounded-xl border border-[var(--border-main)]">
-                            <div className="w-24 aspect-[16/5] rounded-lg overflow-hidden bg-[var(--bg-subtle)] shrink-0">{b && <img src={b} alt="" className="w-full h-full object-cover" />}</div>
-                            <span className="flex-1 min-w-0 truncate text-sm text-[var(--text-main)]">{cat}</span>
-                            <label className="inline-flex items-center gap-1.5 min-h-9 px-2.5 rounded-lg border border-[var(--border-strong)] text-xs font-semibold cursor-pointer">
-                              {subindo === 'banner:' + cat ? <Loader2 size={14} className="animate-spin" /> : <Upload size={14} />}{b ? 'Trocar' : 'Enviar'}
-                              <input type="file" accept="image/png,image/jpeg,image/webp,image/avif,image/heic,image/heif" className="sr-only" onChange={(e) => { enviarBanner(cat, e.target.files?.[0]); e.target.value = ''; }} />
-                            </label>
-                            {b && <button type="button" onClick={() => tirarBanner(cat)} aria-label={'Tirar banner de ' + cat} className="w-9 h-9 grid place-items-center rounded-lg text-[var(--text-muted)] hover:bg-[var(--bg-subtle)]"><Trash2 size={15} /></button>}
-                          </div>
-                        );
-                      })}
+                      {[...(ap.destaques?.length ? ['Destaques'] : []), ...categorias].map(linhaBanner)}
                     </div>
                   )}
                 </Campo>
@@ -424,6 +434,11 @@ export default function BlocoVisual({ temLoja, temAgenda, slug, nome, logo, pode
                   <div><p className="text-sm font-semibold text-[var(--text-main)]">Mostrar a duração</p><p className="text-xs text-[var(--text-muted)]">Ex.: “45 min” embaixo do serviço.</p></div>
                   <Switch checked={ap.mostrarDuracao !== false} onChange={(v) => set({ mostrarDuracao: v })} ariaLabel="Mostrar duração" />
                 </div>
+                <Campo titulo="Banners das categorias" dica="Uma faixa larga em cima de cada categoria de serviço (ex.: 1600×500). Sem banner, aparece só o nome.">
+                  {categoriasServico.length === 0
+                    ? <p className="text-xs text-[var(--text-muted)]">Cadastre serviços com categoria para pôr banners.</p>
+                    : <div className="space-y-2">{categoriasServico.map(linhaBanner)}</div>}
+                </Campo>
                 <Campo titulo="Quando pedir a conta do cliente" dica={ap.exigirConta ? 'Ele entra ou cria a conta antes de ver os horários, e já passa a receber as campanhas no WhatsApp.' : 'Ele vê os serviços e os horários à vontade e entra ou cria a conta só ao confirmar.'}>
                   <Opcoes rotulo="Quando pedir a conta" valor={ap.exigirConta ? 'entrada' : 'compra'} onChange={(v) => set({ exigirConta: v === 'entrada' })} opcoes={[{ v: 'entrada', r: 'Ao entrar na agenda' }, { v: 'compra', r: 'Na hora de agendar' }]} />
                 </Campo>

@@ -97,6 +97,8 @@ function normalizarAparencia(tipo, e = {}) {
     mensagemFinal: textoLongo(e.mensagemFinal, 280),
     // Vale pra loja e pra agenda: pedir a conta logo na entrada.
     exigirConta: e.exigirConta === true,
+    // Loja: banner por categoria de produto. Agenda: por categoria de servico.
+    banners: bannersLimpos(e.banners, campos),
   };
   if (tipo === 'loja') {
     Object.assign(dados, {
@@ -107,7 +109,6 @@ function normalizarAparencia(tipo, e = {}) {
       mostrarCategoria: e.mostrarCategoria !== false,
       fonteNome: opcao(e.fonteNome, FONTES_OK, PADRAO.fonteNome),
       textoEntrar: texto(e.textoEntrar, 24),
-      banners: bannersLimpos(e.banners, campos),
     });
   } else {
     dados.mostrarDuracao = e.mostrarDuracao !== false;

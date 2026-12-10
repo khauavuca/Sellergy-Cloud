@@ -47,10 +47,11 @@ function gruposServico(servicos) {
     if (!mapa.has(k)) mapa.set(k, []);
     mapa.get(k).push(s);
   }
-  const grupos = [...mapa.entries()].map(([nome, lista]) => ({ nome, servicos: lista }));
+  const grupos = [...mapa.entries()].map(([nome, lista]) => ({ nome, categoria: nome, servicos: lista }));
   grupos.sort((a, b) => (!a.nome) - (!b.nome) || a.nome.localeCompare(b.nome, 'pt-BR'));
   // Uma categoria so: sem titulo, fica como antes.
-  return grupos.length === 1 ? [{ nome: '', servicos: grupos[0].servicos }] : grupos;
+  // (o banner da categoria, se houver, aparece mesmo assim)
+  return grupos.length === 1 ? [{ nome: '', categoria: grupos[0].categoria, servicos: grupos[0].servicos }] : grupos;
 }
 
 /** Janela do servico: foto, descricao completa, duracao, preco e "Escolher". */
@@ -475,7 +476,13 @@ export default function AgendarPage() {
             <div className="space-y-4">
               {gruposServico(dados.servicos).map((g) => (
                 <div key={g.nome || '_'} className="space-y-2">
-                  {g.nome && <p className="text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">{g.nome}</p>}
+                  {ap.banners?.[g.categoria] ? (
+                    <div className="relative overflow-hidden rounded-2xl aspect-[16/5] max-h-36 w-full">
+                      <img src={ap.banners[g.categoria]} alt="" className="absolute inset-0 w-full h-full object-cover" />
+                      <div className="absolute inset-0 bg-gradient-to-r from-black/45 via-black/10 to-transparent" />
+                      <h3 className="absolute left-4 bottom-3 m-0 text-white text-lg font-semibold drop-shadow">{g.categoria}</h3>
+                    </div>
+                  ) : g.nome && <p className="text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">{g.nome}</p>}
                   <div className="grid gap-2">
                     {g.servicos.flatMap((s) => s.variacoes.map((v) => (
                       <div key={v.id} className={clsx('rounded-xl border transition-colors', variacaoId === v.id ? 'border-[var(--primary)] bg-[var(--bg-subtle)]' : 'border-[var(--border-main)] bg-[var(--bg-card)]')}>
