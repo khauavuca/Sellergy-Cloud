@@ -164,7 +164,7 @@ export default function TransportadorasConfig({ loja, podeEditar }) {
             {podeEditar && <Button variant="ghost" size="sm" onClick={() => setConfirmar(true)}>Desconectar</Button>}
             {/* Atalhos pro painel do Melhor Envio: o saldo e posto la, nao aqui. */}
             <div className="basis-full flex flex-wrap gap-x-4 gap-y-1 pt-2 border-t border-[var(--border-subtle)]">
-              <a href={`${painelME}/carteira`} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 min-h-9 text-sm font-semibold text-[var(--primary)] hover:underline"><Wallet size={15} aria-hidden="true" />Colocar saldo<ExternalLink size={13} aria-hidden="true" /></a>
+              <a href={`${painelME}/melhor-carteira`} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 min-h-9 text-sm font-semibold text-[var(--primary)] hover:underline"><Wallet size={15} aria-hidden="true" />Colocar saldo<ExternalLink size={13} aria-hidden="true" /></a>
               <a href={painelME} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 min-h-9 text-sm font-semibold text-[var(--primary)] hover:underline">Abrir minha conta no Melhor Envio<ExternalLink size={13} aria-hidden="true" /></a>
             </div>
           </div>
