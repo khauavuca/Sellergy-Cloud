@@ -49,6 +49,10 @@ export function useContaCliente() {
 export const contaApi = {
   pedirCodigo: (telefone, slug) => api.post('/publico/conta/codigo', { telefone, slug }),
   entrar: (telefone, codigo, slug) => api.post('/publico/conta/entrar', { telefone, codigo, slug }),
+  situacao: (telefone) => api.post('/publico/conta/situacao', { telefone }),
+  login: (telefone, senha, slug) => api.post('/publico/conta/login', { telefone, senha, slug }),
+  cadastrar: (dados) => api.post('/publico/conta/cadastrar', dados),
+  salvarEnderecos: (enderecos) => api.put('/publico/conta/enderecos', { enderecos }, { headers: cabecalhoCliente() }),
   eu: () => api.get('/publico/conta/eu', { headers: cabecalhoCliente() }),
   salvar: (dados) => api.put('/publico/conta/eu', dados, { headers: cabecalhoCliente() }),
   resumo: () => api.get('/publico/conta/resumo', { headers: cabecalhoCliente() }),

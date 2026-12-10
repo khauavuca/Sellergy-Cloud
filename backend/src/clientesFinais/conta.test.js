@@ -24,3 +24,13 @@ test('conta: token do painel nao vale como sessao de cliente', () => {
   assert.equal(lerSessao({ headers: { authorization: `Cliente ${doPainel}` } }), null);
   assert.equal(lerSessao({ headers: {} }), null);
 });
+
+test('conta: endereco salvo precisa de CEP, rua, numero e cidade', () => {
+  const { lerEndereco } = require('./conta');
+  const ok = lerEndereco({ cep: '74000-000', rua: 'Rua A', numero: '10', cidade: 'Goiânia', uf: 'go' });
+  assert.equal(ok.uf, 'GO');
+  assert.ok(ok.id);
+  assert.equal(lerEndereco({ cep: '74000', rua: 'Rua A', numero: '10', cidade: 'X' }), null);
+  assert.equal(lerEndereco({ cep: '74000-000', rua: 'Rua A', cidade: 'X' }), null);
+  assert.ok(lerEndereco({ cep: '74000-000', rua: 'Rua A', semNumero: true, quadra: '1', lote: '2', cidade: 'X' }));
+});

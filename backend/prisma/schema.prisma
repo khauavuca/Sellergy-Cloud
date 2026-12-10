@@ -908,6 +908,8 @@ model ContaCliente {
   email          String?
   dataNascimento DateTime?
   lembretes      Boolean   @default(true)
+  senhaHash      String? // bcrypt; sem senha = so entra com codigo
+  enderecos      Json      @default("[]") // ate 5 enderecos de entrega salvos
   ultimoAcesso   DateTime?
   criadoEm       DateTime  @default(now())
   atualizadoEm   DateTime  @updatedAt

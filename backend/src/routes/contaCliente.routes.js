@@ -38,14 +38,56 @@ roteador.post('/codigo', limitadorCodigo, async (req, res) => {
   }
 });
 
-// POST /publico/conta/entrar { telefone, codigo }
+/** Negocio de onde a pessoa veio (pra virar contato dele). Nulo se nao achar. */
+async function clienteDoSlug(slug) {
+  const s = String(slug || '');
+  if (!/^[a-z0-9-]{3,60}$/.test(s)) return null;
+  const negocio = await prisma.cliente.findUnique({ where: { slugPublico: s }, select: { id: true, status: true } });
+  return negocio?.status === 'ACTIVE' ? negocio.id : null;
+}
+
+// POST /publico/conta/situacao { telefone } -> { temConta }
+roteador.post('/situacao', limitadorEntrar, async (req, res) => {
+  try {
+    return res.json(await conta.situacao(req.body?.telefone));
+  } catch (e) {
+    return responder(res, e, 'situacao');
+  }
+});
+
+// POST /publico/conta/login { telefone, senha, slug }
+roteador.post('/login', limitadorEntrar, async (req, res) => {
+  try {
+    const clienteId = await clienteDoSlug(req.body?.slug);
+    return res.json(await conta.entrarComSenha({ telefone: req.body?.telefone, senha: req.body?.senha, clienteId }));
+  } catch (e) {
+    return responder(res, e, 'login');
+  }
+});
+
+// POST /publico/conta/cadastrar { telefone, codigo, nome, email, dataNascimento?, senha, slug }
+roteador.post('/cadastrar', limitadorEntrar, async (req, res) => {
+  try {
+    const b = req.body || {};
+    const clienteId = await clienteDoSlug(b.slug);
+    return res.json(await conta.cadastrar({ telefone: b.telefone, codigo: b.codigo, nome: b.nome, email: b.email, dataNascimento: b.dataNascimento, senha: b.senha, clienteId }));
+  } catch (e) {
+    return responder(res, e, 'cadastrar');
+  }
+});
+
+roteador.put('/enderecos', limitador, exigirSessao, async (req, res) => {
+  try {
+    return res.json(await conta.salvarEnderecos(req.sessaoCliente, req.body?.enderecos));
+  } catch (e) {
+    return responder(res, e, 'enderecos');
+  }
+});
+
+// POST /publico/conta/entrar { telefone, codigo } — so com o codigo (esqueci a senha)
 roteador.post('/entrar', limitadorEntrar, async (req, res) => {
   try {
-    const slug = String(req.body?.slug || '');
-    const negocio = /^[a-z0-9-]{3,60}$/.test(slug)
-      ? await prisma.cliente.findUnique({ where: { slugPublico: slug }, select: { id: true, status: true } })
-      : null;
-    const clienteId = negocio?.status === 'ACTIVE' ? negocio.id : null;
+    const clienteId = await clienteDoSlug(req.body?.slug);
     return res.json(await conta.entrar({ telefone: req.body?.telefone, codigo: req.body?.codigo, clienteId }));
   } catch (e) {
     return responder(res, e, 'entrar');

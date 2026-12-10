@@ -3,7 +3,7 @@
 // servidor (o navegador so manda produto + quantidade).
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { ShoppingBag, Plus, Minus, Store, Bike, AlertCircle, Loader2, ArrowLeft } from 'lucide-react';
+import { ShoppingBag, Plus, Minus, Store, Bike, AlertCircle, Loader2, ArrowLeft, MapPinPlus, MapPin, Check } from 'lucide-react';
 import clsx from 'clsx';
 import api from '../services/api';
 import { Button, Input, Textarea } from '../components/ui';
@@ -13,14 +13,14 @@ import Vitrine, { Abertura, BarraLoja, DetalheProduto } from '../components/loja
 import { SeloPresente, CampoPresente } from '../components/visual/PresenteCampanha';
 import { usePresente, descontoDoPresente } from '../components/visual/usePresente';
 import EntrarCliente from '../components/conta/EntrarCliente';
-import { cabecalhoCliente, useContaCliente, sair as sairDaConta } from '../services/contaCliente';
+import { cabecalhoCliente, useContaCliente, sair as sairDaConta, contaApi, atualizarConta } from '../services/contaCliente';
 const menorPreco = (p) => Math.min(...p.variacoes.map((v) => v.preco));
 
 const ENDERECO_VAZIO = {
   cep: '', rua: '', numero: '', semNumero: false, quadra: '', lote: '',
   complemento: '', bairro: '', cidade: '', uf: '', referencia: '',
 };
-import { fmtBRL, mascaraTelefone, mascaraCpf, erroDaApi } from '../components/pedidos/util';
+import { fmtBRL, mascaraCpf, erroDaApi } from '../components/pedidos/util';
 import { textoPrazo } from '../utils/freteRegioes';
 
 const chaveSacola = (slug) => `loja:${slug}:sacola`;
@@ -68,7 +68,9 @@ export default function LojaPage() {
   const [erro, setErro] = useState(null);
   const [enviando, setEnviando] = useState(false);
   const presenteHook = usePresente(`/publico/loja/${slug}`);
-  const [pedirLogin, setPedirLogin] = useState(false);
+  // Endereco escolhido na etapa "Como quer receber": id de um salvo ou 'novo'.
+  const [enderecoSel, setEnderecoSel] = useState(null);
+  const [salvandoEnd, setSalvandoEnd] = useState(false);
   const sessaoCliente = useContaCliente();
   // Brinde de servico se resgata na agenda, nao aqui.
   const presente = presenteHook.presente?.brinde?.tipoProduto === 'SERVICO' ? null : presenteHook.presente;
@@ -156,7 +158,7 @@ export default function LojaPage() {
   const enviar = async (e, contaPronta) => {
     e?.preventDefault();
     // Pedir exige a conta: o codigo do WhatsApp confirma o numero (e a loja capta o cliente).
-    if (!cabecalhoCliente().Authorization) { setPedirLogin(true); return; }
+    if (!cabecalhoCliente().Authorization) { setTela('entrar'); return; }
     setErro(null);
     setCampos([]);
     setEnviando(true);
@@ -165,7 +167,7 @@ export default function LojaPage() {
         itens: linhas.map((l) => ({ variacaoId: l.id, quantidade: l.q })),
         entrega,
         enderecoDados: entrega === 'ENTREGA' ? endereco : undefined,
-        nome: form.nome.trim() || contaPronta?.nome || sessaoCliente?.conta?.nome || '',
+        nome: contaPronta?.nome || sessaoCliente?.conta?.nome || form.nome.trim(),
         telefone: contaPronta?.telefone || sessaoCliente?.conta?.telefone || form.telefone,
         cpf: loja.pedeCpf ? form.cpf : undefined,
         observacao: form.observacao || undefined,
@@ -174,7 +176,7 @@ export default function LojaPage() {
       try { sessionStorage.removeItem(chaveSacola(slug)); } catch { /* ok */ }
       navigate(`/pedido/${r.data.token}`);
     } catch (err) {
-      if (err.response?.data?.codigo === 'SEM_SESSAO') { setPedirLogin(true); return; }
+      if (err.response?.data?.codigo === 'SEM_SESSAO') { sairDaConta(); setTela('entrar'); return; }
       setErro(erroDaApi(err, 'Não foi possível enviar o pedido. Tente de novo.'));
       setCampos(err.response?.data?.campos || []);
       // Estoque mudou: ajusta a sacola pro que ainda tem.
@@ -183,6 +185,41 @@ export default function LojaPage() {
       setEnviando(false);
     }
   };
+
+  const contaAtual = sessaoCliente?.conta || null;
+  const salvos = contaAtual?.enderecos || [];
+  const usarEndereco = (e) => {
+    setEnderecoSel(e.id);
+    const { id: _id, apelido: _apelido, ...campos } = e;
+    setEndereco({ ...ENDERECO_VAZIO, ...campos });
+  };
+  // Sacola -> (entrar) -> como quer receber. Ja escolhe o endereco principal.
+  const irParaReceber = (conta) => {
+    const lista = conta?.enderecos || [];
+    if (!enderecoSel && lista.length) usarEndereco(lista[0]);
+    else if (!enderecoSel) setEnderecoSel('novo');
+    setTela('receber');
+    window.scrollTo(0, 0);
+  };
+  const continuarCompra = () => {
+    if (contaAtual) irParaReceber(contaAtual);
+    else { setTela('entrar'); window.scrollTo(0, 0); }
+  };
+  const salvarEnderecoNovo = async () => {
+    setErro(null);
+    setSalvandoEnd(true);
+    try {
+      const novo = { ...endereco, id: `e${Date.now()}` };
+      const r = await contaApi.salvarEnderecos([novo, ...salvos].slice(0, 5));
+      atualizarConta(r.data);
+      usarEndereco(r.data.enderecos[0]);
+    } catch (err) {
+      setErro(err.response?.data?.erro || 'Não deu pra salvar o endereço.');
+    } finally {
+      setSalvandoEnd(false);
+    }
+  };
+  const telaAtual = tela === 'entrar' && contaAtual ? 'receber' : tela;
 
   if (carregando) {
     return <div className="min-h-screen grid place-items-center bg-[var(--bg-app)]"><Loader2 className="animate-spin text-[var(--text-muted)]" aria-label="Carregando" /></div>;
@@ -211,9 +248,8 @@ export default function LojaPage() {
   ].filter(Boolean).join(' ou ').replace(/ ou (frete grátis)/, ' · $1');
 
   return (
-    <VisualPublico aparencia={{ ...ap, capa: null }} className={tela === 'loja' ? undefined : 'pb-24'}>
+    <VisualPublico aparencia={{ ...ap, capa: null }} className={telaAtual === 'loja' ? undefined : 'pb-24'}>
       {abertura && ap.capa && <Abertura negocio={negocio} ap={ap} onEntrar={entrar} />}
-      <EntrarCliente slug={slug} aberto={pedirLogin} telefoneInicial={form.telefone} motivo={presente ? 'Pra usar seu presente, confirme que esse WhatsApp é seu.' : 'Confirme seu WhatsApp pra fazer o pedido. Sem senha: mandamos um código.'} onFechar={() => setPedirLogin(false)} onPronto={(c) => enviar(null, c)} />
       <BarraLoja
         onConta={() => navigate(`/conta?de=${slug}`)}
         negocio={negocio}
@@ -240,11 +276,19 @@ export default function LojaPage() {
       )}
       {aberto && <DetalheProduto p={aberto} sacola={sacola} onFechar={() => setAberto(null)} onDefinir={definirQtd} />}
       <div className="max-w-3xl mx-auto px-4">
-        {tela === 'sacola' && (
-          <form onSubmit={enviar} className="mt-5 space-y-5" noValidate>
+        {telaAtual === 'sacola' && (
+          <div className="mt-5 space-y-5">
             <button type="button" onClick={() => setTela('loja')} className="inline-flex items-center gap-1 min-h-11 text-sm font-semibold text-[var(--text-secondary)]">
               <ArrowLeft size={16} /> Continuar comprando
             </button>
+            <ol className="flex items-center gap-2 text-xs font-semibold" aria-label="Etapas da compra">
+              {['Sacola', 'Conta', 'Entrega', 'Pagamento'].map((t, i) => (
+                <li key={t} className={clsx('flex items-center gap-1.5', i <= 0 ? 'text-[var(--text-main)]' : 'text-[var(--text-muted)]')} aria-current={i === 0 ? 'step' : undefined}>
+                  <span className={clsx('w-5 h-5 rounded-full grid place-items-center text-[10px]', i < 0 ? 'bg-[var(--primary)] text-[var(--text-on-primary)]' : i === 0 ? 'border-2 border-[var(--primary)]' : 'border border-[var(--border-main)]')}>{i < 0 ? <Check size={11} /> : i + 1}</span>
+                  {t}{i < 3 && <span className="w-3 h-px bg-[var(--border-main)]" aria-hidden="true" />}
+                </li>
+              ))}
+            </ol>
             <section className="rounded-2xl border border-[var(--border-main)] bg-[var(--bg-card)]">
               <h2 className="px-4 pt-4 text-base font-semibold text-[var(--text-main)]">Sua sacola</h2>
               {linhas.length === 0 ? (
@@ -264,6 +308,59 @@ export default function LojaPage() {
               )}
             </section>
 
+            {presente ? <SeloPresente presente={presente} compacto onRemover={presenteHook.remover} /> : <CampoPresente hook={presenteHook} />}
+
+            <section className="rounded-2xl border border-[var(--border-main)] bg-[var(--bg-card)] p-4 space-y-1.5 text-sm">
+              <div className="flex justify-between text-[var(--text-secondary)]"><span>Produtos</span><span className="tabular-nums">{fmtBRL(subtotal)}</span></div>
+              {presente?.tipo === 'BRINDE' && <div className="flex justify-between text-[var(--success-text)]"><span>{presente.brinde?.nome} (presente)</span><span>Grátis</span></div>}
+              {descontoPresente > 0 && <div className="flex justify-between text-[var(--success-text)]"><span>Desconto do presente</span><span className="tabular-nums">− {fmtBRL(descontoPresente)}</span></div>}
+              <div className="flex justify-between font-semibold text-[var(--text-main)] text-base pt-1"><span>Subtotal</span><span className="tabular-nums">{fmtBRL(Math.max(0, subtotal - descontoPresente))}</span></div>
+              <p className="text-xs text-[var(--text-muted)]">A entrega é calculada na próxima etapa.</p>
+              {faltaMinimo > 0 && <p className="text-xs text-[var(--warning-text)]">O pedido mínimo é {fmtBRL(minimo)}. Faltam {fmtBRL(faltaMinimo)}.</p>}
+            </section>
+
+            <Button type="button" size="lg" fullWidth onClick={continuarCompra} disabled={linhas.length === 0 || faltaMinimo > 0}>
+              Concluir compra · {fmtBRL(Math.max(0, subtotal - descontoPresente))}
+            </Button>
+          </div>
+        )}
+
+        {telaAtual === 'entrar' && (
+          <div className="mt-5 space-y-5">
+            <button type="button" onClick={() => setTela('sacola')} className="inline-flex items-center gap-1 min-h-11 text-sm font-semibold text-[var(--text-secondary)]">
+              <ArrowLeft size={16} /> Voltar pra sacola
+            </button>
+            <ol className="flex items-center gap-2 text-xs font-semibold" aria-label="Etapas da compra">
+              {['Sacola', 'Conta', 'Entrega', 'Pagamento'].map((t, i) => (
+                <li key={t} className={clsx('flex items-center gap-1.5', i <= 1 ? 'text-[var(--text-main)]' : 'text-[var(--text-muted)]')} aria-current={i === 1 ? 'step' : undefined}>
+                  <span className={clsx('w-5 h-5 rounded-full grid place-items-center text-[10px]', i < 1 ? 'bg-[var(--primary)] text-[var(--text-on-primary)]' : i === 1 ? 'border-2 border-[var(--primary)]' : 'border border-[var(--border-main)]')}>{i < 1 ? <Check size={11} /> : i + 1}</span>
+                  {t}{i < 3 && <span className="w-3 h-px bg-[var(--border-main)]" aria-hidden="true" />}
+                </li>
+              ))}
+            </ol>
+            <EntrarCliente inline slug={slug} motivo={presente ? 'Pra usar seu presente e concluir a compra.' : 'Pra concluir a compra.'} onPronto={irParaReceber} />
+          </div>
+        )}
+
+        {telaAtual === 'receber' && (
+          <form onSubmit={enviar} className="mt-5 space-y-5" noValidate>
+            <button type="button" onClick={() => setTela('sacola')} className="inline-flex items-center gap-1 min-h-11 text-sm font-semibold text-[var(--text-secondary)]">
+              <ArrowLeft size={16} /> Voltar pra sacola
+            </button>
+            <ol className="flex items-center gap-2 text-xs font-semibold" aria-label="Etapas da compra">
+              {['Sacola', 'Conta', 'Entrega', 'Pagamento'].map((t, i) => (
+                <li key={t} className={clsx('flex items-center gap-1.5', i <= 2 ? 'text-[var(--text-main)]' : 'text-[var(--text-muted)]')} aria-current={i === 2 ? 'step' : undefined}>
+                  <span className={clsx('w-5 h-5 rounded-full grid place-items-center text-[10px]', i < 2 ? 'bg-[var(--primary)] text-[var(--text-on-primary)]' : i === 2 ? 'border-2 border-[var(--primary)]' : 'border border-[var(--border-main)]')}>{i < 2 ? <Check size={11} /> : i + 1}</span>
+                  {t}{i < 3 && <span className="w-3 h-px bg-[var(--border-main)]" aria-hidden="true" />}
+                </li>
+              ))}
+            </ol>
+
+            <div className="flex items-center justify-between gap-3 rounded-xl bg-[var(--bg-subtle)] px-3.5 py-2.5 text-sm">
+              <span className="min-w-0 truncate text-[var(--text-secondary)]">Comprando como <strong className="text-[var(--text-main)]">{contaAtual?.nome || contaAtual?.telefone}</strong> · {contaAtual?.telefone}</span>
+              <button type="button" onClick={() => { sairDaConta(); setEnderecoSel(null); setTela('entrar'); }} className="min-h-11 shrink-0 font-semibold text-[var(--text-main)]">Trocar</button>
+            </div>
+
             <fieldset className="space-y-2">
               <legend className="text-sm font-semibold text-[var(--text-main)] mb-2">Como quer receber?</legend>
               {loja.entrega.aceitaRetirada && (
@@ -282,33 +379,52 @@ export default function LojaPage() {
               )}
             </fieldset>
 
+            {entrega === 'ENTREGA' && (
+              <section className="space-y-2">
+                <h2 className="text-sm font-semibold text-[var(--text-main)]">Endereço de entrega</h2>
+                {salvos.map((e) => (
+                  <label key={e.id} className={clsx('flex items-start gap-3 p-3 min-h-11 rounded-xl border cursor-pointer', enderecoSel === e.id ? 'border-[var(--primary)] bg-[var(--bg-subtle)]' : 'border-[var(--border-main)] bg-[var(--bg-card)]')}>
+                    <input type="radio" name="endereco" className="mt-1" checked={enderecoSel === e.id} onChange={() => usarEndereco(e)} />
+                    <MapPin size={16} className="mt-0.5 text-[var(--text-muted)] shrink-0" />
+                    <span className="text-sm text-[var(--text-main)]">
+                      {e.rua}, {e.semNumero ? `Qd. ${e.quadra} Lt. ${e.lote}` : e.numero}{e.complemento ? ` · ${e.complemento}` : ''}
+                      <span className="block text-xs text-[var(--text-muted)]">{[e.bairro, e.cidade, e.uf].filter(Boolean).join(' · ')} · {e.cep}</span>
+                    </span>
+                  </label>
+                ))}
+                {enderecoSel !== 'novo' ? (
+                  <button type="button" onClick={() => { setEnderecoSel('novo'); setEndereco(ENDERECO_VAZIO); }}
+                    className="w-full flex items-center gap-3 p-3 min-h-12 rounded-xl border border-dashed border-[var(--border-strong,var(--border-main))] text-sm font-semibold text-[var(--text-main)]">
+                    <MapPinPlus size={18} className="text-[var(--primary)]" /> Cadastrar endereço
+                  </button>
+                ) : (
+                  <div className="rounded-2xl border border-[var(--border-main)] bg-[var(--bg-card)] p-4 space-y-3">
+                    <p className="flex items-center gap-2 text-sm font-semibold text-[var(--text-main)]"><MapPinPlus size={18} className="text-[var(--primary)]" /> Novo endereço</p>
+                    <EnderecoEntrega valor={endereco} onChange={setEndereco} campos={campos} />
+                    <div className="flex gap-2">
+                      <Button type="button" variant="secondary" fullWidth loading={salvandoEnd} disabled={!enderecoCompleto} onClick={salvarEnderecoNovo}>Salvar endereço</Button>
+                      {salvos.length > 0 && <Button type="button" variant="ghost" onClick={() => usarEndereco(salvos[0])}>Cancelar</Button>}
+                    </div>
+                  </div>
+                )}
+                {entrega === 'ENTREGA' && cotaPeloEnd && (
+                  <p role="status" className={clsx('text-sm px-3 py-2.5 rounded-xl', cotacao.estado === 'erro' && cotacao.chave === chaveCotacao ? 'bg-[var(--danger-soft)] text-[var(--danger-text)]' : 'bg-[var(--bg-subtle)] text-[var(--text-secondary)]')}>
+                    {!chaveCotacao ? 'Escolha ou cadastre o endereço pra calcular o frete.'
+                      : cotacao.estado === 'calculando' || cotacao.chave !== chaveCotacao ? 'Calculando o frete…'
+                        : cotacao.estado === 'erro' ? cotacao.erro
+                          : [cotacao.km ? `Entrega a ${String(cotacao.km).replace('.', ',')} km` : `Entrega pra ${cotacao.uf || 'seu endereço'}`, freteGratis || !(cotacao.valor > 0) ? 'frete grátis' : fmtBRL(cotacao.valor), cotacao.prazo].filter(Boolean).join(' · ')}
+                  </p>
+                )}
+              </section>
+            )}
+
             <section className="space-y-3">
-              <h2 className="text-sm font-semibold text-[var(--text-main)]">Seus dados</h2>
-              <Input label="Nome" aria-label="Nome" value={form.nome || (sessaoCliente?.conta?.nome && !form.nomeEditado ? sessaoCliente.conta.nome : form.nome)} onChange={(e) => setForm({ ...form, nome: e.target.value, nomeEditado: true })} autoComplete="name" error={campos.includes('nome') ? 'Digite seu nome.' : undefined} required />
-              {sessaoCliente?.conta ? (
-                <div className="flex items-center justify-between gap-3 rounded-xl bg-[var(--bg-subtle)] px-3.5 py-2.5 text-sm">
-                  <span className="text-[var(--text-secondary)]">WhatsApp confirmado <strong className="text-[var(--text-main)]">{sessaoCliente.conta.telefone}</strong></span>
-                  <button type="button" onClick={sairDaConta} className="min-h-11 font-semibold text-[var(--text-main)]">Trocar</button>
-                </div>
-              ) : <Input label="WhatsApp" aria-label="WhatsApp" type="tel" inputMode="tel" placeholder="(11) 98888-7777" value={form.telefone} onChange={(e) => setForm({ ...form, telefone: mascaraTelefone(e.target.value) })} autoComplete="tel" hint="O Pix e as novidades do pedido chegam por aqui." error={campos.includes('telefone') ? 'Confira o número com DDD.' : undefined} required />}
-              {!sessaoCliente?.conta && <p className="text-xs text-[var(--text-muted)] -mt-2">Ao enviar, você confirma o número com um código no WhatsApp.</p>}
+              {!contaAtual?.nome && <Input label="Nome" aria-label="Nome" value={form.nome} onChange={(e) => setForm({ ...form, nome: e.target.value })} autoComplete="name" error={campos.includes('nome') ? 'Digite seu nome.' : undefined} required />}
               {loja.pedeCpf && (
                 <Input label="CPF" aria-label="CPF" inputMode="numeric" placeholder="000.000.000-00" value={form.cpf} onChange={(e) => setForm({ ...form, cpf: mascaraCpf(e.target.value) })} hint="Pedido pelo banco para gerar o Pix no seu nome." error={campos.includes('cpf') ? 'CPF inválido.' : undefined} required />
               )}
-              {entrega === 'ENTREGA' && <EnderecoEntrega valor={endereco} onChange={setEndereco} campos={campos} />}
-              {entrega === 'ENTREGA' && cotaPeloEnd && (
-                <p role="status" className={clsx('text-sm px-3 py-2.5 rounded-xl', cotacao.estado === 'erro' && cotacao.chave === chaveCotacao ? 'bg-[var(--danger-soft)] text-[var(--danger-text)]' : 'bg-[var(--bg-subtle)] text-[var(--text-secondary)]')}>
-                  {!chaveCotacao ? 'Preencha o endereço para calcular o frete.'
-                    : cotacao.estado === 'calculando' || cotacao.chave !== chaveCotacao ? 'Calculando o frete…'
-                      : cotacao.estado === 'erro' ? cotacao.erro
-                        : [cotacao.km ? `Entrega a ${String(cotacao.km).replace('.', ',')} km` : `Entrega pra ${cotacao.uf || 'seu endereço'}`, freteGratis || !(cotacao.valor > 0) ? 'frete grátis' : fmtBRL(cotacao.valor), cotacao.prazo].filter(Boolean).join(' · ')}
-                </p>
-              )}
               <Textarea label="Observação (opcional)" aria-label="Observação" rows={2} maxLength={300} value={form.observacao} onChange={(e) => setForm({ ...form, observacao: e.target.value })} />
             </section>
-
-            {presente ? <SeloPresente presente={presente} compacto onRemover={presenteHook.remover} /> : <CampoPresente hook={presenteHook} />}
-            {presente && <p className="text-xs text-[var(--text-muted)] -mt-3">O presente vale só pro WhatsApp que recebeu a mensagem. Ao enviar, você confirma com um código.</p>}
 
             <section className="rounded-2xl border border-[var(--border-main)] bg-[var(--bg-card)] p-4 space-y-1.5 text-sm">
               <div className="flex justify-between text-[var(--text-secondary)]"><span>Produtos</span><span className="tabular-nums">{fmtBRL(subtotal)}</span></div>
@@ -326,9 +442,9 @@ export default function LojaPage() {
                 <p className="text-sm text-[var(--danger-text)]">{erro}</p>
               </div>
             )}
-            <p className="text-xs text-[var(--text-muted)]">O pedido chega para {negocio.nome}. Eles conferem e mandam o Pix no seu WhatsApp.</p>
-            <Button type="submit" size="lg" fullWidth loading={enviando} disabled={linhas.length === 0 || faltaMinimo > 0 || !freteOk}>
-              {ap.textoBotao || 'Enviar pedido'} · {fmtBRL(total)}
+            <p className="text-xs text-[var(--text-muted)]">{loja.pagamentoNaHora ? 'Na próxima tela você paga com Pix ou cartão.' : `${negocio.nome} confere o pedido e manda o pagamento no seu WhatsApp.`}</p>
+            <Button type="submit" size="lg" fullWidth loading={enviando} disabled={linhas.length === 0 || faltaMinimo > 0 || !freteOk || (entrega === 'ENTREGA' && enderecoSel === 'novo')}>
+              Ir para o pagamento · {fmtBRL(total)}
             </Button>
           </form>
         )}

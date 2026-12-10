@@ -237,6 +237,8 @@ roteador.get('/:slug', limitadorLeitura, async (req, res) => {
         freteGratisAcima: config.aceitaEntrega && Number(config.freteGratisAcima) > 0 ? Number(config.freteGratisAcima) : null,
       },
       pedeCpf: exigeCpf(cliente),
+      // Pix gerado na hora (com link de cartao, quando o banco tem): o checkout avisa que paga na proxima tela.
+      pagamentoNaHora: config.pixAutomatico === true,
       categorias,
       produtos: vitrine,
     });

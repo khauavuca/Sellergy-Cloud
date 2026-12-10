@@ -78,9 +78,8 @@ function emitirToken(conta) {
   return jwt.sign({ sub: conta.id, tel: conta.telefone }, segredo(), { audience: AUDIENCIA, expiresIn: `${DIAS_SESSAO}d` });
 }
 
-/** Confere o codigo mais recente; acerta -> conta (cria se for a 1a vez) + token. */
-async function entrar({ telefone, codigo, clienteId = null }) {
-  const chave = chaveTelefone(telefone);
+/** Confere (e gasta) o codigo mais recente desse telefone. Lanca erro se nao bater. */
+async function conferirCodigo(chave, codigo) {
   const c = String(codigo || '').replace(/\D/g, '');
   if (!chave || c.length !== 6) throw erro('Digite o código de 6 números.', 422, { campos: ['codigo'] });
 
@@ -98,16 +97,100 @@ async function entrar({ telefone, codigo, clienteId = null }) {
   // Uso unico (condicional: dois cliques juntos nao entram duas vezes).
   const uso = await prisma.codigoAcessoCliente.updateMany({ where: { id: registro.id, usadoEm: null }, data: { usadoEm: new Date() } });
   if (uso.count !== 1) throw erro('Esse código já foi usado. Peça outro.');
+}
 
+/** Sessao aberta: marca o acesso, capta no negocio de onde veio e devolve o token. */
+async function abrirSessao(conta, clienteId) {
+  // Entrou pela loja/agenda (link do Instagram, por exemplo): vira contato
+  // desse negocio na hora, mesmo sem comprar, e entra nas campanhas.
+  if (clienteId) await captarNoNegocio(conta, clienteId).catch((e) => console.error('[conta-cliente/captar]', e?.message));
+  return { token: emitirToken(conta), conta: contaPublica(conta) };
+}
+
+/** Entrar so com o codigo (sem senha, ou "esqueci a senha"). Cria a conta na 1a vez. */
+async function entrar({ telefone, codigo, clienteId = null }) {
+  const chave = chaveTelefone(telefone);
+  await conferirCodigo(chave, codigo);
   const conta = await prisma.contaCliente.upsert({
     where: { telefone: chave },
     create: { telefone: chave, ultimoAcesso: new Date() },
     update: { ultimoAcesso: new Date() },
   });
-  // Entrou pela loja/agenda (link do Instagram, por exemplo): vira contato
-  // desse negocio na hora, mesmo sem comprar, e entra nas campanhas.
-  if (clienteId) await captarNoNegocio(conta, clienteId).catch((e) => console.error('[conta-cliente/captar]', e?.message));
-  return { token: emitirToken(conta), conta: contaPublica(conta) };
+  return abrirSessao(conta, clienteId);
+}
+
+const SENHA_MIN = 6;
+const lerSenha = (s) => (typeof s === 'string' && s.length >= SENHA_MIN && s.length <= 72 ? s : null);
+
+/** Ja tem conta com esse numero? (pra tela mostrar "senha" ou "criar conta"). */
+async function situacao(telefone) {
+  const chave = chaveTelefone(telefone);
+  if (!chave) throw erro('Confira o número do WhatsApp, com DDD.', 422, { campos: ['telefone'] });
+  const c = await prisma.contaCliente.findUnique({ where: { telefone: chave }, select: { senhaHash: true } });
+  return { temConta: Boolean(c?.senhaHash) };
+}
+
+/** Numero + senha. Mesma mensagem pra numero sem conta e senha errada. */
+async function entrarComSenha({ telefone, senha, clienteId = null }) {
+  const chave = chaveTelefone(telefone);
+  const bcrypt = require('bcryptjs');
+  const conta = chave ? await prisma.contaCliente.findUnique({ where: { telefone: chave } }) : null;
+  const ok = conta?.senhaHash && typeof senha === 'string' ? await bcrypt.compare(senha, conta.senhaHash) : false;
+  if (!ok) throw erro('Número ou senha não conferem.', 422, { campos: ['senha'] });
+  const atual = await prisma.contaCliente.update({ where: { id: conta.id }, data: { ultimoAcesso: new Date() } });
+  return abrirSessao(atual, clienteId);
+}
+
+/**
+ * Criar conta: numero, nome, e-mail, senha (e aniversario, opcional). O
+ * codigo do WhatsApp confirma o numero uma vez so; depois e numero + senha.
+ * Conta antiga so com codigo ganha a senha aqui.
+ */
+async function cadastrar({ telefone, codigo, nome, email, dataNascimento, senha, clienteId = null }) {
+  const chave = chaveTelefone(telefone);
+  const campos = [];
+  const n = String(nome || '').trim().slice(0, 80);
+  if (n.length < 2) campos.push('nome');
+  const e = lerEmail(email);
+  if (!e.ok || !e.valor) campos.push('email');
+  const nasc = lerNascimento(dataNascimento);
+  if (!nasc.ok) campos.push('dataNascimento');
+  if (!lerSenha(senha)) campos.push('senha');
+  if (!chave) campos.push('telefone');
+  if (campos.length) throw erro('Confira os campos destacados.', 422, { campos });
+
+  await conferirCodigo(chave, codigo);
+  const bcrypt = require('bcryptjs');
+  const dados = { nome: n, email: e.valor, senhaHash: await bcrypt.hash(senha, 10), ultimoAcesso: new Date() };
+  if (nasc.valor) dados.dataNascimento = nasc.valor;
+  const conta = await prisma.contaCliente.upsert({ where: { telefone: chave }, create: { telefone: chave, ...dados }, update: dados });
+  await completarCadastros(conta).catch(() => {});
+  return abrirSessao(conta, clienteId);
+}
+
+/** Normaliza um endereco salvo (mesmos campos do checkout). PURA. */
+function lerEndereco(e) {
+  if (!e || typeof e !== 'object') return null;
+  const t = (v, max = 120) => String(v ?? '').trim().slice(0, max);
+  const end = {
+    id: t(e.id, 40) || crypto.randomUUID(),
+    apelido: t(e.apelido, 30),
+    cep: t(e.cep, 9).replace(/[^\d-]/g, ''), rua: t(e.rua), numero: t(e.numero, 20), semNumero: Boolean(e.semNumero),
+    quadra: t(e.quadra, 20), lote: t(e.lote, 20), complemento: t(e.complemento, 80), bairro: t(e.bairro, 80),
+    cidade: t(e.cidade, 80), uf: t(e.uf, 2).toUpperCase(), referencia: t(e.referencia, 120),
+  };
+  if (end.cep.replace(/\D/g, '').length !== 8 || !end.rua || !end.cidade) return null;
+  if (end.semNumero ? !(end.quadra && end.lote) : !end.numero) return null;
+  return end;
+}
+
+/** Troca a lista de enderecos salvos (ate 5, o 1o e o principal). */
+async function salvarEnderecos(sessao, lista) {
+  if (!Array.isArray(lista)) throw erro('Lista de endereços inválida.');
+  const enderecos = lista.slice(0, 5).map(lerEndereco);
+  if (enderecos.some((x) => !x)) throw erro('Confira o endereço: CEP, rua, número e cidade.', 422, { campos: ['endereco'] });
+  const conta = await prisma.contaCliente.update({ where: { id: sessao.contaId }, data: { enderecos } });
+  return contaPublica(conta);
 }
 
 /** Cadastro (Lead) da conta no negocio: acha pelo telefone ou cria (origem LOJA_ONLINE). */
@@ -138,7 +221,9 @@ function contaPublica(c) {
     email: c.email,
     dataNascimento: c.dataNascimento ? c.dataNascimento.toISOString().slice(0, 10) : null,
     lembretes: c.lembretes,
-    completa: Boolean(c.nome && c.dataNascimento),
+    temSenha: Boolean(c.senhaHash),
+    enderecos: Array.isArray(c.enderecos) ? c.enderecos : [],
+    completa: Boolean(c.nome && c.email && c.senhaHash),
   };
 }
 
@@ -171,6 +256,10 @@ async function salvarPerfil(sessao, corpo = {}) {
   if (nasc.valor !== undefined) data.dataNascimento = nasc.valor;
   if (email.valor !== undefined) data.email = email.valor;
   if (typeof corpo.lembretes === 'boolean') data.lembretes = corpo.lembretes;
+  if (corpo.senha !== undefined) {
+    if (!lerSenha(corpo.senha)) throw erro(`A senha precisa de pelo menos ${SENHA_MIN} caracteres.`, 422, { campos: ['senha'] });
+    data.senhaHash = await require('bcryptjs').hash(corpo.senha, 10);
+  }
   const conta = await prisma.contaCliente.update({ where: { id: sessao.contaId }, data });
 
   await completarCadastros(conta);
@@ -276,6 +365,7 @@ async function resumo(sessao) {
 
 module.exports = {
   pedirCodigo, entrar, lerSessao, minhaConta, salvarPerfil, resumo, completarCadastrosDaSessao,
+  situacao, entrarComSenha, cadastrar, salvarEnderecos, lerEndereco,
   // puras
   lerNascimento, lerEmail,
 };
