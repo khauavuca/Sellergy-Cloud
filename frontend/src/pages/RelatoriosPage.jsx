@@ -8,7 +8,7 @@
 //   - GLOBAL: vale pra todas as abas — quando troca, todas refazem queries.
 //   - O botao "Exportar" de cada aba vai pro topo da tela (useAcaoTopo).
 
-import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
+import { useState, useEffect, useMemo, useCallback, useRef, createContext, useContext } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { createPortal } from 'react-dom';
 import { useAuthStore } from '../store/auth.store';
@@ -16,7 +16,7 @@ import { useAcaoTopo } from '../hooks/useAcaoTopo';
 import relatorioMensalService from '../services/relatorioMensalService';
 import {
   TrendingDown, Package, AlertCircle, Image as ImageIcon, Calendar,
-  Clock, Phone, Mail, Sparkles, Wrench, CheckCircle2, XCircle, HelpCircle, X, RefreshCw, ChevronRight,
+  Clock, Phone, Mail, Sparkles, Wrench, CheckCircle2, XCircle, HelpCircle, X, SlidersHorizontal, RefreshCw, ChevronRight,
 } from 'lucide-react';
 import {
   ResponsiveContainer, LineChart, Line, XAxis, YAxis, Tooltip, CartesianGrid, Legend, BarChart, Bar,
@@ -122,11 +122,6 @@ const ABAS = {
     descricao: 'Valor parado, produtos por importância, margem por produto e estoque sem giro.',
     Componente: AbaEstoque,
   },
-  'bots': {
-    titulo: 'Bots / IA',
-    descricao: 'Mensagens, ferramentas usadas, custo de IA e atendimentos bem-sucedidos.',
-    Componente: AbaBots,
-  },
 };
 
 const TH = 'text-xs font-semibold text-[var(--text-muted)] px-4 py-2.5 bg-[var(--bg-subtle)] border-b border-[var(--border-main)] whitespace-nowrap';
@@ -215,10 +210,15 @@ export default function RelatoriosPage() {
         )}
       </div>
 
-      <Componente intervalo={intervalo} slotFiltros={slotFiltros} />
+      <SlotFiltrosContexto.Provider value={slotFiltros}>
+        <Componente intervalo={intervalo} slotFiltros={slotFiltros} />
+      </SlotFiltrosContexto.Provider>
     </Pagina>
   );
 }
+
+// Lugar na barra do periodo onde cada aba poe os filtros dela.
+const SlotFiltrosContexto = createContext(null);
 
 // Coloca o "Exportar" da aba no topo da tela (botão principal do Topbar).
 // Guarda o montarDados mais recente num ref, pra exportar sempre o que está
@@ -241,39 +241,71 @@ function rotuloInfo(texto, info) {
 // Painel de filtros da aba: filtros rápidos/campos + rodapé com contador,
 // chips removíveis e "Limpar tudo" (mesmo comportamento do BarraFiltros).
 function PainelFiltros({ children, contador, filtrosAtivos = [], onLimparTudo }) {
+  const slot = useContext(SlotFiltrosContexto);
+  const [aberto, setAberto] = useState(false);
+  const caixa = useRef(null);
   const ativos = filtrosAtivos.filter(Boolean);
-  return (
-    <section aria-label="Filtros do relatório" className="rounded-[10px] border border-[var(--border-main)] bg-[var(--bg-card)] px-4 py-3 flex flex-col gap-3" data-no-print>
-      {children}
-      {(contador || ativos.length > 0) && (
-        <div className="flex flex-wrap items-center justify-between gap-2 pt-2.5 border-t border-[var(--border-subtle)]">
-          <div className="flex flex-wrap items-center gap-1.5 min-w-0">
-            {contador && <span className="text-xs font-semibold text-[var(--text-secondary)] mr-2">{contador}</span>}
-            {ativos.map((f, i) => (
-              <button
-                key={i}
-                type="button"
-                onClick={f.onRemover}
-                aria-label={`Remover filtro ${f.rotulo}`}
-                className="inline-flex items-center gap-1.5 h-6 px-2.5 rounded-full text-xs font-semibold bg-[var(--accent-soft)] text-[var(--accent-text)] hover:opacity-80 transition-opacity"
-              >
-                {f.rotulo}
-                <X size={11} strokeWidth={2.5} aria-hidden="true" />
-              </button>
-            ))}
-          </div>
-          {ativos.length > 0 && onLimparTudo && (
-            <button
-              type="button"
-              onClick={onLimparTudo}
-              className="text-xs font-semibold text-[var(--text-muted)] hover:text-[var(--danger-text)] hover:underline"
-            >
-              Limpar tudo
-            </button>
-          )}
-        </div>
+  useEffect(() => {
+    if (!aberto) return undefined;
+    const fora = (e) => { if (caixa.current && !caixa.current.contains(e.target) && !e.target.closest?.('[role="listbox"],[role="option"]')) setAberto(false); };
+    const esc = (e) => { if (e.key === 'Escape') setAberto(false); };
+    document.addEventListener('mousedown', fora);
+    document.addEventListener('keydown', esc);
+    return () => { document.removeEventListener('mousedown', fora); document.removeEventListener('keydown', esc); };
+  }, [aberto]);
+  if (!slot) return null;
+  return createPortal(
+    <div ref={caixa} className="relative flex flex-wrap items-center gap-1.5" data-no-print>
+      {contador && <span className="text-xs font-semibold text-[var(--text-secondary)] mr-1">{contador}</span>}
+      {ativos.map((f, i) => (
+        <button key={i} type="button" onClick={f.onRemover} aria-label={`Remover filtro ${f.rotulo}`}
+          className="inline-flex items-center gap-1 h-7 px-2.5 rounded-full text-xs font-semibold bg-[var(--accent-soft)] text-[var(--accent-text)] hover:opacity-80">
+          {f.rotulo} <X size={11} strokeWidth={2.5} aria-hidden="true" />
+        </button>
+      ))}
+      {ativos.length > 1 && onLimparTudo && (
+        <button type="button" onClick={onLimparTudo} className="text-xs font-semibold text-[var(--text-muted)] hover:text-[var(--danger-text)] px-1">Limpar</button>
       )}
-    </section>
+      <button type="button" aria-expanded={aberto} onClick={() => setAberto((v) => !v)}
+        className={`inline-flex items-center gap-1.5 h-7 px-2.5 rounded-lg border text-xs font-semibold ${aberto || ativos.length ? 'border-[var(--primary)] text-[var(--primary)]' : 'border-[var(--border-main)] text-[var(--text-main)]'}`}>
+        <SlidersHorizontal size={13} aria-hidden="true" /> Filtros{ativos.length ? ` · ${ativos.length}` : ''}
+      </button>
+      {aberto && (
+        <section aria-label="Filtros do relatório" className="absolute right-0 top-full mt-2 z-40 w-[min(560px,90vw)] rounded-xl border border-[var(--border-main)] bg-[var(--bg-card)] shadow-lg p-4 flex flex-col gap-3">
+          {children}
+          <div className="flex justify-end">
+            <button type="button" onClick={() => setAberto(false)} className="h-8 px-3 rounded-lg bg-[var(--primary)] text-[var(--text-on-primary)] text-xs font-semibold">Pronto</button>
+          </div>
+        </section>
+      )}
+    </div>,
+    slot,
+  );
+}
+
+// Mostra a lista de 15 em 15, com paginas embaixo.
+const POR_PAGINA = 15;
+function Paginar({ itens, children }) {
+  const [pagina, setPagina] = useState(1);
+  if (!Array.isArray(itens)) return children(itens);
+  const total = itens.length;
+  const paginas = Math.max(1, Math.ceil(total / POR_PAGINA));
+  const atual = Math.min(pagina, paginas);
+  const fatia = itens.slice((atual - 1) * POR_PAGINA, atual * POR_PAGINA);
+  return (
+    <>
+      {children(fatia)}
+      {paginas > 1 && (
+        <nav aria-label="Páginas" className="flex items-center justify-between gap-2 px-4 py-2.5 border-t border-[var(--border-subtle)] text-xs text-[var(--text-muted)]">
+          <span>{(atual - 1) * POR_PAGINA + 1}–{Math.min(atual * POR_PAGINA, total)} de {total}</span>
+          <div className="flex items-center gap-1">
+            <button type="button" disabled={atual <= 1} onClick={() => setPagina(atual - 1)} className="h-8 px-3 rounded-lg border border-[var(--border-main)] font-semibold text-[var(--text-main)] disabled:opacity-40">Anterior</button>
+            <span className="px-2 tabular-nums">{atual} / {paginas}</span>
+            <button type="button" disabled={atual >= paginas} onClick={() => setPagina(atual + 1)} className="h-8 px-3 rounded-lg border border-[var(--border-main)] font-semibold text-[var(--text-main)] disabled:opacity-40">Próxima</button>
+          </div>
+        </nav>
+      )}
+    </>
   );
 }
 
@@ -496,7 +528,7 @@ function AbaVisaoExecutiva({ intervalo }) {
     <>
       {erro && <ErroBox mensagem={erro} />}
 
-      <FaixaNumeros min={200}>
+      <FaixaNumeros min={200} className="[&>*]:!py-2.5 [&>*>div:nth-child(2)]:!text-xl [&>*>div:nth-child(2)]:!mt-0.5">
         <Numero destaque rotulo="Faturamento" valor={fmtBRL(dados?.faturamento.valor)}
           detalhe={fmtDelta(dados?.faturamento.delta)} carregando={carregando} />
         <Numero rotulo={rotuloInfo('Ticket médio', 'Quanto cada cliente gasta em média por venda.')}
@@ -783,7 +815,7 @@ function AbaCRM({ intervalo }) {
         </div>
       </PainelFiltros>
 
-      <FaixaNumeros min={200}>
+      <FaixaNumeros min={200} className="[&>*]:!py-2.5 [&>*>div:nth-child(2)]:!text-xl [&>*>div:nth-child(2)]:!mt-0.5">
         <Numero destaque rotulo={rotuloInfo('Clientes no período', 'Quem chegou ou teve contato dentro do período escolhido.')}
           valor={fmtNum(dados?.totais.leadsAbertos)}
           detalhe={dados ? `Potencial ${fmtBRL(dados.totais.valorTotalFunil)}` : null}
@@ -803,7 +835,7 @@ function AbaCRM({ intervalo }) {
           carregando={carregando} />
       </FaixaNumeros>
 
-      <ColunasPagina
+      <ColunasPagina esticar
         lateral={(
           <>
             <Painel titulo="Origem dos leads" subtitulo="No período selecionado" semPadding corpoClassName="overflow-x-auto">
@@ -823,9 +855,9 @@ function AbaCRM({ intervalo }) {
           titulo={<TituloSecao titulo="Clientes sem contato" info="Clientes parados no funil há vários dias. Vale dar uma atenção pra não esfriar." />}
           subtitulo="Sem contato registrado há mais de 7 dias — chame eles"
           semPadding
-          corpoClassName="overflow-auto max-h-[480px] custom-scrollbar"
+          corpoClassName="overflow-x-auto"
         >
-          <TabelaLeadsParados leads={dados?.leadsParados} carregando={carregando} />
+          <Paginar itens={dados?.leadsParados}>{(f) => <TabelaLeadsParados leads={f} carregando={carregando} />}</Paginar>
         </Painel>
 
         <Painel
@@ -1033,7 +1065,7 @@ function AbaFinanceiro({ intervalo }) {
         </div>
       </PainelFiltros>
 
-      <FaixaNumeros min={200}>
+      <FaixaNumeros min={200} className="[&>*]:!py-2.5 [&>*>div:nth-child(2)]:!text-xl [&>*>div:nth-child(2)]:!mt-0.5">
         <Numero destaque rotulo={rotuloInfo('Lucro do período', 'Receita menos despesa no período (resultado líquido).')}
           valor={fmtBRL(dados?.dre.resultadoLiquido)}
           detalhe={dados ? `Margem ${fmtPct(dados.dre.margemLiquida)}` : null}
@@ -1053,17 +1085,17 @@ function AbaFinanceiro({ intervalo }) {
           carregando={carregando} />
       </FaixaNumeros>
 
-      <ColunasPagina
+      <ColunasPagina esticar
         lateral={(
           <>
             <Painel titulo="Como pagaram" subtitulo="Recebimentos por método · só o que foi pago" semPadding>
               <ListaBarras itens={itensPagamento(dados?.porMetodo)} carregando={carregando} vazio="Sem recebimentos no período." />
             </Painel>
             <Painel titulo="Receitas por categoria" semPadding>
-              <TabelaCategorias itens={dados?.porCategoriaReceita} cor="success" carregando={carregando} />
+              <Paginar itens={dados?.porCategoriaReceita}>{(f) => <TabelaCategorias itens={f} cor="success" carregando={carregando} />}</Paginar>
             </Painel>
             <Painel titulo="Despesas por categoria" semPadding>
-              <TabelaCategorias itens={dados?.porCategoriaDespesa} cor="danger" carregando={carregando} />
+              <Paginar itens={dados?.porCategoriaDespesa}>{(f) => <TabelaCategorias itens={f} cor="danger" carregando={carregando} />}</Paginar>
             </Painel>
           </>
         )}
@@ -1225,7 +1257,7 @@ function AbaEstoque({ intervalo }) {
         </div>
       </PainelFiltros>
 
-      <FaixaNumeros min={200}>
+      <FaixaNumeros min={200} className="[&>*]:!py-2.5 [&>*>div:nth-child(2)]:!text-xl [&>*>div:nth-child(2)]:!mt-0.5">
         <Numero destaque rotulo={rotuloInfo('Valor do estoque', 'Quanto vale tudo que você tem parado em estoque (pelo preço de custo).')}
           valor={fmtBRL(dados?.kpis.patrimonioImobilizado)}
           detalhe={dados ? `${dados.kpis.totalFisicos} produtos físicos` : null}
@@ -1247,7 +1279,7 @@ function AbaEstoque({ intervalo }) {
           carregando={carregando} />
       </FaixaNumeros>
 
-      <ColunasPagina
+      <ColunasPagina esticar
         lateral={(
           <>
             <Painel
@@ -1290,7 +1322,7 @@ function AbaEstoque({ intervalo }) {
             semPadding
             corpoClassName="overflow-x-auto"
           >
-            <TabelaReposicao itens={dados.reposicao} />
+            <Paginar itens={dados.reposicao}>{(f) => <TabelaReposicao itens={f} />}</Paginar>
           </Painel>
         )}
 
@@ -1303,11 +1335,11 @@ function AbaEstoque({ intervalo }) {
         </Painel>
 
         <Painel titulo="Margem por produto" subtitulo="Os 50 produtos com a melhor margem de lucro" semPadding corpoClassName="overflow-x-auto">
-          <TabelaMargem itens={dados?.margemPorVariacao} carregando={carregando} />
+          <Paginar itens={dados?.margemPorVariacao}>{(f) => <TabelaMargem itens={f} carregando={carregando} />}</Paginar>
         </Painel>
 
         <Painel titulo="Estoque parado" subtitulo="Produtos sem movimentação há mais de 60 dias" semPadding corpoClassName="overflow-x-auto">
-          <TabelaEstoqueParado itens={dados?.estoqueParado} carregando={carregando} />
+          <Paginar itens={dados?.estoqueParado}>{(f) => <TabelaEstoqueParado itens={f} carregando={carregando} />}</Paginar>
         </Painel>
       </ColunasPagina>
     </>
@@ -1738,7 +1770,7 @@ function AbaVendas({ intervalo }) {
         </div>
       </PainelFiltros>
 
-      <FaixaNumeros min={200}>
+      <FaixaNumeros min={200} className="[&>*]:!py-2.5 [&>*>div:nth-child(2)]:!text-xl [&>*>div:nth-child(2)]:!mt-0.5">
         <Numero destaque rotulo="Faturamento"
           valor={fmtBRL(dados?.kpis.valorTotal)}
           detalhe={dados ? `${fmtNum(dados.kpis.totalVendas)} venda(s) no período` : null}
@@ -1758,7 +1790,7 @@ function AbaVendas({ intervalo }) {
           carregando={carregando} />
       </FaixaNumeros>
 
-      <ColunasPagina
+      <ColunasPagina esticar
         lateral={(
           <>
             <Painel titulo="Vendas por canal" subtitulo="De onde veio o cliente de cada venda" semPadding>
@@ -1779,7 +1811,7 @@ function AbaVendas({ intervalo }) {
         </Painel>
 
         <Painel titulo="Vendas por categoria" subtitulo="Receita, custo, lucro e margem de cada categoria" semPadding corpoClassName="overflow-x-auto">
-          <TabelaCategoriasVendas itens={dados?.porCategoria} carregando={carregando} />
+          <Paginar itens={dados?.porCategoria}>{(f) => <TabelaCategoriasVendas itens={f} carregando={carregando} />}</Paginar>
         </Painel>
 
         <div className="grid gap-4" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))' }}>
@@ -2415,241 +2447,6 @@ function TabelaTopProdutos({ itens, carregando, colunas, mensagemVazia = 'Nenhum
 // ============================================================
 // ABA: Bots / IA
 // ============================================================
-function AbaBots({ intervalo }) {
-  const [carregando, setCarregando] = useState(false);
-  const [dados, setDados] = useState(null);
-  const [erro, setErro] = useState(null);
-  const [bots, setBots] = useState([]);
-  const [filtros, setFiltros] = useState({ botId: '', canal: '' });
-
-  useEffect(() => {
-    let ativo = true;
-    api.get('/bots').then((r) => {
-      if (ativo) setBots(Array.isArray(r.data) ? r.data : []);
-    }).catch(() => { if (ativo) setBots([]); });
-    return () => { ativo = false; };
-  }, []);
-
-  // Periodo/filtros mudaram: liga o carregando e limpa o erro ja no render
-  // (guardando a chave da busca) em vez de setState sincrono no efeito.
-  const tIni = intervalo.inicio.getTime();
-  const tFim = intervalo.fim.getTime();
-  const chaveBusca = `${tIni}|${tFim}|${filtros.botId}|${filtros.canal}`;
-  const [chaveBuscaAnterior, setChaveBuscaAnterior] = useState(null);
-  if (chaveBuscaAnterior !== chaveBusca) {
-    setChaveBuscaAnterior(chaveBusca);
-    setCarregando(true);
-    setErro(null);
-  }
-
-  useEffect(() => {
-    let ativo = true;
-    api.get('/relatorios/bots', {
-      params: {
-        inicio: new Date(tIni).toISOString(),
-        fim: new Date(tFim).toISOString(),
-        ...(filtros.botId ? { botId: filtros.botId } : {}),
-        ...(filtros.canal ? { canal: filtros.canal } : {}),
-      },
-    })
-      .then((r) => { if (ativo) setDados(r.data); })
-      .catch((e) => { if (ativo) setErro(e?.response?.data?.error || 'Erro ao carregar.'); })
-      .finally(() => { if (ativo) setCarregando(false); });
-    return () => { ativo = false; };
-  }, [tIni, tFim, filtros.botId, filtros.canal]);
-
-  const fmtMs = (ms) => {
-    if (!ms || ms < 1000) return `${ms || 0}ms`;
-    return `${(ms / 1000).toFixed(1)}s`;
-  };
-
-  const montarDados = () => ({
-    nome: 'relatorio-bots',
-    titulo: 'Relatório · Bots / IA',
-    secoes: [
-      {
-        titulo: 'Resumo',
-        colunas: [{ chave: 'indicador', label: 'Indicador' }, { chave: 'valor', label: 'Valor' }],
-        linhas: dados ? [
-          { indicador: 'Total de atendimentos', valor: fmtNum(dados.kpis.totalExecucoes) },
-          { indicador: 'Mensagens trocadas', valor: fmtNum(dados.kpis.totalMensagens) },
-          { indicador: 'Taxa de sucesso', valor: fmtPct(dados.kpis.taxaSucesso) },
-          { indicador: 'Tempo médio de atendimento', valor: fmtMs(dados.kpis.duracaoMediaMs) },
-          { indicador: 'Custo total de IA', valor: fmtBRL(dados.kpis.custoTotalIa) },
-        ] : [],
-      },
-      {
-        titulo: 'Por canal',
-        colunas: [
-          { chave: 'canal', label: 'Canal' },
-          { chave: 'recebidas', label: 'Recebidas' },
-          { chave: 'enviadas', label: 'Enviadas' },
-        ],
-        linhas: dados?.porCanal || [],
-      },
-      {
-        titulo: 'Ferramentas usadas pelo bot',
-        colunas: [
-          { chave: 'tool', label: 'Ação' },
-          { chave: 'qtd', label: 'Chamadas' },
-          { chave: 'duracaoMediaMs', label: 'Tempo médio', valor: (t) => fmtMs(t.duracaoMediaMs) },
-        ],
-        linhas: dados?.toolsUsadas || [],
-      },
-      {
-        titulo: 'Uso de IA por modelo',
-        colunas: [
-          { chave: 'modelo', label: 'Modelo' },
-          { chave: 'chamadas', label: 'Chamadas' },
-          { chave: 'tokensEntrada', label: 'Tokens entrada' },
-          { chave: 'tokensSaida', label: 'Tokens saída' },
-          { chave: 'custo', label: 'Custo', valor: (m) => fmtBRL(m.custo) },
-        ],
-        linhas: dados?.porModelo || [],
-      },
-    ],
-  });
-  useExportarNoTopo(montarDados, dados);
-
-  return (
-    <>
-      {erro && <ErroBox mensagem={erro} />}
-
-      <PainelFiltros
-        contador={dados?.kpis?.totalExecucoes !== undefined ? `${dados.kpis.totalExecucoes} atendimento(s)` : null}
-        filtrosAtivos={[
-          (() => {
-            const b = bots.find((x) => x.id === filtros.botId);
-            return b && { rotulo: `Bot: ${b.nome}`, onRemover: () => setFiltros((f) => ({ ...f, botId: '' })) };
-          })(),
-          filtros.canal && {
-            rotulo: `Canal: ${{ WHATSAPP: 'WhatsApp' }[filtros.canal] || filtros.canal}`,
-            onRemover: () => setFiltros((f) => ({ ...f, canal: '' })),
-          },
-        ].filter(Boolean)}
-        onLimparTudo={() => setFiltros({ botId: '', canal: '' })}
-      >
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-          <Combobox
-            size="sm"
-            label="Filtrar por bot"
-            value={filtros.botId}
-            onChange={(id) => setFiltros((f) => ({ ...f, botId: id || '' }))}
-            placeholder="Todos os bots"
-            options={bots.map((b) => ({ value: b.id, label: b.nome, sublabel: b.canal }))}
-            clearable
-          />
-          <Combobox
-            size="sm"
-            label="Filtrar por canal"
-            value={filtros.canal}
-            onChange={(c) => setFiltros((f) => ({ ...f, canal: c || '' }))}
-            placeholder="Todos os canais"
-            options={[
-              { value: 'WHATSAPP', label: 'WhatsApp' },
-            ]}
-            clearable
-          />
-        </div>
-      </PainelFiltros>
-
-      <FaixaNumeros min={200}>
-        <Numero destaque rotulo="Mensagens trocadas"
-          valor={fmtNum(dados?.kpis.totalMsgs)}
-          detalhe={dados ? `${fmtNum(dados.kpis.msgsEntrada)} entrada · ${fmtNum(dados.kpis.msgsSaida)} saída` : null}
-          carregando={carregando} />
-        <Numero rotulo="Conversas ativas"
-          valor={fmtNum(dados?.kpis.conversasAtivas)}
-          detalhe={dados ? `${dados.kpis.conversasComLead} vinculadas a lead` : null}
-          carregando={carregando} />
-        <Numero rotulo={rotuloInfo('Atendimentos do bot', 'Quantas vezes o bot atendeu um cliente de ponta a ponta.')}
-          valor={fmtNum(dados?.kpis.totalExec)}
-          detalhe={dados && dados.kpis.taxaSucesso !== null
-            ? `${fmtPct(dados.kpis.taxaSucesso)} de sucesso` : null}
-          tomDetalhe="sucesso"
-          carregando={carregando} />
-        <Numero rotulo={rotuloInfo('Uso de IA', 'Total consumido em chamadas pra inteligência artificial — impacta o custo do bot.')}
-          valor={fmtNum(dados?.kpis.tokensTotal)}
-          detalhe={dados ? `${fmtNum(dados.kpis.chamadasIA)} chamada(s) ao LLM` : null}
-          carregando={carregando} />
-      </FaixaNumeros>
-
-      <ColunasPagina
-        lateral={(
-          <>
-            <Painel
-              titulo={<TituloSecao titulo="Atendimentos bem-sucedidos" info="Quantos atendimentos do bot terminaram sem erro vs. falharam ou foram interrompidos." />}
-              subtitulo={dados ? `Tempo médio de cada atendimento: ${fmtMs(dados.kpis.duracaoMediaMs)}` : '—'}
-              semPadding
-            >
-              <BlocoStatusExec
-                status={dados?.execucoes.status}
-                modo={dados?.execucoes.modo}
-                carregando={carregando}
-              />
-            </Painel>
-            <Painel titulo="Por canal" subtitulo="Volume de mensagens por canal" semPadding corpoClassName="overflow-x-auto">
-              <TabelaCanaisBot porCanal={dados?.porCanal} carregando={carregando} />
-            </Painel>
-          </>
-        )}
-      >
-        <Painel titulo="Mensagens por dia" subtitulo="Mensagens recebidas e enviadas pelo bot, dia a dia" semPadding>
-          <GraficoMensagensPorDia mensagens={dados?.mensagensPorDia} carregando={carregando} />
-        </Painel>
-
-        <Painel
-          titulo="Ferramentas usadas pelo bot"
-          subtitulo="Ações que o bot executou durante os atendimentos (criar cliente, enviar mensagem, etc.)"
-          semPadding
-          corpoClassName="overflow-x-auto"
-        >
-          <TabelaToolsUsadas itens={dados?.toolsUsadas} carregando={carregando} fmtMs={fmtMs} />
-        </Painel>
-
-        <Painel titulo="Uso de IA por modelo" subtitulo="Quanto cada modelo de IA foi usado (referência pra calcular custo)" semPadding corpoClassName="overflow-x-auto">
-          <TabelaModelosIA itens={dados?.ia.porModelo} carregando={carregando} />
-        </Painel>
-
-        <Painel titulo="Top conversas mais ativas" subtitulo="Maior volume total de mensagens" semPadding corpoClassName="overflow-x-auto">
-          <TabelaTopConversas itens={dados?.topConversas} carregando={carregando} />
-        </Painel>
-      </ColunasPagina>
-    </>
-  );
-}
-
-// ====== Componentes da aba Bots ======
-function GraficoMensagensPorDia({ mensagens, carregando }) {
-  if (carregando && !mensagens) return <div className="px-4 py-12 text-center text-sm text-[var(--text-muted)]">Calculando…</div>;
-  if (!mensagens || mensagens.length === 0) {
-    return <div className="px-4 py-12 text-center text-sm text-[var(--text-muted)]">Sem mensagens no período.</div>;
-  }
-  const dadosGrafico = mensagens.map((m) => ({
-    ...m,
-    label: m.data.split('-').slice(1).reverse().join('/'),
-  }));
-  return (
-    <div className="px-4 py-4">
-      <ResponsiveContainer width="100%" height={240}>
-        <LineChart data={dadosGrafico}>
-          <CartesianGrid strokeDasharray="3 3" stroke="var(--border-main)" />
-          <XAxis dataKey="label" tick={{ fontSize: 11, fill: 'var(--text-muted)' }} />
-          <YAxis tick={{ fontSize: 11, fill: 'var(--text-muted)' }} />
-          <Tooltip
-            contentStyle={{ backgroundColor: 'var(--bg-card)', border: '1px solid var(--border-main)', borderRadius: 8 }}
-            formatter={(v, name) => [`${v} msg`, name]}
-          />
-          <Legend wrapperStyle={{ fontSize: 11 }} />
-          <Line type="monotone" dataKey="entrada" stroke="var(--info)" name="Recebidas" strokeWidth={2} dot={false} />
-          <Line type="monotone" dataKey="saida" stroke="var(--accent)" name="Enviadas" strokeWidth={2} dot={false} />
-        </LineChart>
-      </ResponsiveContainer>
-    </div>
-  );
-}
-
-// ============================================================
 // ABA: Caixa — sessoes, retiradas, entradas, divergencias
 // ============================================================
 function AbaCaixa({ intervalo, slotFiltros }) {
@@ -3022,35 +2819,6 @@ function TabelaMotivosCaixa({ itens, carregando, cor }) {
   );
 }
 
-function TabelaCanaisBot({ porCanal, carregando }) {
-  if (carregando && !porCanal) return <div className="px-4 py-6 text-center text-sm text-[var(--text-muted)]">Calculando…</div>;
-  if (!porCanal || porCanal.length === 0) {
-    return <div className="px-4 py-12 text-center text-sm text-[var(--text-muted)]">Sem mensagens.</div>;
-  }
-  return (
-    <table className="w-full text-[13px]">
-      <thead className="sticky top-0 z-10">
-        <tr>
-          <th className="text-left text-xs font-semibold text-[var(--text-muted)] px-4 py-2.5 bg-[var(--bg-subtle)] border-b border-[var(--border-main)] whitespace-nowrap">Canal</th>
-          <th className="text-right text-xs font-semibold text-[var(--text-muted)] px-4 py-2.5 bg-[var(--bg-subtle)] border-b border-[var(--border-main)] whitespace-nowrap">Recebidas</th>
-          <th className="text-right text-xs font-semibold text-[var(--text-muted)] px-4 py-2.5 bg-[var(--bg-subtle)] border-b border-[var(--border-main)] whitespace-nowrap">Enviadas</th>
-          <th className="text-right text-xs font-semibold text-[var(--text-muted)] px-4 py-2.5 bg-[var(--bg-subtle)] border-b border-[var(--border-main)] whitespace-nowrap">Total</th>
-        </tr>
-      </thead>
-      <tbody>
-        {porCanal.map((c) => (
-          <tr key={c.canal} className="border-b border-[var(--border-subtle)] last:border-b-0">
-            <td className="px-4 py-2.5 font-semibold text-[var(--text-main)]">{c.canal}</td>
-            <td className="px-4 py-2.5 text-right tabular-nums text-[var(--info-text)]">{fmtNum(c.entrada)}</td>
-            <td className="px-4 py-2.5 text-right tabular-nums text-[var(--accent)]">{fmtNum(c.saida)}</td>
-            <td className="px-4 py-2.5 text-right font-bold tabular-nums">{fmtNum(c.total)}</td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
-  );
-}
-
 function BlocoStatusExec({ status, modo, carregando }) {
   if (carregando && !status) return <div className="px-4 py-6 text-center text-sm text-[var(--text-muted)]">Calculando…</div>;
   if (!status) return null;
@@ -3113,126 +2881,6 @@ function BlocoStatusExec({ status, modo, carregando }) {
   );
 }
 
-function TabelaToolsUsadas({ itens, carregando, fmtMs }) {
-  if (carregando && !itens) return <div className="px-4 py-6 text-center text-sm text-[var(--text-muted)]">Calculando…</div>;
-  if (!itens || itens.length === 0) {
-    return <div className="px-4 py-12 text-center text-sm text-[var(--text-muted)]">Nenhuma ferramenta usada no período.</div>;
-  }
-  return (
-    <table className="w-full text-[13px]">
-      <thead>
-        <tr>
-          <th className="text-left text-xs font-semibold text-[var(--text-muted)] px-4 py-2.5 bg-[var(--bg-subtle)] border-b border-[var(--border-main)] whitespace-nowrap">Ferramenta</th>
-          <th className="text-right text-xs font-semibold text-[var(--text-muted)] px-4 py-2.5 bg-[var(--bg-subtle)] border-b border-[var(--border-main)] whitespace-nowrap">Chamadas</th>
-          <th className="text-right text-xs font-semibold text-[var(--text-muted)] px-4 py-2.5 bg-[var(--bg-subtle)] border-b border-[var(--border-main)] whitespace-nowrap">Sucesso</th>
-          <th className="text-right text-xs font-semibold text-[var(--text-muted)] px-4 py-2.5 bg-[var(--bg-subtle)] border-b border-[var(--border-main)] whitespace-nowrap">Erros</th>
-          <th className="text-right text-xs font-semibold text-[var(--text-muted)] px-4 py-2.5 bg-[var(--bg-subtle)] border-b border-[var(--border-main)] whitespace-nowrap">Taxa</th>
-          <th className="text-right text-xs font-semibold text-[var(--text-muted)] px-4 py-2.5 bg-[var(--bg-subtle)] border-b border-[var(--border-main)] whitespace-nowrap">Tempo médio</th>
-        </tr>
-      </thead>
-      <tbody>
-        {itens.map((t) => (
-          <tr key={t.tool} className="border-b border-[var(--border-subtle)] last:border-b-0">
-            <td className="px-4 py-2.5">
-              <div className="flex items-center gap-2">
-                <Wrench size={14} className="text-[var(--text-muted)]" />
-                <span className="text-sm font-semibold text-[var(--text-main)] font-mono">{t.tool}</span>
-              </div>
-            </td>
-            <td className="px-4 py-2.5 text-right font-bold tabular-nums">{fmtNum(t.total)}</td>
-            <td className="px-4 py-2.5 text-right tabular-nums text-[var(--success-text)]">{fmtNum(t.sucesso)}</td>
-            <td className="px-4 py-2.5 text-right tabular-nums text-[var(--danger-text)]">{fmtNum(t.erro)}</td>
-            <td className={`px-4 py-2.5 text-right tabular-nums font-bold ${
-              t.taxaSucesso < 80 ? 'text-[var(--warning-text)]' : 'text-[var(--success-text)]'
-            }`}>{fmtPct(t.taxaSucesso)}</td>
-            <td className="px-4 py-2.5 text-right tabular-nums text-[var(--text-muted)]">{fmtMs(t.duracaoMediaMs)}</td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
-  );
-}
-
-function TabelaModelosIA({ itens, carregando }) {
-  if (carregando && !itens) return <div className="px-4 py-6 text-center text-sm text-[var(--text-muted)]">Calculando…</div>;
-  if (!itens || itens.length === 0) {
-    return <div className="px-4 py-12 text-center text-sm text-[var(--text-muted)]">Nenhuma chamada de IA no período.</div>;
-  }
-  const totalTokens = itens.reduce((a, m) => a + m.tokens, 0);
-  return (
-    <table className="w-full text-[13px]">
-      <thead>
-        <tr>
-          <th className="text-left text-xs font-semibold text-[var(--text-muted)] px-4 py-2.5 bg-[var(--bg-subtle)] border-b border-[var(--border-main)] whitespace-nowrap">Modelo</th>
-          <th className="text-right text-xs font-semibold text-[var(--text-muted)] px-4 py-2.5 bg-[var(--bg-subtle)] border-b border-[var(--border-main)] whitespace-nowrap">Chamadas</th>
-          <th className="text-right text-xs font-semibold text-[var(--text-muted)] px-4 py-2.5 bg-[var(--bg-subtle)] border-b border-[var(--border-main)] whitespace-nowrap">Tokens</th>
-          <th className="text-right text-xs font-semibold text-[var(--text-muted)] px-4 py-2.5 bg-[var(--bg-subtle)] border-b border-[var(--border-main)] whitespace-nowrap">% do total</th>
-        </tr>
-      </thead>
-      <tbody>
-        {itens.map((m) => {
-          const pct = totalTokens > 0 ? (m.tokens / totalTokens) * 100 : 0;
-          return (
-            <tr key={m.modelo} className="border-b border-[var(--border-subtle)] last:border-b-0">
-              <td className="px-4 py-2.5 font-semibold text-[var(--text-main)] font-mono">
-                <Sparkles size={12} className="inline mr-2 -mt-0.5 text-[var(--accent)]" />
-                {m.modelo}
-              </td>
-              <td className="px-4 py-2.5 text-right tabular-nums">{fmtNum(m.chamadas)}</td>
-              <td className="px-4 py-2.5 text-right font-bold tabular-nums">{fmtNum(m.tokens)}</td>
-              <td className="px-4 py-2.5 text-right tabular-nums text-[var(--text-muted)]">{fmtPct(pct)}</td>
-            </tr>
-          );
-        })}
-      </tbody>
-    </table>
-  );
-}
-
-function TabelaTopConversas({ itens, carregando }) {
-  if (carregando && !itens) return <div className="px-4 py-6 text-center text-sm text-[var(--text-muted)]">Calculando…</div>;
-  if (!itens || itens.length === 0) {
-    return <div className="px-4 py-12 text-center text-sm text-[var(--text-muted)]">Nenhuma conversa no período.</div>;
-  }
-  return (
-    <table className="w-full text-[13px]">
-      <thead>
-        <tr>
-          <th className="text-left text-xs font-semibold text-[var(--text-muted)] px-4 py-2.5 bg-[var(--bg-subtle)] border-b border-[var(--border-main)] whitespace-nowrap">Canal</th>
-          <th className="text-left text-xs font-semibold text-[var(--text-muted)] px-4 py-2.5 bg-[var(--bg-subtle)] border-b border-[var(--border-main)] whitespace-nowrap">Identificador</th>
-          <th className="text-center text-xs font-semibold text-[var(--text-muted)] px-4 py-2.5 bg-[var(--bg-subtle)] border-b border-[var(--border-main)] whitespace-nowrap">Lead?</th>
-          <th className="text-right text-xs font-semibold text-[var(--text-muted)] px-4 py-2.5 bg-[var(--bg-subtle)] border-b border-[var(--border-main)] whitespace-nowrap">Mensagens</th>
-          <th className="text-right text-xs font-semibold text-[var(--text-muted)] px-4 py-2.5 bg-[var(--bg-subtle)] border-b border-[var(--border-main)] whitespace-nowrap">Última</th>
-        </tr>
-      </thead>
-      <tbody>
-        {itens.map((c, idx) => (
-          <tr key={c.id} className="border-b border-[var(--border-subtle)] last:border-b-0">
-            <td className="px-4 py-2.5">
-              <Badge variant="neutral">{c.canal}</Badge>
-            </td>
-            <td className="px-4 py-2.5 font-mono text-[var(--text-secondary)]">
-              <span className="text-[var(--text-muted)] mr-2">#{idx + 1}</span>
-              {c.identificador}
-            </td>
-            <td className="px-4 py-2.5 text-center">
-              {c.temLead
-                ? <CheckCircle2 size={14} className="inline text-[var(--success-text)]" />
-                : <XCircle size={14} className="inline text-[var(--text-muted)]" />}
-            </td>
-            <td className="px-4 py-2.5 text-right font-bold tabular-nums">{fmtNum(c.mensagens)}</td>
-            <td className="px-4 py-2.5 text-right text-xs tabular-nums text-[var(--text-muted)]">
-              {c.ultimaMsg ? new Date(c.ultimaMsg).toLocaleString('pt-BR') : '—'}
-            </td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
-  );
-}
-
-// Título de seção com explicação opcional (usado dentro do h2 do Painel,
-// por isso só spans).
 function TituloSecao({ titulo, info }) {
   return (
     <span className="inline-flex items-center gap-1.5">
@@ -3313,7 +2961,7 @@ function AbaMensais() {
     <>
       {erro && <ErroBox mensagem={erro} />}
 
-      <FaixaNumeros min={200}>
+      <FaixaNumeros min={200} className="[&>*]:!py-2.5 [&>*>div:nth-child(2)]:!text-xl [&>*>div:nth-child(2)]:!mt-0.5">
         <Numero destaque rotulo="Meses fechados" valor={fmtNum(itens.length)}
           detalhe={itens.length === 0 && !carregando ? 'Nenhum mês fechado ainda' : 'disponíveis pra consulta'} carregando={carregando} />
         <Numero rotulo="Último fechamento" valor={ultimo ? `${NOMES_MES_BR[ultimo.mes]}/${ultimo.ano}` : '—'}
@@ -3322,7 +2970,7 @@ function AbaMensais() {
         <Numero rotulo="Gerados manualmente" valor={fmtNum(itens.length - automaticos)} carregando={carregando} />
       </FaixaNumeros>
 
-      <ColunasPagina
+      <ColunasPagina esticar
         lateral={(
           <Painel titulo="Como funciona" semPadding>
             <LinhaInfo rotulo="Fechamento automático" valor="todo dia 7" />

@@ -123,11 +123,11 @@ export function Numero({
 export function ColunasPagina({ children, lateral, larguraLateral = 320, className, esticar = false }) {
   return (
     <div className={clsx('flex flex-wrap gap-4', esticar ? 'items-stretch' : 'items-start', className)}>
-      <div className="min-w-0 flex flex-col gap-4" style={{ flex: '999 1 640px' }}>
+      <div className={clsx('min-w-0 flex flex-col gap-4', esticar && '[&>*:last-child]:flex-1')} style={{ flex: '999 1 640px' }}>
         {children}
       </div>
       {lateral && (
-        <aside className="min-w-0 flex flex-col gap-4" style={{ flex: `1 1 ${larguraLateral}px` }}>
+        <aside className={clsx('min-w-0 flex flex-col gap-4', esticar && '[&>*:last-child]:flex-1')} style={{ flex: `1 1 ${larguraLateral}px` }}>
           {lateral}
         </aside>
       )}

@@ -76,7 +76,6 @@ const NAV_GESTAO = [
       { to: '/app/relatorios/caixa', label: 'Caixa' },
       { to: '/app/relatorios/vendas', label: 'Vendas' },
       { to: '/app/relatorios/estoque', label: 'Estoque & CMV' },
-      { to: '/app/relatorios/bots', label: 'Bots / IA' },
     ],
   },
 ];
@@ -130,7 +129,6 @@ const TITULOS = {
   '/app/relatorios/caixa': { titulo: 'Relatório · Caixa', breadcrumb: 'Relatórios · Gestão' },
   '/app/relatorios/vendas': { titulo: 'Relatório · Vendas', breadcrumb: 'Relatórios · Gestão' },
   '/app/relatorios/estoque': { titulo: 'Relatório · Estoque & CMV', breadcrumb: 'Relatórios · Gestão' },
-  '/app/relatorios/bots': { titulo: 'Relatório · Bots / IA', breadcrumb: 'Relatórios · Gestão' },
   '/app/bots': { titulo: 'Bots', breadcrumb: 'Automação' },
   '/app/whatsapp': { titulo: 'WhatsApp', breadcrumb: 'Automação' },
   '/app/campanhas': { titulo: 'Campanhas', breadcrumb: 'Automação' },
