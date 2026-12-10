@@ -6,6 +6,7 @@ import {
   Badge, Button, EmptyState, useToast,
 } from '../components/ui';
 import devolucaoService from '../services/devolucaoService';
+import { usePaginas } from '../components/ui/usePaginas';
 
 const FILTROS = [
   { valor: 'pendente', label: 'Pendentes' },
@@ -183,6 +184,8 @@ export default function DevolucoesPage() {
 
   const qtdAba = { pendente: resumo.pendentes, atrasada: resumo.atrasadas, concluida: concluidasTodas.length };
 
+  const pagLista = usePaginas(listaFiltrada);
+
   const lateral = (
     <>
       <Painel
@@ -254,55 +257,6 @@ export default function DevolucoesPage() {
         )}
       </Painel>
 
-      <Painel
-        titulo="Próximas a vencer"
-        acoes={resumo.atrasadas > 0 ? (
-          <Badge variant="danger" size="sm">{resumo.atrasadas} atrasada{resumo.atrasadas === 1 ? '' : 's'}</Badge>
-        ) : null}
-        semPadding
-      >
-        {proximas.length === 0 ? (
-          <p className="m-0 px-4 py-5 text-[13px] text-[var(--text-muted)] text-center">Nenhum aluguel pendente.</p>
-        ) : (
-          <ul className="m-0 p-0 list-none">
-            {proximas.map((d) => {
-              const atrasada = estaAtrasada(d);
-              return (
-                <li key={d.id} className="border-b border-[var(--border-subtle)] last:border-b-0">
-                  <button
-                    type="button"
-                    onClick={() => abrirNaLista(d)}
-                    className="w-full flex items-center gap-2.5 px-4 py-2.5 text-left hover:bg-[var(--bg-subtle)] transition-colors"
-                  >
-                    <span
-                      aria-hidden="true"
-                      className={`w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0 ${
-                        atrasada ? 'bg-[var(--danger-soft)] text-[var(--danger-text)]' : 'bg-[var(--bg-subtle)] text-[var(--text-secondary)]'
-                      }`}
-                    >
-                      <Package size={15} strokeWidth={1.75} />
-                    </span>
-                    <span className="min-w-0 flex-1">
-                      <span className="block text-[13px] font-semibold text-[var(--text-main)] truncate">{nomeItem(d)}</span>
-                      <span className={`block text-xs truncate ${atrasada ? 'text-[var(--danger-text)] font-semibold' : 'text-[var(--text-muted)]'}`}>
-                        {d.lead?.nome || 'Cliente não identificado'} · {textoPrazo(d)}
-                      </span>
-                    </span>
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-        )}
-        <p className="m-0 px-4 py-2.5 text-xs text-[var(--text-muted)] border-t border-[var(--border-subtle)] inline-flex items-center gap-1.5 w-full">
-          <Bell size={12} aria-hidden="true" className="flex-shrink-0" />
-          {diasAviso == null
-            ? 'O sistema avisa o cliente antes da data de devolução.'
-            : diasAviso === 0
-              ? 'O sistema avisa o cliente no dia da devolução.'
-              : `O sistema avisa o cliente ${diasAviso} dia${diasAviso === 1 ? '' : 's'} antes da data.`}
-        </p>
-      </Painel>
     </>
   );
 
@@ -403,20 +357,19 @@ export default function DevolucoesPage() {
                     <th scope="col" className={TH}>Venda</th>
                     <th scope="col" className={`${TH} text-right`}>Qtd</th>
                     <th scope="col" className={TH}>{filtro === 'concluida' ? 'Devolvido em' : 'Devolução em'}</th>
-                    <th scope="col" className={TH}>Aviso</th>
                     <th scope="col" className={TH}>Situação</th>
                     <th scope="col" className={TH}><span className="sr-only">Ações</span></th>
                   </tr>
                 </thead>
                 <tbody>
-                  {listaFiltrada.map((d) => {
+                  {pagLista.fatia.map((d) => {
                     const sel = selecionado?.id === d.id;
                     const st = situacao(d);
                     const concluida = !!d.devolvidoEm;
                     const tdSel = sel ? 'bg-[var(--primary-soft)]' : '';
                     return (
                       <tr key={d.id} className="text-[var(--text-secondary)]">
-                        <td className={`${TD} ${tdSel}`}>
+                        <td className={`${TD} ${tdSel} min-w-[180px]`}>
                           <button
                             type="button"
                             onClick={() => setSelecionadoId(d.id)}
@@ -424,7 +377,7 @@ export default function DevolucoesPage() {
                           >
                             {nomeItem(d)}
                           </button>
-                          {d.variacao?.nome && <span className="text-[var(--text-muted)]"> · {d.variacao.nome}</span>}
+                          {d.variacao?.nome && <span className="block text-xs text-[var(--text-muted)]">{d.variacao.nome}</span>}
                         </td>
                         <td className={`${TD} ${tdSel} whitespace-nowrap`}>{d.lead?.nome || 'Cliente não identificado'}</td>
                         <td className={`${TD} ${tdSel} whitespace-nowrap`}>
@@ -445,11 +398,9 @@ export default function DevolucoesPage() {
                               {textoPrazo(d)}
                             </span>
                           )}
+                          {d.lembreteEnviadoEm && <span className="block text-[11px] text-[var(--text-muted)]">Aviso enviado {fmtData(d.lembreteEnviadoEm)}</span>}
                         </td>
-                        <td className={`${TD} ${tdSel} whitespace-nowrap text-xs`}>
-                          {d.lembreteEnviadoEm ? `Enviado ${fmtData(d.lembreteEnviadoEm)}` : <span className="text-[var(--text-muted)]">—</span>}
-                        </td>
-                        <td className={`${TD} ${tdSel}`}>
+                        <td className={`${TD} ${tdSel} whitespace-nowrap`}>
                           <Badge variant={st.variant} size="sm">{st.texto}</Badge>
                         </td>
                         <td className={`${TD} ${tdSel} text-right whitespace-nowrap`}>
@@ -470,10 +421,61 @@ export default function DevolucoesPage() {
                   })}
                 </tbody>
               </table>
+              {pagLista.rodape}
             </div>
           )}
-          <p className="m-0 px-4 py-2.5 text-xs text-[var(--text-muted)]">
+          <p className="m-0 px-4 py-2.5 text-xs text-[var(--text-muted)] border-t border-[var(--border-subtle)]">
             Ao marcar como devolvido, produto físico volta pro estoque na hora.
+          </p>
+        </Painel>
+
+        <Painel
+          titulo="Próximas a vencer"
+          acoes={resumo.atrasadas > 0 ? (
+            <Badge variant="danger" size="sm">{resumo.atrasadas} atrasada{resumo.atrasadas === 1 ? '' : 's'}</Badge>
+          ) : null}
+          semPadding
+        >
+          {proximas.length === 0 ? (
+            <p className="m-0 px-4 py-5 text-[13px] text-[var(--text-muted)] text-center">Nenhum aluguel pendente.</p>
+          ) : (
+            <ul className="m-0 p-0 list-none">
+              {proximas.map((d) => {
+                const atrasada = estaAtrasada(d);
+                return (
+                  <li key={d.id} className="border-b border-[var(--border-subtle)] last:border-b-0">
+                    <button
+                      type="button"
+                      onClick={() => abrirNaLista(d)}
+                      className="w-full flex items-center gap-2.5 px-4 py-2.5 text-left hover:bg-[var(--bg-subtle)] transition-colors"
+                    >
+                      <span
+                        aria-hidden="true"
+                        className={`w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0 ${
+                          atrasada ? 'bg-[var(--danger-soft)] text-[var(--danger-text)]' : 'bg-[var(--bg-subtle)] text-[var(--text-secondary)]'
+                        }`}
+                      >
+                        <Package size={15} strokeWidth={1.75} />
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block text-[13px] font-semibold text-[var(--text-main)] truncate">{nomeItem(d)}</span>
+                        <span className={`block text-xs truncate ${atrasada ? 'text-[var(--danger-text)] font-semibold' : 'text-[var(--text-muted)]'}`}>
+                          {d.lead?.nome || 'Cliente não identificado'} · {textoPrazo(d)}
+                        </span>
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+          <p className="m-0 px-4 py-2.5 text-xs text-[var(--text-muted)] border-t border-[var(--border-subtle)] inline-flex items-center gap-1.5 w-full">
+            <Bell size={12} aria-hidden="true" className="flex-shrink-0" />
+            {diasAviso == null
+              ? 'O sistema avisa o cliente antes da data de devolução.'
+              : diasAviso === 0
+                ? 'O sistema avisa o cliente no dia da devolução.'
+                : `O sistema avisa o cliente ${diasAviso} dia${diasAviso === 1 ? '' : 's'} antes da data.`}
           </p>
         </Painel>
       </ColunasPagina>
