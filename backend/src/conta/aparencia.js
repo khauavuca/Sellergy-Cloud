@@ -32,8 +32,12 @@ const PADRAO = {
   corFundo: null,
   fonte: 'padrao',
   cantos: 'suaves',
+  // Capa de abertura: foto em pe, tela cheia ao abrir (loja e agenda).
   capa: null,
+  // Banner da unidade: faixa larga no topo da pagina (alturaCapa = altura dele).
+  banner: null,
   alturaCapa: 'media',
+  textoEntrar: '',
   titulo: '',
   apresentacao: '',
   instagram: '',
@@ -53,7 +57,6 @@ const PADRAO = {
   destaques: [],
   mostrarCategoria: true,
   fonteNome: 'padrao',
-  textoEntrar: '',
   banners: {},
   // so agenda
   mostrarDuracao: true,
@@ -74,6 +77,11 @@ function normalizarAparencia(tipo, e = {}) {
   };
   const capa = validarImagem(semAssinatura(e.capa));
   if (capa.erro) campos.push('capa');
+  // Agenda antiga: a mesma imagem era capa e faixa do topo. Sem banner salvo,
+  // a capa continua aparecendo como banner ate o dono trocar.
+  const bannerBruto = e.banner === undefined && tipo === 'agenda' && !capa.erro ? capa.valor : e.banner;
+  const banner = validarImagem(semAssinatura(bannerBruto));
+  if (banner.erro) campos.push('banner');
   // Aceita @perfil, perfil ou o link inteiro (https://www.instagram.com/perfil/?igsh=...).
   const insta = texto(e.instagram, 200).replace(/^@+/, '').replace(/^(https?:\/\/)?(www\.|m\.)?instagram\.com\//i, '').replace(/[/?#].*$/, '');
   if (insta && !/^[a-z0-9._]{1,30}$/i.test(insta)) campos.push('instagram');
@@ -85,6 +93,7 @@ function normalizarAparencia(tipo, e = {}) {
     fonte: opcao(e.fonte, FONTES_OK, PADRAO.fonte),
     cantos: opcao(e.cantos, ['retos', 'suaves', 'redondos'], PADRAO.cantos),
     capa: capa.erro ? null : capa.valor,
+    banner: banner.erro ? null : banner.valor,
     alturaCapa: opcao(e.alturaCapa, ['baixa', 'media', 'alta'], PADRAO.alturaCapa),
     titulo: texto(e.titulo, 60),
     apresentacao: textoLongo(e.apresentacao, 280),
@@ -94,6 +103,8 @@ function normalizarAparencia(tipo, e = {}) {
     aviso: texto(e.aviso, 140),
     corAviso: opcao(e.corAviso, ['destaque', 'alerta', 'neutro'], PADRAO.corAviso),
     textoBotao: texto(e.textoBotao, 30),
+    // Botao da capa de abertura (loja e agenda).
+    textoEntrar: texto(e.textoEntrar, 24),
     mensagemFinal: textoLongo(e.mensagemFinal, 280),
     // Vale pra loja e pra agenda: pedir a conta logo na entrada.
     exigirConta: e.exigirConta === true,
@@ -108,7 +119,6 @@ function normalizarAparencia(tipo, e = {}) {
       destaques: Array.isArray(e.destaques) ? [...new Set(e.destaques.filter((x) => typeof x === 'string' && x.length <= 64))].slice(0, 12) : [],
       mostrarCategoria: e.mostrarCategoria !== false,
       fonteNome: opcao(e.fonteNome, FONTES_OK, PADRAO.fonteNome),
-      textoEntrar: texto(e.textoEntrar, 24),
     });
   } else {
     dados.mostrarDuracao = e.mostrarDuracao !== false;

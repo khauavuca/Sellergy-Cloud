@@ -215,7 +215,7 @@ async function transformarUrlsAssinadas(obj) {
 
   const resultado = {};
   for (const [chave, valor] of Object.entries(obj)) {
-    if ((chave === 'imagemUrl' || chave === 'capa') && typeof valor === 'string') {
+    if ((chave === 'imagemUrl' || chave === 'capa' || chave === 'banner') && typeof valor === 'string') {
       resultado[chave] = await assinarSeFor(valor);
     } else if ((chave === 'fotos' || chave === 'fotosExtras') && Array.isArray(valor)) {
       // Galeria do produto (loja online e painel).

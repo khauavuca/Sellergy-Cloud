@@ -413,7 +413,7 @@ export default function AgendarPage() {
   // Escolheu o horario sem estar logado: antes de confirmar vem a conta.
   const passoAtual = passo === 'dados' && !sessaoCliente?.conta ? 'conta' : passo;
   const Envoltorio = passoAtual === 'conta' ? 'div' : 'form';
-  const apSemCapa = { ...ap, capa: null, aviso: '' };
+  const apSemCapa = { ...ap, capa: null, banner: null, aviso: '' };
 
   if (confirmado) {
     if (confirmado.sinal) return <VisualPublico aparencia={apSemCapa}><TelaSinal slug={slug} confirmado={confirmado} /></VisualPublico>;

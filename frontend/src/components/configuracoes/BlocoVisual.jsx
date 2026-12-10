@@ -6,7 +6,6 @@ import clsx from 'clsx';
 import { Save, ExternalLink, Upload, Trash2, Loader2, ImageOff, Plus, Store, CalendarDays, ShoppingBag } from 'lucide-react';
 import api from '../../services/api';
 import catalogoService from '../../services/catalogoService';
-import { reduzirImagem } from '../../utils/reduzirImagem';
 import { prepararImagem } from '../../utils/prepararImagem';
 import { Button, Input, Select, Switch, Textarea, Painel } from '../ui';
 import VisualPublico, { Apresentacao, RodapeLoja } from '../visual/VisualPublico';
@@ -238,14 +237,14 @@ export default function BlocoVisual({ temLoja, temAgenda, slug, nome, logo, pode
       setSubindo('');
     }
   };
+  // Capa de abertura (em pe) e banner da unidade (faixa larga): campos separados.
   const enviarCapa = async (arquivo) => {
-    if (!arquivo) return;
-    if (tipo !== 'loja') {
-      try { set({ capa: await reduzirImagem(arquivo, { lado: 1400 }) }); } catch (e) { toast?.error?.(e.message); }
-      return;
-    }
     const url = await enviarImagem(arquivo, 'capa');
     if (url) set({ capa: url });
+  };
+  const enviarFaixa = async (arquivo) => {
+    const url = await enviarImagem(arquivo, 'faixa');
+    if (url) set({ banner: url });
   };
   const enviarBanner = async (cat, arquivo) => {
     const url = await enviarImagem(arquivo, 'banner:' + cat);
@@ -343,9 +342,9 @@ export default function BlocoVisual({ temLoja, temAgenda, slug, nome, logo, pode
 
             <section className="space-y-5">
               <h3 className="text-xs font-bold uppercase tracking-wide text-[var(--text-muted)]">Capa e apresentação</h3>
-              <Campo titulo={tipo === 'loja' ? 'Capa de abertura' : 'Imagem de capa'}
-                dica={tipo === 'loja' ? 'Tela cheia que aparece ao abrir a loja, com o logo, o nome e o botão de entrar. Use uma foto em pé (ex.: 1080×1920).' : 'Faixa no topo da página. Use uma imagem larga (ex.: 1400×500).'}>
-                {ap.capa && <img src={ap.capa} alt="Capa atual" className={clsx('object-cover rounded-xl border border-[var(--border-main)]', tipo === 'loja' ? 'w-28 aspect-[9/16]' : 'w-full h-28')} />}
+              <Campo titulo="Capa de abertura"
+                dica={`Tela cheia que aparece ao abrir ${tipo === 'loja' ? 'a loja' : 'a agenda'}, com o logo, o nome e o botão de entrar. Use uma foto em pé (ex.: 1080×1920).`}>
+                {ap.capa && <img src={ap.capa} alt="Capa de abertura atual" className="w-28 aspect-[9/16] object-cover rounded-xl border border-[var(--border-main)]" />}
                 <div className="flex flex-wrap gap-2">
                   <label className="inline-flex items-center gap-2 min-h-10 px-3 rounded-lg border border-[var(--border-strong)] text-sm font-semibold cursor-pointer">
                     {subindo === 'capa' ? <Loader2 size={16} className="animate-spin" /> : <Upload size={16} />}{ap.capa ? 'Trocar capa' : 'Enviar capa'}
@@ -353,9 +352,20 @@ export default function BlocoVisual({ temLoja, temAgenda, slug, nome, logo, pode
                   </label>
                   {ap.capa && <Button variant="ghost" size="sm" icon={Trash2} onClick={() => set({ capa: null })}>Tirar capa</Button>}
                 </div>
-                {tipo === 'loja' && ap.capa && <Input label="Texto do botão da capa" maxLength={24} placeholder="Entrar na loja" value={ap.textoEntrar} onChange={(e) => set({ textoEntrar: e.target.value })} />}
-                {tipo !== 'loja' && ap.capa && <Opcoes rotulo="Altura da capa" valor={ap.alturaCapa} onChange={(v) => set({ alturaCapa: v })} opcoes={[{ v: 'baixa', r: 'Baixa' }, { v: 'media', r: 'Média' }, { v: 'alta', r: 'Alta' }]} />}
+                {ap.capa && <Input label="Texto do botão da capa" maxLength={24} placeholder={tipo === 'loja' ? 'Entrar na loja' : 'Agendar horário'} value={ap.textoEntrar || ''} onChange={(e) => set({ textoEntrar: e.target.value })} />}
                 {erro('capa', true) && <p className="text-xs text-[var(--danger-text)]">Imagem inválida ou grande demais.</p>}
+              </Campo>
+              <Campo titulo="Banner da unidade" dica={`Faixa no topo ${tipo === 'loja' ? 'da loja' : 'da agenda'}: foto da fachada, da equipe ou uma promoção. Use uma imagem larga (ex.: 1400×500).`}>
+                {ap.banner && <img src={ap.banner} alt="Banner atual" className="w-full h-28 object-cover rounded-xl border border-[var(--border-main)]" />}
+                <div className="flex flex-wrap gap-2">
+                  <label className="inline-flex items-center gap-2 min-h-10 px-3 rounded-lg border border-[var(--border-strong)] text-sm font-semibold cursor-pointer">
+                    {subindo === 'faixa' ? <Loader2 size={16} className="animate-spin" /> : <Upload size={16} />}{ap.banner ? 'Trocar banner' : 'Enviar banner'}
+                    <input type="file" accept="image/png,image/jpeg,image/webp,image/avif,image/heic,image/heif" className="sr-only" onChange={(e) => { enviarFaixa(e.target.files?.[0]); e.target.value = ''; }} />
+                  </label>
+                  {ap.banner && <Button variant="ghost" size="sm" icon={Trash2} onClick={() => set({ banner: null })}>Tirar banner</Button>}
+                </div>
+                {ap.banner && <Opcoes rotulo="Altura do banner" valor={ap.alturaCapa} onChange={(v) => set({ alturaCapa: v })} opcoes={[{ v: 'baixa', r: 'Baixa' }, { v: 'media', r: 'Média' }, { v: 'alta', r: 'Alta' }]} />}
+                {erro('banner', true) && <p className="text-xs text-[var(--danger-text)]">Imagem inválida ou grande demais.</p>}
               </Campo>
               {tipo === 'loja' && (
                 <Campo titulo="Fonte do nome da loja" dica="Usada no topo da loja e na capa.">

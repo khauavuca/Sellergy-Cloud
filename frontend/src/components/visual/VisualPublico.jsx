@@ -1,5 +1,5 @@
 // Moldura das paginas publicas (loja e agenda): aplica tema, fonte e cantos,
-// e mostra aviso, capa e apresentacao configurados em Configuracoes.
+// e mostra aviso, banner e apresentacao configurados em Configuracoes.
 import { MapPin } from 'lucide-react';
 import clsx from 'clsx';
 import { temaPublico, ALTURA_CAPA, COR_AVISO, useFonteGoogle } from './temaPublico';
@@ -20,9 +20,10 @@ export default function VisualPublico({ aparencia = {}, className, children }) {
           {aparencia.aviso}
         </div>
       )}
-      {aparencia.capa && (
+      {/* Banner da unidade: faixa larga no topo (a capa de abertura e outra, em tela cheia). */}
+      {aparencia.banner && (
         <div className={clsx('w-full overflow-hidden bg-[var(--bg-subtle)]', ALTURA_CAPA[aparencia.alturaCapa] || ALTURA_CAPA.media)}>
-          <img src={aparencia.capa} alt="" className="w-full h-full object-cover" />
+          <img src={aparencia.banner} alt="" className="w-full h-full object-cover" />
         </div>
       )}
       {children}

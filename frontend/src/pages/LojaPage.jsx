@@ -280,14 +280,15 @@ export default function LojaPage() {
   // quem nao entrou ainda faz login ou cadastro antes da vitrine.
   if (ap.exigirConta && !contaAtual && !(abertura && ap.capa)) {
     return (
-      <VisualPublico aparencia={{ ...ap, capa: null }}>
+      <VisualPublico aparencia={{ ...ap, banner: null }}>
         <PortaoConta slug={slug} negocio={negocio} />
       </VisualPublico>
     );
   }
 
   return (
-    <VisualPublico aparencia={{ ...ap, capa: null }} className={telaAtual === 'loja' ? undefined : 'pb-24'}>
+    // Banner da unidade so na vitrine; na sacola e no pagamento ele so atrapalha.
+    <VisualPublico aparencia={telaAtual === 'loja' ? ap : { ...ap, banner: null }} className={telaAtual === 'loja' ? undefined : 'pb-24'}>
       {abertura && ap.capa && <Abertura negocio={negocio} ap={ap} onEntrar={entrar} />}
       <BarraLoja
         onConta={() => navigate(`/conta?de=${slug}`)}
