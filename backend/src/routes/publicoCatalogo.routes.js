@@ -294,21 +294,25 @@ roteador.post('/:slug/pedidos', limitadorEscrita, async (req, res) => {
     const loja = await lojaOnline(req.params.slug);
     if (!loja) return indisponivel(res);
     const corpo = req.body || {};
-    // Presente so com a conta: o codigo do WhatsApp provou que o numero e dela.
-    const sessao = corpo.presente ? require('../clientesFinais/conta').lerSessao(req) : null;
-    if (corpo.presente && !sessao) return res.status(401).json({ erro: 'Entre na sua conta pra usar o presente.', codigo: 'SEM_SESSAO' });
+    // Pedir pela loja exige a conta (codigo pelo WhatsApp): o negocio capta
+    // o cliente com numero confirmado, aniversario e e-mail. O telefone do
+    // pedido e sempre o verificado, nunca o digitado.
+    const contaCliente = require('../clientesFinais/conta');
+    const sessao = contaCliente.lerSessao(req);
+    if (!sessao) return res.status(401).json({ erro: 'Entre com seu WhatsApp pra fazer o pedido.', codigo: 'SEM_SESSAO' });
     const pedido = await criarPedido({
       clienteId: loja.cliente.id,
       origem: 'CATALOGO',
       entrada: {
         itens: corpo.itens, entrega: corpo.entrega, endereco: corpo.endereco, enderecoDados: corpo.enderecoDados,
-        nome: corpo.nome, telefone: corpo.telefone, cpf: corpo.cpf, observacao: corpo.observacao,
+        nome: corpo.nome, telefone: sessao.telefone, cpf: corpo.cpf, observacao: corpo.observacao,
         presente: corpo.presente,
-        telefoneVerificado: sessao?.telefone,
+        telefoneVerificado: sessao.telefone,
       },
       config: loja.config,
       exigeCpf: exigeCpf(loja.cliente),
     });
+    contaCliente.completarCadastrosDaSessao(sessao).catch(() => {});
     // Avisos fora da resposta critica: falha no WhatsApp nao derruba o pedido.
     await aposPedidoDaLoja(pedido, { pixAutomatico: loja.config.pixAutomatico === true })
       .catch((e) => console.error('[publico/loja] avisos do pedido', e?.message));

@@ -126,10 +126,14 @@ roteador.post('/agenda/:slug/agendamentos', limitadorEscrita, async (req, res) =
     const cliente = await negocioComAgendaOnline(req.params.slug);
     if (!cliente) return indisponivel(res);
     const { variacaoId, inicio, nome, telefone, especialistaId, presente } = req.body || {};
-    // Presente so com a conta: o codigo do WhatsApp provou que o numero e dela.
-    const sessao = presente ? require('../clientesFinais/conta').lerSessao(req) : null;
-    if (presente && !sessao) return res.status(401).json({ erro: 'Entre na sua conta pra usar o presente.', codigo: 'SEM_SESSAO' });
-    const r = await ap.criarAgendamento({ cliente, variacaoId, especialistaId, inicio, nome, telefone, origem: 'LINK_PUBLICO', presente, telefoneVerificado: sessao?.telefone });
+    // Agendar pelo link exige a conta (codigo pelo WhatsApp): o negocio
+    // capta o cliente com numero confirmado, aniversario e e-mail. O
+    // telefone do agendamento e sempre o verificado, nunca o digitado.
+    const contaCliente = require('../clientesFinais/conta');
+    const sessao = contaCliente.lerSessao(req);
+    if (!sessao) return res.status(401).json({ erro: 'Entre com seu WhatsApp pra agendar.', codigo: 'SEM_SESSAO' });
+    const r = await ap.criarAgendamento({ cliente, variacaoId, especialistaId, inicio, nome, telefone: sessao.telefone || telefone, origem: 'LINK_PUBLICO', presente, telefoneVerificado: sessao.telefone });
+    contaCliente.completarCadastrosDaSessao(sessao).catch(() => {});
     const sinalPublico = r.sinal ? await sinalParaTela({ ...r.sinal, qrCode: r.sinal.qrCode }, r.sinal.qrCodeBase64) : null;
     const { leadId: _l, clienteId: _c, tokenConfirmacao: _t, nomeCliente: _n, telefoneCliente: _f, ...publicoAg } = r.agendamento; // eslint-disable-line no-unused-vars
     res.status(201).json({

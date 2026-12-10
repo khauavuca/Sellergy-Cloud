@@ -58,7 +58,7 @@ export default function EntrarCliente({ slug, motivo, aberto, onFechar, onPronto
     setErro(null);
     setCarregando(true);
     try {
-      const r = await contaApi.entrar(telefone, codigo);
+      const r = await contaApi.entrar(telefone, codigo, slug);
       salvarSessao(r.data.token, r.data.conta);
       if (r.data.conta.completa) { onPronto?.(r.data.conta); onFechar(); return; }
       setPerfil((p) => ({ ...p, nome: r.data.conta.nome || '', dataNascimento: r.data.conta.dataNascimento || '', email: r.data.conta.email || '' }));

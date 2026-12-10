@@ -13,7 +13,7 @@ import Vitrine, { Abertura, BarraLoja, DetalheProduto } from '../components/loja
 import { SeloPresente, CampoPresente } from '../components/visual/PresenteCampanha';
 import { usePresente, descontoDoPresente } from '../components/visual/usePresente';
 import EntrarCliente from '../components/conta/EntrarCliente';
-import { cabecalhoCliente } from '../services/contaCliente';
+import { cabecalhoCliente, useContaCliente, sair as sairDaConta } from '../services/contaCliente';
 const menorPreco = (p) => Math.min(...p.variacoes.map((v) => v.preco));
 
 const ENDERECO_VAZIO = {
@@ -69,6 +69,7 @@ export default function LojaPage() {
   const [enviando, setEnviando] = useState(false);
   const presenteHook = usePresente(`/publico/loja/${slug}`);
   const [pedirLogin, setPedirLogin] = useState(false);
+  const sessaoCliente = useContaCliente();
   // Brinde de servico se resgata na agenda, nao aqui.
   const presente = presenteHook.presente?.brinde?.tipoProduto === 'SERVICO' ? null : presenteHook.presente;
 
@@ -152,10 +153,10 @@ export default function LojaPage() {
   }, [chaveCotacao, slug]);
   const freteOk = !cotaPeloEnd || entrega !== 'ENTREGA' || (cotacao.estado === 'ok' && cotacao.chave === chaveCotacao);
 
-  const enviar = async (e) => {
+  const enviar = async (e, contaPronta) => {
     e?.preventDefault();
-    // Presente so com a conta: o codigo do WhatsApp prova que o numero e de quem ganhou.
-    if (presente && !cabecalhoCliente().Authorization) { setPedirLogin(true); return; }
+    // Pedir exige a conta: o codigo do WhatsApp confirma o numero (e a loja capta o cliente).
+    if (!cabecalhoCliente().Authorization) { setPedirLogin(true); return; }
     setErro(null);
     setCampos([]);
     setEnviando(true);
@@ -164,8 +165,8 @@ export default function LojaPage() {
         itens: linhas.map((l) => ({ variacaoId: l.id, quantidade: l.q })),
         entrega,
         enderecoDados: entrega === 'ENTREGA' ? endereco : undefined,
-        nome: form.nome,
-        telefone: form.telefone,
+        nome: form.nome.trim() || contaPronta?.nome || sessaoCliente?.conta?.nome || '',
+        telefone: contaPronta?.telefone || sessaoCliente?.conta?.telefone || form.telefone,
         cpf: loja.pedeCpf ? form.cpf : undefined,
         observacao: form.observacao || undefined,
         presente: presente?.codigo || undefined,
@@ -212,7 +213,7 @@ export default function LojaPage() {
   return (
     <VisualPublico aparencia={{ ...ap, capa: null }} className={tela === 'loja' ? undefined : 'pb-24'}>
       {abertura && ap.capa && <Abertura negocio={negocio} ap={ap} onEntrar={entrar} />}
-      <EntrarCliente slug={slug} aberto={pedirLogin} telefoneInicial={form.telefone} motivo="Pra usar seu presente, confirme que esse WhatsApp é seu." onFechar={() => setPedirLogin(false)} onPronto={() => enviar()} />
+      <EntrarCliente slug={slug} aberto={pedirLogin} telefoneInicial={form.telefone} motivo={presente ? 'Pra usar seu presente, confirme que esse WhatsApp é seu.' : 'Confirme seu WhatsApp pra fazer o pedido. Sem senha: mandamos um código.'} onFechar={() => setPedirLogin(false)} onPronto={(c) => enviar(null, c)} />
       <BarraLoja
         onConta={() => navigate(`/conta?de=${slug}`)}
         negocio={negocio}
@@ -283,8 +284,14 @@ export default function LojaPage() {
 
             <section className="space-y-3">
               <h2 className="text-sm font-semibold text-[var(--text-main)]">Seus dados</h2>
-              <Input label="Nome" aria-label="Nome" value={form.nome} onChange={(e) => setForm({ ...form, nome: e.target.value })} autoComplete="name" error={campos.includes('nome') ? 'Digite seu nome.' : undefined} required />
-              <Input label="WhatsApp" aria-label="WhatsApp" type="tel" inputMode="tel" placeholder="(11) 98888-7777" value={form.telefone} onChange={(e) => setForm({ ...form, telefone: mascaraTelefone(e.target.value) })} autoComplete="tel" hint="O Pix e as novidades do pedido chegam por aqui." error={campos.includes('telefone') ? 'Confira o número com DDD.' : undefined} required />
+              <Input label="Nome" aria-label="Nome" value={form.nome || (sessaoCliente?.conta?.nome && !form.nomeEditado ? sessaoCliente.conta.nome : form.nome)} onChange={(e) => setForm({ ...form, nome: e.target.value, nomeEditado: true })} autoComplete="name" error={campos.includes('nome') ? 'Digite seu nome.' : undefined} required />
+              {sessaoCliente?.conta ? (
+                <div className="flex items-center justify-between gap-3 rounded-xl bg-[var(--bg-subtle)] px-3.5 py-2.5 text-sm">
+                  <span className="text-[var(--text-secondary)]">WhatsApp confirmado <strong className="text-[var(--text-main)]">{sessaoCliente.conta.telefone}</strong></span>
+                  <button type="button" onClick={sairDaConta} className="min-h-11 font-semibold text-[var(--text-main)]">Trocar</button>
+                </div>
+              ) : <Input label="WhatsApp" aria-label="WhatsApp" type="tel" inputMode="tel" placeholder="(11) 98888-7777" value={form.telefone} onChange={(e) => setForm({ ...form, telefone: mascaraTelefone(e.target.value) })} autoComplete="tel" hint="O Pix e as novidades do pedido chegam por aqui." error={campos.includes('telefone') ? 'Confira o número com DDD.' : undefined} required />}
+              {!sessaoCliente?.conta && <p className="text-xs text-[var(--text-muted)] -mt-2">Ao enviar, você confirma o número com um código no WhatsApp.</p>}
               {loja.pedeCpf && (
                 <Input label="CPF" aria-label="CPF" inputMode="numeric" placeholder="000.000.000-00" value={form.cpf} onChange={(e) => setForm({ ...form, cpf: mascaraCpf(e.target.value) })} hint="Pedido pelo banco para gerar o Pix no seu nome." error={campos.includes('cpf') ? 'CPF inválido.' : undefined} required />
               )}

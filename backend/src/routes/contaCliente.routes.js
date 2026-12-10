@@ -41,7 +41,12 @@ roteador.post('/codigo', limitadorCodigo, async (req, res) => {
 // POST /publico/conta/entrar { telefone, codigo }
 roteador.post('/entrar', limitadorEntrar, async (req, res) => {
   try {
-    return res.json(await conta.entrar({ telefone: req.body?.telefone, codigo: req.body?.codigo }));
+    const slug = String(req.body?.slug || '');
+    const negocio = /^[a-z0-9-]{3,60}$/.test(slug)
+      ? await prisma.cliente.findUnique({ where: { slugPublico: slug }, select: { id: true, status: true } })
+      : null;
+    const clienteId = negocio?.status === 'ACTIVE' ? negocio.id : null;
+    return res.json(await conta.entrar({ telefone: req.body?.telefone, codigo: req.body?.codigo, clienteId }));
   } catch (e) {
     return responder(res, e, 'entrar');
   }

@@ -8,7 +8,7 @@ import VisualPublico, { Apresentacao } from '../components/visual/VisualPublico'
 import { SeloPresente, CampoPresente } from '../components/visual/PresenteCampanha';
 import { usePresente, descontoDoPresente } from '../components/visual/usePresente';
 import EntrarCliente from '../components/conta/EntrarCliente';
-import { cabecalhoCliente, useContaCliente } from '../services/contaCliente';
+import { cabecalhoCliente, useContaCliente, sair as sairDaConta } from '../services/contaCliente';
 
 // Pagina PUBLICA (sem login): o cliente final escolhe servico, profissional,
 // dia e horario, e agenda com nome + WhatsApp. Endereco: /agendar/<slug>.
@@ -312,14 +312,14 @@ export default function AgendarPage() {
   const presenteValeAqui = !!presente && (presente.tipo === 'DESCONTO' || presente.brinde?.produtoId === servicoDaVariacao?.id);
   const precoComPresente = variacao ? (presenteValeAqui ? (presente.tipo === 'BRINDE' ? 0 : Math.max(0, variacao.preco - descontoDoPresente(presente, variacao.preco))) : variacao.preco) : null;
 
-  const agendar = async (e) => {
+  const agendar = async (e, contaPronta) => {
     e?.preventDefault();
-    // Presente so com a conta: o codigo do WhatsApp prova que o numero e de quem ganhou.
-    if (presenteValeAqui && !cabecalhoCliente().Authorization) { setPedirLogin(true); return; }
+    // Agendar exige a conta: o codigo do WhatsApp confirma o numero (e o negocio capta o cliente).
+    if (!cabecalhoCliente().Authorization) { setPedirLogin(true); return; }
     setErro(null);
     setEnviando(true);
     try {
-      const r = await api.post(`/publico/agenda/${slug}/agendamentos`, { variacaoId, especialistaId, inicio, nome, telefone, presente: presenteValeAqui ? presente.codigo : undefined }, { headers: cabecalhoCliente() });
+      const r = await api.post(`/publico/agenda/${slug}/agendamentos`, { variacaoId, especialistaId, inicio, nome: nome.trim() || contaPronta?.nome || sessaoCliente?.conta?.nome || '', telefone: contaPronta?.telefone || sessaoCliente?.conta?.telefone || telefone, presente: presenteValeAqui ? presente.codigo : undefined }, { headers: cabecalhoCliente() });
       setConfirmado(r.data);
     } catch (err) {
       if (err.response?.data?.codigo === 'SEM_SESSAO') { setPedirLogin(true); return; }
@@ -394,7 +394,7 @@ export default function AgendarPage() {
           <p className="text-sm text-[var(--text-muted)]">Nenhum serviço disponível para agendamento online no momento.</p>
         )}
 
-        <EntrarCliente slug={slug} aberto={pedirLogin} telefoneInicial={telefone} motivo="Pra usar seu presente, confirme que esse WhatsApp é seu." onFechar={() => setPedirLogin(false)} onPronto={() => agendar()} />
+        <EntrarCliente slug={slug} aberto={pedirLogin} telefoneInicial={telefone} motivo={presenteValeAqui ? 'Pra usar seu presente, confirme que esse WhatsApp é seu.' : 'Confirme seu WhatsApp pra agendar. Sem senha: mandamos um código.'} onFechar={() => setPedirLogin(false)} onPronto={(c) => agendar(null, c)} />
         <div className="flex justify-end -mt-1 mb-2">
           <a href={`/conta?de=${slug}`} className="inline-flex items-center gap-1.5 min-h-11 px-2 text-sm font-semibold text-[var(--text-secondary)]">
             <User size={16} aria-hidden="true" /> {sessaoCliente?.conta?.nome ? sessaoCliente.conta.nome.split(' ')[0] : 'Minha conta'}
@@ -516,8 +516,15 @@ export default function AgendarPage() {
                 <p className="text-sm text-[var(--danger-text)]">{erro}</p>
               </div>
             )}
-            <Input label="Nome" value={nome} onChange={(e) => setNome(e.target.value)} autoComplete="name" required />
-            <Input label="WhatsApp" type="tel" placeholder="(11) 98888-7777" value={telefone} onChange={(e) => setTelefone(e.target.value)} autoComplete="tel" hint="Você recebe o lembrete do horário por aqui." required />
+            <Input label="Nome" value={nome || (sessaoCliente?.conta?.nome ?? '')} onChange={(e) => setNome(e.target.value)} autoComplete="name" required />
+            {sessaoCliente?.conta ? (
+              <div className="flex items-center justify-between gap-3 rounded-xl bg-[var(--bg-subtle)] px-3.5 py-2.5 text-sm">
+                <span className="text-[var(--text-secondary)]">WhatsApp confirmado <strong className="text-[var(--text-main)]">{sessaoCliente.conta.telefone}</strong></span>
+                <button type="button" onClick={sairDaConta} className="min-h-11 font-semibold text-[var(--text-main)]">Trocar</button>
+              </div>
+            ) : (
+              <Input label="WhatsApp" type="tel" placeholder="(11) 98888-7777" value={telefone} onChange={(e) => setTelefone(e.target.value)} autoComplete="tel" hint="Ao agendar, você confirma o número com um código no WhatsApp." required />
+            )}
             {presente ? (
               <div className={clsx('rounded-xl px-3 py-2.5 text-sm', presenteValeAqui ? 'bg-[var(--success-soft)] text-[var(--success-text)]' : 'bg-[var(--bg-subtle)] text-[var(--text-secondary)]')}>
                 {presenteValeAqui

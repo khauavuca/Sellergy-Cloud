@@ -79,7 +79,7 @@ function emitirToken(conta) {
 }
 
 /** Confere o codigo mais recente; acerta -> conta (cria se for a 1a vez) + token. */
-async function entrar({ telefone, codigo }) {
+async function entrar({ telefone, codigo, clienteId = null }) {
   const chave = chaveTelefone(telefone);
   const c = String(codigo || '').replace(/\D/g, '');
   if (!chave || c.length !== 6) throw erro('Digite o código de 6 números.', 422, { campos: ['codigo'] });
@@ -104,7 +104,17 @@ async function entrar({ telefone, codigo }) {
     create: { telefone: chave, ultimoAcesso: new Date() },
     update: { ultimoAcesso: new Date() },
   });
+  // Entrou pela loja/agenda (link do Instagram, por exemplo): vira contato
+  // desse negocio na hora, mesmo sem comprar, e entra nas campanhas.
+  if (clienteId) await captarNoNegocio(conta, clienteId).catch((e) => console.error('[conta-cliente/captar]', e?.message));
   return { token: emitirToken(conta), conta: contaPublica(conta) };
+}
+
+/** Cadastro (Lead) da conta no negocio: acha pelo telefone ou cria (origem LOJA_ONLINE). */
+async function captarNoNegocio(conta, clienteId) {
+  const { acharOuCriarLead } = require('./porTelefone');
+  await acharOuCriarLead({ clienteId, telefone: conta.telefone, nome: conta.nome, email: conta.email, origem: 'LOJA_ONLINE' });
+  await completarCadastros(conta);
 }
 
 /** Le o token do header "Authorization: Cliente <token>". Nulo se nao tiver/for invalido. */
@@ -163,15 +173,31 @@ async function salvarPerfil(sessao, corpo = {}) {
   if (typeof corpo.lembretes === 'boolean') data.lembretes = corpo.lembretes;
   const conta = await prisma.contaCliente.update({ where: { id: sessao.contaId }, data });
 
+  await completarCadastros(conta);
+  return contaPublica(conta);
+}
+
+/**
+ * Passa nome, e-mail e aniversario da conta pros cadastros (Lead) desse
+ * telefone em todas as lojas. So preenche o que estiver vazio.
+ */
+async function completarCadastros(conta) {
+  if (!conta?.telefone) return;
   const leads = await leadsDoTelefone(conta.telefone);
   for (const l of leads) {
     const completar = {};
-    if (!l.nome?.trim() && conta.nome) completar.nome = conta.nome;
+    const nomeAutomatico = !l.nome?.trim() || /^Contato [(+\d]/.test(l.nome);
+    if (nomeAutomatico && conta.nome) completar.nome = conta.nome;
     if (!l.email && conta.email) completar.email = conta.email;
     if (!l.dataNascimento && conta.dataNascimento) completar.dataNascimento = conta.dataNascimento;
     if (Object.keys(completar).length) await prisma.lead.update({ where: { id: l.id }, data: completar }).catch(() => {});
   }
-  return contaPublica(conta);
+}
+
+/** Depois de um pedido/agendamento: o cadastro novo da loja ja nasce com os dados da conta. */
+async function completarCadastrosDaSessao(sessao) {
+  const conta = await prisma.contaCliente.findUnique({ where: { id: sessao.contaId } }).catch(() => null);
+  await completarCadastros(conta);
 }
 
 async function minhaConta(sessao) {
@@ -249,7 +275,7 @@ async function resumo(sessao) {
 }
 
 module.exports = {
-  pedirCodigo, entrar, lerSessao, minhaConta, salvarPerfil, resumo,
+  pedirCodigo, entrar, lerSessao, minhaConta, salvarPerfil, resumo, completarCadastrosDaSessao,
   // puras
   lerNascimento, lerEmail,
 };
