@@ -7,6 +7,7 @@ import Modal from '../Modal';
 import { Button, Input, useToast } from '../ui';
 import { FORMA_PAGAMENTO, brl, mascararCpfCnpj } from './rotulosAssinatura';
 import { PagarFatura } from './PagarFatura';
+import AceiteTermos from '../legal/AceiteTermos';
 
 const DESCRICAO_RECURSOS = {
   notaFiscal: 'Nota fiscal (NFC-e e NFS-e)',
@@ -73,6 +74,8 @@ export default function ModalPlanos({ isOpen, onClose, assinatura, onAssinado })
   const [erroCupom, setErroCupom] = useState('');
   const [conferindoCupom, setConferindoCupom] = useState(false);
   const [resultado, setResultado] = useState(null);
+  const [aceite, setAceite] = useState(false);
+  const [erroAceite, setErroAceite] = useState(false);
 
   useEffect(() => {
     if (!isOpen || planos.length > 0) return;
@@ -119,9 +122,14 @@ export default function ModalPlanos({ isOpen, onClose, assinatura, onAssinado })
       document.getElementById('cpf-cnpj-assinatura')?.focus();
       return;
     }
+    if (!aceite) {
+      setErroAceite(true);
+      document.getElementById('aceite-termos-plano')?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      return;
+    }
     setEnviando(codigo);
     try {
-      const corpo = { plano: codigo, ciclo: anual ? 'ANUAL' : 'MENSAL', formaPagamento: forma };
+      const corpo = { plano: codigo, ciclo: anual ? 'ANUAL' : 'MENSAL', formaPagamento: forma, aceiteTermos: true };
       if (precisaDocumento && digitosDoc) corpo.cpfCnpj = digitosDoc;
       if (cupom) corpo.cupom = cupom.codigo;
       const r = await api.post('/conta/assinar', corpo);
@@ -132,6 +140,8 @@ export default function ModalPlanos({ isOpen, onClose, assinatura, onAssinado })
       if (e.response?.status === 422 && dados?.campos?.includes('cupom')) {
         setCupom(null);
         setErroCupom(dados.erro || 'Cupom inválido.');
+      } else if (e.response?.status === 422 && dados?.campos?.includes('aceiteTermos')) {
+        setErroAceite(true);
       } else if (e.response?.status === 422 && dados?.campos?.includes('cpfCnpj')) {
         setPedirDocumento(true);
         setErroCpf(dados.erro || 'Confira o CPF ou CNPJ.');
@@ -270,6 +280,10 @@ export default function ModalPlanos({ isOpen, onClose, assinatura, onAssinado })
         {erroPlanos && planos.length === 0 && (
           <p role="alert" className="text-sm text-[var(--danger-text)]">Não foi possível carregar os planos. Feche e tente de novo.</p>
         )}
+
+        <div id="aceite-termos-plano" className={clsx('rounded-xl border px-3', erroAceite ? 'border-[var(--danger)]' : 'border-[var(--border-main)]')}>
+          <AceiteTermos marcado={aceite} onChange={(v) => { setAceite(v); if (v) setErroAceite(false); }} erro={erroAceite} />
+        </div>
 
         <div className="grid gap-3 md:grid-cols-3">
           {planos.map((p) => {

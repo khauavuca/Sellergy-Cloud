@@ -267,6 +267,12 @@ roteador.post('/assinar', limitadorAssinatura, async (req, res) => {
     if (cpfCnpj !== undefined && cpfCnpj !== null && cpfCnpj !== '' && !validarDocumento(cpfCnpj)) {
       return res.status(422).json({ erro: 'CPF ou CNPJ inválido.', campos: ['cpfCnpj'] });
     }
+    // Contratar o plano exige o aceite explicito dos Termos (a prova e gravada
+    // antes de qualquer cobranca: quem, quando, versao, plano, ip).
+    if (!require('../legal/versao').aceitouTermos(req.body)) {
+      return res.status(422).json({ erro: 'Para assinar, aceite os Termos de uso e a Política de privacidade.', campos: ['aceiteTermos'] });
+    }
+    await require('../legal/aceite').registrarAceite({ req, contexto: 'ASSINATURA', detalhe: { plano, ciclo, formaPagamento } });
     // Cupom (cadastrado no painel admin, Planos e precos). O uso e reservado
     // com a linha travada no banco e devolvido se a assinatura falhar.
     let extra = {};

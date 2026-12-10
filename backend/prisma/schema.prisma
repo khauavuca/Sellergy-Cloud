@@ -1215,6 +1215,23 @@ model Alerta {
 // CONVERSAS E MENSAGENS (cifradas em repouso)
 // ==========================================
 
+// Prova do aceite dos Termos de uso (LGPD e contrato): uma linha por aceite,
+// nunca alterada. contexto: ASSINATURA (contratou ou trocou o plano).
+model AceiteTermos {
+  id           String   @id @default(uuid())
+  clienteId    String
+  usuarioId    String?
+  contexto     String
+  versaoTermos String
+  detalhe      Json?
+  ip           String?
+  userAgent    String?
+  criadoEm     DateTime @default(now())
+
+  @@index([clienteId, criadoEm(sort: Desc)])
+  @@map("aceites_termos")
+}
+
 model AuditoriaMensagem {
   id         String   @id @default(uuid())
   mensagemId String
