@@ -332,7 +332,10 @@ async function resumo(sessao) {
       take: 40,
     }),
     leads.length ? prisma.campanhaEnvio.findMany({
-      where: { leadId: { in: leads.map((l) => l.id) }, codigo: { not: null }, status: 'ENVIADO' },
+      // O presente vale desde o lancamento da campanha: a mensagem pode ficar
+      // na fila (numero por QR Code so envia das 8h as 20h) ou falhar, e o
+      // codigo ja resgata do mesmo jeito. Por isso nao filtra pelo status.
+      where: { leadId: { in: leads.map((l) => l.id) }, codigo: { not: null } },
       select: { codigo: true, usos: true, campanha: { select: { clienteId: true, presente: true, totalResgates: true } } },
       orderBy: { criadoEm: 'desc' },
       take: 40,
