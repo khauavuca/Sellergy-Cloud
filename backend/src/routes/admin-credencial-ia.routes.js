@@ -91,6 +91,8 @@ const { carregarCredencialDecifrada } = require('../credenciais');
 const TIPOS_PLATAFORMA = {
   DEEPSEEK_KEY: { nome: 'DeepSeek (plataforma)', campos: ['apiKey'] },
   FOCUS_NFE_KEY: { nome: 'Focus NFe (revenda)', campos: ['token'] },
+  // Aplicativo do Sellergy no Melhor Envio: vale pra todos os clientes (cada um conecta a propria conta).
+  MELHOR_ENVIO_APP: { nome: 'Melhor Envio (aplicativo)', campos: ['clientId', 'clientSecret', 'sandbox', 'contato'] },
 };
 const TIPOS_PAGAMENTO = { MERCADO_PAGO_KEY: 'Mercado Pago', ASAAS_KEY: 'Asaas', PAGARME_KEY: 'Pagar.me' };
 
@@ -102,7 +104,19 @@ roteador.get('/credenciais', async (req, res) => {
       select: { id: true, tipo: true, nome: true, criadoEm: true, atualizadoEm: true, ultimoUsoEm: true },
     });
     const porTipo = Object.fromEntries(linhas.map((l) => [l.tipo, l]));
-    res.json(Object.keys(TIPOS_PLATAFORMA).map((tipo) => ({ tipo, configurada: !!porTipo[tipo], ...(porTipo[tipo] || {}) })));
+    // Melhor Envio: enderecos pra cadastrar no aplicativo e de onde a chave esta vindo (sem segredo).
+    const me = await require('../frete/ambiente').recarregarAmbiente();
+    const apiPublica = String(process.env.API_URL_PUBLICA || `${req.protocol}://${req.get('host')}`).replace(/\/$/, '');
+    const extras = {
+      MELHOR_ENVIO_APP: {
+        emUso: me.configurado, origem: me.origem, teste: me.configurado ? me.sandbox : null,
+        enderecos: [
+          { rotulo: 'URL de retorno', valor: me.redirectUri },
+          { rotulo: 'Webhook', valor: `${apiPublica}/webhooks/frete/melhor-envio` },
+        ],
+      },
+    };
+    res.json(Object.keys(TIPOS_PLATAFORMA).map((tipo) => ({ tipo, configurada: !!porTipo[tipo], ...(porTipo[tipo] || {}), ...(extras[tipo] || {}) })));
   } catch (erro) {
     console.error('[admin/plataforma/credenciais/listar]', erro);
     res.status(500).json({ erro: 'Erro ao listar as chaves da plataforma.' });
@@ -123,7 +137,13 @@ roteador.put('/credenciais/:tipo', async (req, res) => {
     }
     const valid = validarPayload(tipo, payload);
     if (valid.erro) return res.status(400).json({ erro: valid.erro });
+    if (tipo === 'MELHOR_ENVIO_APP') {
+      payload.sandbox = payload.sandbox === 'true' ? 'true' : 'false';
+      if (!/^\d{1,12}$/.test(payload.clientId)) return res.status(400).json({ erro: 'O Client ID do Melhor Envio é só números.' });
+      if (payload.contato && (payload.contato.length > 120 || !/^[^\s@()<>]+@[^\s@()<>]+\.[^\s@()<>]+$/.test(payload.contato))) return res.status(400).json({ erro: 'E-mail de contato inválido.' });
+    }
     const credencial = await salvarCredencialPlataforma({ tipo, nome: def.nome, payload, criadoPorId: req.usuario.id || null });
+    if (tipo === 'MELHOR_ENVIO_APP') await require('../frete/ambiente').recarregarAmbiente();
     res.json({ ...semSegredos(credencial), configurada: true });
   } catch (erro) {
     console.error('[admin/plataforma/credenciais/salvar]', erro);
@@ -136,6 +156,7 @@ roteador.delete('/credenciais/:tipo', async (req, res) => {
   try {
     if (!TIPOS_PLATAFORMA[req.params.tipo]) return res.status(404).json({ erro: 'Tipo de chave da plataforma desconhecido.' });
     await prisma.credencial.deleteMany({ where: { clienteId: null, tipo: req.params.tipo } });
+    if (req.params.tipo === 'MELHOR_ENVIO_APP') await require('../frete/ambiente').recarregarAmbiente();
     res.json({ ok: true });
   } catch (erro) {
     console.error('[admin/plataforma/credenciais/remover]', erro);

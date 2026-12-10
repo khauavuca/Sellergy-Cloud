@@ -209,15 +209,15 @@ app.use('/conta', require('./routes/conta.routes'));
 app.use('/aparencia', require('./routes/aparencia.routes'));
 // Fase 2 (rotas publicas mais especificas antes de /publico).
 app.use('/publico/encaixe', require('./routes/publicoEncaixe.routes'));
-app.use('/publico/loja', require('./routes/publicoCatalogo.routes'));
+app.use('/publico/loja', require('./frete/ambiente').carregarAmbiente, require('./routes/publicoCatalogo.routes'));
 app.use('/publico/convite', require('./routes/publicoConvite.routes'));
 app.use('/publico', require('./routes/publico.routes'));
 app.use('/og', require('./routes/previaPublica.routes')); // previa dos links pra robos (WhatsApp, Instagram...)
 app.use('/encaixe', require('./routes/encaixe.routes'));
 app.use('/pacotes', require('./routes/pacotes.routes'));
 app.use('/comissoes', require('./routes/comissoes.routes'));
-app.use('/pedidos', require('./routes/pedidos.routes'));
-app.use('/frete', require('./routes/frete.routes'));
+app.use('/pedidos', require('./frete/ambiente').carregarAmbiente, require('./routes/pedidos.routes'));
+app.use('/frete', require('./frete/ambiente').carregarAmbiente, require('./routes/frete.routes'));
 app.use('/conta-recebimento', require('./routes/contaRecebimento.routes'));
 app.use('/importacao', require('./routes/importacao.routes'));
 app.use('/convites', require('./routes/convites.routes'));

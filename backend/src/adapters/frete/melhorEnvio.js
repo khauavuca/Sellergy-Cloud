@@ -266,23 +266,27 @@ async function linkDeImpressao(token, idsExternos) {
   return ok;
 }
 
-/** So aceita arquivo de etiqueta em https no storage do Melhor Envio (S3) ou no proprio site. PURA. */
+// Storage de arquivos: so bucket S3 (endereco "<bucket>.s3[.regiao].amazonaws.com").
+// Outros servicos em amazonaws.com (EC2, ELB, API Gateway...) ficam de fora.
+const HOST_S3 = /^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]\.s3([.-][a-z0-9-]+)?\.amazonaws\.com$/;
+
+/** So aceita arquivo de etiqueta em https num bucket S3 ou no proprio site do Melhor Envio. PURA. */
 function urlDeArquivoSegura(url) {
   try {
     const u = new URL(String(url || ''));
     const h = u.hostname;
-    const hostOk = h === 'melhorenvio.com.br' || h.endsWith('.melhorenvio.com.br') || h.endsWith('.amazonaws.com');
+    const hostOk = h === 'melhorenvio.com.br' || h.endsWith('.melhorenvio.com.br') || HOST_S3.test(h);
     return u.protocol === 'https:' && hostOk && !u.username && !u.port ? u.toString() : null;
   } catch {
     return null;
   }
 }
 
-/** A API devolve a URL do arquivo em envelopes diferentes (string, {url}, {pdf}). PURA. */
+/** A API devolve a URL do arquivo como string JSON ou nos campos {url} / {pdf}: so esses sao lidos. PURA. */
 function acharUrl(j, formato) {
   if (typeof j === 'string') return j;
-  if (j && typeof j === 'object') {
-    for (const v of [j[formato], j.url, ...Object.values(j)]) if (typeof v === 'string' && /^https:\/\//.test(v)) return v;
+  if (j && typeof j === 'object' && !Array.isArray(j)) {
+    for (const v of [j[formato], j.url]) if (typeof v === 'string' && /^https:\/\//.test(v)) return v;
   }
   return null;
 }
@@ -299,7 +303,8 @@ async function baixarPdf(token, idExterno, { dace = false } = {}) {
   const resp = await chamar(caminho, { token, bruto: true });
   const txt = await resp.text();
   let j = null;
-  try { j = JSON.parse(txt); } catch { j = (txt.match(/https:\/\/[^\s"'}]+/) || [null])[0]; }
+  // So JSON: nada de garimpar URL em texto solto.
+  try { j = JSON.parse(txt); } catch { j = null; }
   const url = urlDeArquivoSegura(acharUrl(j, 'pdf'));
   if (!url) throw new ErroMelhorEnvio('O Melhor Envio não devolveu o arquivo da etiqueta.', { status: 502 });
   let arq;

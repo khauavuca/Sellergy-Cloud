@@ -53,6 +53,13 @@ test('logo e arquivo de etiqueta: so https em host do Melhor Envio (ou S3 pro ar
   assert.equal(urlDeArquivoSegura('https://amazonaws.com.evil.com/a.pdf'), null);
   assert.equal(urlDeArquivoSegura('http://me-0047-prod.s3.amazonaws.com/a.pdf'), null);
   assert.equal(urlDeArquivoSegura('http://localhost:5432/'), null);
+  assert.ok(urlDeArquivoSegura('https://melhorenvio-prod.s3.sa-east-1.amazonaws.com/a.pdf'));
+  for (const fora of ['https://ec2-1-2-3-4.compute-1.amazonaws.com/a.pdf', 'https://abc.execute-api.us-east-1.amazonaws.com/a.pdf', 'https://x.elb.amazonaws.com/a.pdf', 'https://s3.amazonaws.com/bucket/a.pdf', 'https://amazonaws.com/a.pdf']) {
+    assert.equal(urlDeArquivoSegura(fora), null, fora);
+  }
+  const { acharUrl } = me._internos;
+  assert.equal(acharUrl({ url: 'https://a.s3.amazonaws.com/x.pdf' }, 'pdf'), 'https://a.s3.amazonaws.com/x.pdf');
+  assert.equal(acharUrl({ qualquer: 'https://evil.example/x.pdf' }, 'pdf'), null, 'campo desconhecido nao vale');
 });
 
 test('cotacao: le preco e prazo customizados, ignora servico com erro ou sem pacote', () => {
@@ -118,6 +125,21 @@ test('pacote: usa o do produto, completa com o padrao, recusa quando falta', () 
   assert.equal(misto.produtos[1].pesoKg, 0.3);
   assert.equal(montarProdutos([{ variacaoId: 'b', quantidade: 1 }], variacoes, {}).codigo, 'SEM_MEDIDAS');
   assert.equal(montarProdutos([{ variacaoId: 'zzz', quantidade: 1 }], variacoes, padrao).codigo, 'PRODUTO_INDISPONIVEL');
+});
+
+test('chave do aplicativo: a do CRM vale no lugar da do servidor; incompleta nao vale', () => {
+  const { montar } = require('./ambiente')._internos;
+  const env = { MELHOR_ENVIO_CLIENT_ID: '111', MELHOR_ENVIO_CLIENT_SECRET: 'env-secret', MELHOR_ENVIO_SANDBOX: 'true', MELHOR_ENVIO_CONTATO: 'a@b.com', APP_URL_PUBLICA: 'https://app.exemplo.com/' };
+  const soEnv = montar(null, env);
+  assert.deepEqual([soEnv.clientId, soEnv.origem, soEnv.sandbox, soEnv.configurado], ['111', 'servidor', true, true]);
+  assert.equal(soEnv.redirectUri, 'https://app.exemplo.com/app/pedidos/melhor-envio');
+  const crm = montar({ clientId: ' 222 ', clientSecret: 'crm-secret', sandbox: 'false', contato: '' }, env);
+  assert.deepEqual([crm.clientId, crm.clientSecret, crm.origem, crm.sandbox], ['222', 'crm-secret', 'crm', false]);
+  assert.equal(crm.baseUrl, 'https://melhorenvio.com.br');
+  assert.match(crm.userAgent, /a@b\.com/, 'contato vazio no CRM usa o do servidor');
+  assert.equal(montar({ clientId: '222' }, env).origem, 'servidor', 'CRM sem secret nao mistura com o do servidor');
+  const nada = montar(null, {});
+  assert.deepEqual([nada.configurado, nada.origem], [false, null]);
 });
 
 test('id da opcao do checkout: so "ME:<numero>"', () => {

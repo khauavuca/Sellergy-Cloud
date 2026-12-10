@@ -15,6 +15,9 @@ const credenciais = require('../credenciais');
 const salvos = [];
 credenciais.salvarCredencialPlataforma = async (p) => { salvos.push(p); return { id: 'cp1', tipo: p.tipo, nome: p.nome, dadosCifrados: 'x', iv: 'y', tag: 'z' }; };
 let segredoDoBot = null;
+// Chave do Melhor Envio no CRM (lida por frete/ambiente.js).
+let chaveME = null;
+credenciais.carregarCredencialPlataforma = async (tipo) => (tipo === 'MELHOR_ENVIO_APP' && chaveME ? { dados: chaveME } : null);
 credenciais.carregarCredencialDecifrada = async () => ({ dados: segredoDoBot ? { accessToken: 't', appSecret: segredoDoBot } : { accessToken: 't' } });
 
 const rotas = require('./admin-credencial-ia.routes');
@@ -45,8 +48,11 @@ test('chaves da plataforma: lista as 3, sem segredo', async () => {
   prisma.credencial.findMany = async () => [{ id: 'k1', tipo: 'DEEPSEEK_KEY', nome: 'DeepSeek', criadoEm: new Date(), atualizadoEm: new Date() }];
   const r = await fetch(`${base}/credenciais`);
   const j = await r.json();
-  assert.deepEqual(j.map((x) => [x.tipo, x.configurada]), [['DEEPSEEK_KEY', true], ['FOCUS_NFE_KEY', false]]);
+  assert.deepEqual(j.map((x) => [x.tipo, x.configurada]), [['DEEPSEEK_KEY', true], ['FOCUS_NFE_KEY', false], ['MELHOR_ENVIO_APP', false]]);
   assert.ok(!JSON.stringify(j).includes('dadosCifrados'));
+  const me = j[2];
+  assert.deepEqual(me.enderecos.map((e) => e.rotulo), ['URL de retorno', 'Webhook']);
+  assert.match(me.enderecos[1].valor, /\/webhooks\/frete\/melhor-envio$/);
 });
 
 test('salvar chave: so os campos do tipo; tipo de cliente (pagamento/WhatsApp) e recusado', async () => {
@@ -61,6 +67,28 @@ test('salvar chave: so os campos do tipo; tipo de cliente (pagamento/WhatsApp) e
     r = await fetch(`${base}/credenciais/${tipo}`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ dados: { accessToken: 'x' } }) });
     assert.equal(r.status, 404, tipo);
   }
+});
+
+test('Melhor Envio no CRM: valida, guarda so os campos certos e nunca devolve o secret', async () => {
+  salvos.length = 0;
+  const put = (dados) => fetch(`${base}/credenciais/MELHOR_ENVIO_APP`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ dados }) });
+  assert.equal((await put({ clientId: '123' })).status, 400, 'sem secret');
+  assert.equal((await put({ clientId: 'abc', clientSecret: 's' })).status, 400, 'client id so numeros');
+  assert.equal((await put({ clientId: '123', clientSecret: 's', contato: 'nao-e-email' })).status, 400);
+  assert.equal(salvos.length, 0);
+  chaveME = { clientId: '123', clientSecret: 'segredo-do-app', sandbox: 'true' };
+  const r = await put({ clientId: ' 123 ', clientSecret: ' segredo-do-app ', sandbox: 'true', contato: 'dev@exemplo.com', outro: 'x' });
+  assert.equal(r.status, 200);
+  assert.deepEqual(salvos[0].payload, { clientId: '123', clientSecret: 'segredo-do-app', sandbox: 'true', contato: 'dev@exemplo.com' });
+  assert.ok(!JSON.stringify(await r.json()).includes('segredo-do-app'));
+  // Passa a valer na hora, e a lista diz de onde vem sem mostrar o secret.
+  const amb = require('../frete/ambiente').ambiente();
+  assert.deepEqual([amb.clientId, amb.origem, amb.sandbox], ['123', 'crm', true]);
+  prisma.credencial.findMany = async () => [];
+  const lista = await (await fetch(`${base}/credenciais`)).text();
+  assert.ok(!lista.includes('segredo-do-app'));
+  assert.deepEqual([JSON.parse(lista)[2].origem, JSON.parse(lista)[2].teste], ['crm', true]);
+  chaveME = null;
 });
 
 test('por cliente: junta bot, notas, IA e pagamento', async () => {

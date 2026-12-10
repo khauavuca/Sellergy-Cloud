@@ -1636,6 +1636,8 @@ enum TipoCredencial {
   HTTP_API_KEY
   // Credencial de PLATAFORMA (unica, clienteId null — ver credenciais.js)
   DEEPSEEK_KEY
+  // Aplicativo do Sellergy no Melhor Envio (plataforma; ver frete/ambiente.js)
+  MELHOR_ENVIO_APP
   // Outros (extensivel)
   OUTRO
 }

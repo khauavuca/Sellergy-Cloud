@@ -37,9 +37,8 @@ roteador.post('/assinatura/asaas', async (req, res) => {
 // envio so "anda pra frente" (frete/envioService.js).
 roteador.post('/frete/melhor-envio', async (req, res) => {
   try {
-    const { ambiente } = require('../frete/ambiente');
     const me = require('../adapters/frete/melhorEnvio');
-    const amb = ambiente();
+    const amb = await require('../frete/ambiente').garantirAmbiente();
     if (!amb.configurado) return res.status(404).json({ erro: 'nao configurado' });
     if (!me.assinaturaValida(req.rawBody, req.headers['x-me-signature'], amb.clientSecret)) {
       console.warn('[webhook/frete] assinatura invalida de', req.ip);

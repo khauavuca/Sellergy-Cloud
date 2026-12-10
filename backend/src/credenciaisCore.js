@@ -33,6 +33,7 @@ const CATEGORIA_POR_TIPO = {
   WHATSAPP_CLOUD_TOKEN: 'WhatsApp',
   WHATSAPP_BAILEYS_SESSION: 'WhatsApp',
   DEEPSEEK_KEY: 'IA',
+  MELHOR_ENVIO_APP: 'Frete',
 };
 
 // Schema esperado de `dados` por tipo. Os nomes dos campos batem com o que cada
@@ -58,6 +59,9 @@ const SCHEMA_POR_TIPO = {
   // pela rota /admin/clientes/:id/credenciais como as demais; tem rota propria
   // (admin-credencial-ia.routes.js) porque nao pertence a nenhum cliente.
   DEEPSEEK_KEY: { obrigatorios: ['apiKey'], opcionais: [] },
+  // Tambem de PLATAFORMA: o aplicativo do Sellergy no Melhor Envio (OAuth2).
+  // Fora de TIPOS_VALIDOS de proposito: nenhum cliente cadastra esta chave.
+  MELHOR_ENVIO_APP: { obrigatorios: ['clientId', 'clientSecret'], opcionais: ['sandbox', 'contato'] },
 };
 
 const TAM_MAX_NOME = 120;

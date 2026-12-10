@@ -3,7 +3,7 @@
 // sempre no cliente: só aparecem aqui como situação, na tabela.
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Sparkles, FileText, KeyRound, Lock } from 'lucide-react';
+import { Sparkles, FileText, KeyRound, Lock, Truck } from 'lucide-react';
 import api from '../services/api';
 import FormIAPlataforma from '../components/admin/FormIAPlataforma';
 import CobrancaAsaas from '../components/admin/CobrancaAsaas';
@@ -24,11 +24,22 @@ const CHAVES = [
     campos: [{ campo: 'token', rotulo: 'Token Master da conta', exemplo: 'Cole o token master' }],
     ajuda: 'Sem esta chave, o cliente não consegue ativar a nota fiscal (a não ser que tenha chave própria).',
   },
+  {
+    tipo: 'MELHOR_ENVIO_APP', grupo: 'Frete', nome: 'Melhor Envio', icone: Truck,
+    desc: 'Aplicativo da Sellergy no Melhor Envio. Vale pra todos os clientes: cada um conecta a própria conta na Loja online e paga as etiquetas com o saldo dele.',
+    campos: [
+      { campo: 'clientId', rotulo: 'Client ID', exemplo: 'Número do aplicativo', visivel: true },
+      { campo: 'clientSecret', rotulo: 'Secret', exemplo: 'Cole o secret do aplicativo' },
+      { campo: 'contato', rotulo: 'E-mail de contato técnico (opcional)', exemplo: 'suporte@suaempresa.com.br', visivel: true },
+      { campo: 'sandbox', rotulo: 'Ambiente de teste (sandbox)', marcar: true },
+    ],
+    ajuda: 'Crie o aplicativo no painel do Melhor Envio (Integrações › Área Dev). Cadastre nele a URL de retorno e o webhook abaixo. Trocar de teste pra produção desconecta as contas dos clientes: eles conectam de novo.',
+  },
 ];
 const TOM = { ok: 'success', info: 'info', alerta: 'warning', neutro: 'neutral' };
 const data = (v) => (v ? new Date(v).toLocaleDateString('pt-BR') : '');
 
-function FormChave({ def, configurada, onSalvou, onRemoveu, onFechar }) {
+function FormChave({ def, configurada, info, onSalvou, onRemoveu, onFechar }) {
   const toast = useToast();
   const [valores, setValores] = useState({});
   const [salvando, setSalvando] = useState(false);
@@ -66,10 +77,15 @@ function FormChave({ def, configurada, onSalvou, onRemoveu, onFechar }) {
       acoes={<Button variant="secondary" size="sm" onClick={onFechar}>Fechar</Button>}
     >
       <form onSubmit={salvar} className="flex flex-col gap-3">
-        {def.campos.map((c) => (
+        {def.campos.map((c) => (c.marcar ? (
+          <label key={c.campo} className="flex items-center gap-2 min-h-9 text-[13px] text-[var(--text-main)] cursor-pointer">
+            <input type="checkbox" className="w-4 h-4" checked={valores[c.campo] === 'true'} onChange={(e) => setValores((v) => ({ ...v, [c.campo]: e.target.checked ? 'true' : 'false' }))} />
+            {c.rotulo}
+          </label>
+        ) : (
           <Input
             key={c.campo}
-            type="password"
+            type={c.visivel ? 'text' : 'password'}
             size="sm"
             label={c.rotulo}
             placeholder={c.exemplo}
@@ -77,6 +93,12 @@ function FormChave({ def, configurada, onSalvou, onRemoveu, onFechar }) {
             value={valores[c.campo] || ''}
             onChange={(e) => setValores((v) => ({ ...v, [c.campo]: e.target.value }))}
           />
+        )))}
+        {!configurada && info?.origem === 'servidor' && (
+          <p className="m-0 text-xs text-[var(--text-muted)] leading-relaxed">Hoje a chave vem das variáveis do servidor. Salvar aqui passa a valer no lugar dela.</p>
+        )}
+        {info?.enderecos?.map((e) => (
+          <Input key={e.rotulo} size="sm" label={e.rotulo} readOnly value={e.valor} onFocus={(ev) => ev.target.select()} />
         ))}
         <p className="m-0 text-xs text-[var(--text-muted)] leading-relaxed">{def.ajuda}</p>
         <p className="m-0 flex items-center gap-1.5 text-[11px] text-[var(--text-muted)]">
@@ -159,6 +181,7 @@ export default function AdminIntegracoesPage() {
                 key={defAberta.tipo}
                 def={defAberta}
                 configurada={!!chaves?.[defAberta.tipo]?.configurada}
+                info={chaves?.[defAberta.tipo]}
                 onSalvou={carregarChaves}
                 onRemoveu={carregarChaves}
                 onFechar={() => setAberta(null)}
@@ -175,7 +198,7 @@ export default function AdminIntegracoesPage() {
         )}
       >
         <Painel titulo="Chaves da plataforma" subtitulo="Uma chave da Sellergy para todos os clientes." semPadding>
-          {['IA', 'Notas fiscais'].map((grupo) => (
+          {['IA', 'Notas fiscais', 'Frete'].map((grupo) => (
             <div key={grupo}>
               <div className="px-4 pt-3 pb-1.5 text-[11px] font-bold tracking-wider uppercase text-[var(--text-muted)]">{grupo}</div>
               {CHAVES.filter((c) => c.grupo === grupo).map((c) => {
@@ -199,8 +222,8 @@ export default function AdminIntegracoesPage() {
                     </div>
                     {info?.configurada && <span className="text-xs text-[var(--text-secondary)]">desde {data(info.atualizadoEm || info.criadoEm)}</span>}
                     {chaves && (
-                      <Badge variant={info?.configurada ? 'success' : 'warning'} size="sm">
-                        {info?.configurada ? 'Configurada' : 'Não configurada'}
+                      <Badge variant={info?.configurada ? 'success' : info?.origem === 'servidor' ? 'info' : 'warning'} size="sm">
+                        {info?.configurada ? `Configurada${info.teste ? ' · teste' : ''}` : info?.origem === 'servidor' ? `Pelo servidor${info.teste ? ' · teste' : ''}` : 'Não configurada'}
                       </Badge>
                     )}
                     <Button variant="secondary" size="sm" onClick={() => setAberta(c.tipo)}>
