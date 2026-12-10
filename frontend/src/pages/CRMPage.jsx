@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
+import { useState, useEffect, useMemo, useCallback } from 'react';
 import VinculosCliente from '../components/crm/VinculosCliente';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
@@ -9,7 +9,7 @@ import api from '../services/api';
 import {
   Button, IconButton, Input, Textarea, Select, Badge, Avatar,
   EmptyState, SearchBar, useToast, Switch, Combobox,
-  Pagina, FaixaNumeros, Numero, ColunasPagina, Painel, LinhaInfo, BarraFerramentas, AbasPilula
+  Pagina, FaixaNumeros, Numero, Painel, LinhaInfo, BarraFerramentas, AbasPilula
 } from '../components/ui';
 import Modal from '../components/Modal';
 import { formatarTelefoneBR } from '../utils/formatTelefone';
@@ -111,7 +111,6 @@ export default function CRMPage() {
   const [selecionadoId, setSelecionadoId] = useState(null);
   const [leadAvulso, setLeadAvulso] = useState(null); // aberto por link direto
   const [versao, setVersao] = useState(0);
-  const fichaRef = useRef(null);
   // "Agora" fixo por montagem: as contas de parado/novo/aniversario nao
   // precisam andar sozinhas enquanto a tela esta aberta.
   const [agora] = useState(() => Date.now());
@@ -152,10 +151,6 @@ export default function CRMPage() {
 
   const selecionarLead = (lead) => {
     setSelecionadoId(lead.id);
-    // Em tela estreita a ficha desce pra baixo da lista: leva o usuario ate ela.
-    if (typeof window !== 'undefined' && window.innerWidth < 1100) {
-      requestAnimationFrame(() => fichaRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
-    }
   };
 
   // Link direto `?lead=<id>` (vindo de Vendas, Financeiro etc.): busca o lead
@@ -182,7 +177,7 @@ export default function CRMPage() {
 
   const leadSelecionado = leads.find((l) => l.id === selecionadoId)
     || (leadAvulso && leadAvulso.id === selecionadoId ? leadAvulso : null)
-    || leads[0] || null;
+    || null;
 
   // Situacao calculada uma vez por lead (os da pagina + o aberto por link).
   const situacoes = useMemo(() => {
@@ -372,25 +367,7 @@ export default function CRMPage() {
           />
         </Painel>
       ) : (
-        <ColunasPagina
-          larguraLateral={340}
-          lateral={
-            <div ref={fichaRef} className="scroll-mt-4">
-              <FichaLead
-                key={leadSelecionado?.id || 'nenhum'}
-                lead={leadSelecionado}
-                stages={stagesOrdenadas}
-                etapa={leadSelecionado ? stagesPorId[leadSelecionado.etapaId] || leadSelecionado.etapa : null}
-                situacao={leadSelecionado ? situacoes[leadSelecionado.id] : null}
-                agora={agora}
-                carregando={carregandoInicial}
-                onEditar={() => setModalLead({ open: true, data: leadSelecionado })}
-                onExcluir={() => handleExcluirLead(leadSelecionado)}
-                onMover={(etapaId) => handleMoverLead(leadSelecionado, etapaId)}
-              />
-            </div>
-          }
-        >
+        <>
           <Painel semPadding as="section" className="overflow-hidden">
             <BarraFerramentas>
               <AbasPilula abas={abas} valor={aba} onChange={trocarAba} rotulo="Segmento de leads" />
@@ -472,8 +449,26 @@ export default function CRMPage() {
               />
             )}
           </Painel>
-        </ColunasPagina>
+        </>
       )}
+
+      {/* Ficha do cliente em popup: abre ao clicar no card ou na linha. */}
+      <Modal isOpen={!!leadSelecionado} onClose={() => setSelecionadoId(null)} title={leadSelecionado?.nome || 'Cliente'} size="lg" fecharAoClicarFora>
+        <div className="-m-1">
+          <FichaLead
+            key={leadSelecionado?.id || 'nenhum'}
+            lead={leadSelecionado}
+            stages={stagesOrdenadas}
+            etapa={leadSelecionado ? stagesPorId[leadSelecionado.etapaId] || leadSelecionado.etapa : null}
+            situacao={leadSelecionado ? situacoes[leadSelecionado.id] : null}
+            agora={agora}
+            carregando={carregandoInicial}
+            onEditar={() => setModalLead({ open: true, data: leadSelecionado })}
+            onExcluir={() => handleExcluirLead(leadSelecionado)}
+            onMover={(etapaId) => handleMoverLead(leadSelecionado, etapaId)}
+          />
+        </div>
+      </Modal>
 
       <ModalLead
         key={modalLead.open ? `lead-${modalLead.data?.id ?? 'novo'}` : 'lead-fechado'}
@@ -555,7 +550,7 @@ function KanbanColumn({ stage, leads, stages, selecionadoId, onSelecionarLead, o
         )}
       </div>
 
-      <div className="rounded-[10px] bg-[var(--bg-subtle)] border border-[var(--border-subtle)] p-2 flex-1 min-h-[200px] space-y-2">
+      <div className="rounded-[10px] bg-[var(--bg-subtle)] border border-[var(--border-subtle)] p-2 min-h-[200px] max-h-[calc(100vh-300px)] overflow-y-auto custom-scrollbar space-y-2">
         {leads.length === 0 ? (
           <div className="text-center py-8 text-xs text-[var(--text-muted)]">Vazio</div>
         ) : (
