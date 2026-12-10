@@ -189,6 +189,8 @@ app.use('/notas-compra', rotasNotasCompra);
 app.use('/admin/clientes', rotasAdminCredenciais);
 // Credencial de IA da PLATAFORMA (uma so, da Sellergy) — rota separada da
 // acima porque nao pertence a nenhum cliente.
+// Cobranca dos planos (Asaas da plataforma): antes da rota geral de /admin/plataforma.
+app.use('/admin/plataforma/asaas', require('./routes/adminAsaasPlataforma.routes'));
 app.use('/admin/plataforma', rotasAdminCredencialIA);
 app.use('/financeiro', rotasFinanceiro);
 app.use('/contas-pagar', rotasContasPagar);
@@ -319,6 +321,8 @@ const PORTA = process.env.BACKEND_PORT || 3333;
 
 servidor.listen(PORTA, async () => {
   console.log(`Servidor rodando na porta ${PORTA}`);
+  // Chave do Asaas da plataforma salva pelo CRM (vale mais que a do ambiente).
+  await require('./assinatura/configAsaas').iniciar();
   // Garante que o bucket de midias existe (privado — acesso via URL assinada).
   try {
     const { garantirBucket } = require('./storage/minio');

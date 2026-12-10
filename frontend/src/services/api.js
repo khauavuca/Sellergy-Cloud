@@ -38,6 +38,7 @@ api.interceptors.request.use((config) => {
 // barra tudo (403) menos perfil/configurar/ativar. Leva direto pra tela de
 // configurar o codigo, com o aviso ligado pela query string.
 export const ROTA_CONFIGURAR_2FA = '/admin/configuracoes/perfil';
+export const EVENTO_SESSAO_EXPIRADA = 'sellergy:sessao-expirada';
 
 api.interceptors.response.use(
   (resposta) => resposta,
@@ -53,6 +54,16 @@ api.interceptors.response.use(
       if (typeof window !== 'undefined' && window.location.pathname !== ROTA_CONFIGURAR_2FA) {
         window.location.assign(`${ROTA_CONFIGURAR_2FA}?aviso=2fa`);
       }
+    }
+    // Sessao vencida com a tela aberta (o token do admin vale 12h, o do cliente
+    // 7 dias): em vez de cada tela mostrar "Token invalido ou expirado", avisa a
+    // loja de sessao, que manda pro login. Fora: login/2FA e rotas publicas.
+    const caminho = String(erro?.config?.url || '');
+    if (erro?.response?.status === 401
+      && /^token (invalido|nao fornecido)/i.test(String(dados?.erro || ''))
+      && !/^\/?(autenticacao|publico)\//.test(caminho)
+      && typeof window !== 'undefined') {
+      window.dispatchEvent(new Event(EVENTO_SESSAO_EXPIRADA));
     }
     return Promise.reject(erro);
   },

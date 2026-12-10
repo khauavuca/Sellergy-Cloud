@@ -86,6 +86,8 @@ roteador.get('/resumo', requerPapelAdmin('painel.ver'), async (req, res) => {
       vencidoTotal: vencido._sum.valor || 0,
       faturasVencidas: vencido._count._all,
       cobrancaAutomatica: asaasPlataforma.ativo(),
+      // 'producao' | 'sandbox' | null: o CRM avisa quando a cobranca e so de teste.
+      cobrancaAmbiente: require('../assinatura/configAsaas').ambienteAtual(),
     });
   } catch (e) {
     console.error('[admin/assinaturas/resumo]', e);

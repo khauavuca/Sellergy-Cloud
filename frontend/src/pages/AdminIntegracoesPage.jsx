@@ -6,6 +6,7 @@ import { Link } from 'react-router-dom';
 import { Sparkles, FileText, KeyRound, Lock } from 'lucide-react';
 import api from '../services/api';
 import FormIAPlataforma from '../components/admin/FormIAPlataforma';
+import CobrancaAsaas from '../components/admin/CobrancaAsaas';
 import {
   Pagina, FaixaNumeros, Numero, ColunasPagina, Painel, Badge, Button, Input, SearchBar, useToast,
 } from '../components/ui';
@@ -137,6 +138,8 @@ export default function AdminIntegracoesPage() {
           tomDetalhe={totais?.oficialPendente ? 'alerta' : 'neutro'} />
         <Numero rotulo="Sem pagamento" carregando={!totais} valor={totais?.semPagamento ?? 0} tom={totais?.semPagamento ? 'alerta' : 'neutro'} detalhe="clientes sem Pix configurado" />
       </FaixaNumeros>
+
+      <CobrancaAsaas />
 
       <ColunasPagina
         larguraLateral={340}

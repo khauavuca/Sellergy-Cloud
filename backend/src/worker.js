@@ -16,6 +16,8 @@ require('dotenv').config();
 require('dotenv').config({ path: path.resolve(__dirname, '../../.env') });
 // Em producao nao sobe com segredo fraco, faltando ou valor de exemplo.
 require('./seguranca/validarAmbiente').garantirAmbienteSeguro();
+// Chave do Asaas da plataforma salva pelo CRM: carrega e recarrega a cada minuto.
+require('./assinatura/configAsaas').iniciar();
 
 const { Worker, DelayedError } = require('bullmq');
 const { criarConexaoRedis, NOME_FILA_CAMPANHA, NOME_FILA_CAMPANHA_BAILEYS, NOME_FILA_BAILEYS_COMANDO, NOME_FILA_AVISO_PLATAFORMA, NOME_FILA_WHATSAPP_TENANT } = require('./filas');

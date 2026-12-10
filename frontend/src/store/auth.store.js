@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import api, { definirCsrf } from '../services/api';
+import api, { definirCsrf, EVENTO_SESSAO_EXPIRADA } from '../services/api';
 
 // A sessao vive num cookie httpOnly gerenciado pela API. O front nao guarda (nem
 // consegue ler) o token — quem responde "estou logado?" e sempre o servidor,
@@ -140,3 +140,13 @@ export const useAuthStore = create((set, get) => ({
     if (user) set({ user: { ...user, deveTrocarSenha: false } });
   },
 }));
+
+// A API recusou o token no meio do uso (sessao vencida): sai pro login com o
+// motivo, em vez de deixar cada tela mostrando o erro cru.
+if (typeof window !== 'undefined') {
+  window.addEventListener(EVENTO_SESSAO_EXPIRADA, () => {
+    if (!useAuthStore.getState().isAuthenticated) return;
+    definirCsrf(null);
+    useAuthStore.setState({ user: null, isAuthenticated: false, desafio2fa: null, error: 'Sua sessão expirou. Entre de novo.' });
+  });
+}

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import {
   AlertTriangle, Ban, CalendarPlus, CheckCircle2, CreditCard, Eye, FileText, Hourglass, Percent, PlayCircle,
   RefreshCw, TrendingDown, UserPlus, Users, Wallet, XCircle,
@@ -438,8 +438,9 @@ export default function AdminAssinaturasPage() {
         </div>
         <div className="flex items-center gap-2 flex-wrap">
           {resumo && (
-            <Badge variant={resumo.cobrancaAutomatica ? 'success' : 'warning'}>
-              {resumo.cobrancaAutomatica ? 'Cobrança automática ligada (Asaas)' : 'Cobrança manual: dê baixa nas faturas'}
+            <Badge variant={resumo.cobrancaAmbiente === 'producao' ? 'success' : 'warning'}>
+              {resumo.cobrancaAmbiente === 'producao' ? 'Cobrança automática ligada (Asaas)'
+                : resumo.cobrancaAutomatica ? 'Asaas em modo de teste' : 'Cobrança manual: dê baixa nas faturas'}
             </Badge>
           )}
           <Button variant="secondary" className="min-h-11" icon={RefreshCw} loading={carregando} onClick={() => { setCarregando(true); carregar(); }}>
@@ -447,6 +448,20 @@ export default function AdminAssinaturasPage() {
           </Button>
         </div>
       </div>
+
+      {resumo && resumo.cobrancaAmbiente !== 'producao' && (
+        <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 rounded-xl bg-[var(--warning-soft)] text-sm text-[var(--warning-text)]">
+          <p className="m-0 flex items-start gap-2.5">
+            <AlertTriangle size={16} className="flex-shrink-0 mt-0.5" aria-hidden="true" />
+            <span>
+              {resumo.cobrancaAutomatica
+                ? <><strong>Cobrança em modo de teste.</strong> A chave do Asaas em uso é de teste: nenhuma fatura daqui é dinheiro de verdade.</>
+                : <><strong>Cobrança manual.</strong> Sem a chave do Asaas, o cliente não recebe link de pagamento.</>}
+            </span>
+          </p>
+          <Link to="/admin/integracoes#cobranca-asaas" className="inline-flex items-center min-h-9 px-3 rounded-lg bg-[var(--bg-card)] text-[13px] font-semibold text-[var(--text-main)] no-underline">Ligar o Asaas</Link>
+        </div>
+      )}
 
       {erro && (
         <div role="alert" className="flex items-start gap-2.5 px-4 py-3 rounded-xl bg-[var(--danger-soft)] text-sm text-[var(--danger-text)]">
