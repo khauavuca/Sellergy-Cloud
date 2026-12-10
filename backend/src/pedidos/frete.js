@@ -2,7 +2,7 @@
 // de carro (OSRM); se a rota falhar, linha reta x 1,3. Endereco -> coordenada
 // pelo OpenStreetMap (Nominatim), com o CEP (BrasilAPI) de reserva.
 const { fetchComRetentativa } = require('../utils/httpSeguro');
-const { mesmoTexto, linhaParaUf } = require('./freteRegioes');
+const { mesmoTexto } = require('./freteRegioes');
 
 const AGENTE = 'SellergyCloud/1.0 (frete da loja online)';
 const MAX_FAIXAS = 10;
@@ -108,10 +108,11 @@ function cotaPeloEndereco(config) {
 }
 
 /**
- * Frete da entrega pro endereco do cliente, numa conta so:
- * - na cidade da loja: valor fixo ou faixa de km (como antes);
- * - por distancia, quem cai numa faixa paga a faixa, mesmo em cidade vizinha;
- * - fora disso, com "fora da cidade" ligado: a linha do estado/regiao.
+ * Frete da ENTREGA DA LOJA (motoboy ou o proprio lojista) pro endereco do cliente:
+ * - valor fixo: vale na cidade da loja (sem cidade informada, em qualquer endereco);
+ * - por distancia: quem cai numa faixa paga a faixa, mesmo em cidade vizinha;
+ * - fora disso a loja nao entrega por conta propria: o envio e por
+ *   transportadora (frete/cotacao.js), cotado a parte.
  * @returns {Promise<{ valor:number, km:number|null, zona:string, prazoDe?:number|null, prazoAte?:number|null } | { erro:string, codigo:string }>}
  */
 async function cotarEntrega(config, endereco) {
@@ -124,12 +125,8 @@ async function cotarEntrega(config, endereco) {
   } else if (naCidade) {
     return { valor: Number(config?.freteEntrega) || 0, km: null, zona: 'CIDADE' };
   }
-  const linha = linhaParaUf(reg, endereco?.uf);
-  if (!linha || !linha.ativo) {
-    const uf = String(endereco?.uf || '').toUpperCase();
-    return { erro: uf ? `A loja ainda não entrega em ${uf}.` : 'Informe o estado do endereço.', codigo: 'FORA_DA_AREA' };
-  }
-  return { valor: linha.valor, km: null, zona: linha.zona, prazoDe: linha.prazoDe, prazoAte: linha.prazoAte };
+  if (!String(endereco?.uf || '').trim()) return { erro: 'Informe o estado do endereço.', codigo: 'FORA_DA_AREA' };
+  return { erro: `A loja ainda não entrega nesse endereço. A entrega da loja é só em ${reg.cidade}/${reg.uf}.`, codigo: 'FORA_DA_AREA' };
 }
 
 module.exports = { normalizarFaixas, valorPorFaixa, haversineKm, geocodificar, distanciaKm, cotarFrete, cotarEntrega, cotaPeloEndereco };

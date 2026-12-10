@@ -1,3 +1,8 @@
+// ATENCAO: a tabela manual de valores por regiao saiu de uso (fora da cidade
+// o envio e por transportadora, ver frete/). Daqui a loja usa so `ativo`,
+// `cidade` e `uf`: a cidade onde vale a entrega propria (pedidos/frete.js).
+// As linhas continuam aceitas pra nao quebrar o que ja esta gravado.
+//
 // Frete pra fora da cidade da loja (Correios/transportadora): uma linha pro
 // resto do estado da loja e uma por regiao do pais, com valor, prazo e
 // "entrega ou nao". Um estado pode ter valor proprio (ajuste). Tudo PURO.
@@ -60,7 +65,7 @@ function normalizarRegioes(b) {
   const ativo = b.ativo === true;
   const uf = String(b.uf || '').trim().toUpperCase();
   const cidade = String(b.cidade || '').replace(/\s+/g, ' ').trim().slice(0, 80);
-  if (ativo && (!UFS.includes(uf) || cidade.length < 2)) return { erro: 'Informe a cidade e o estado da loja pra entregar fora da cidade.' };
+  if (ativo && (!UFS.includes(uf) || cidade.length < 2)) return { erro: 'Informe a cidade e o estado da loja.' };
   const linhas = {};
   for (const k of LINHAS) {
     const r = normalizarLinha(b.linhas?.[k] ?? { ativo: false }, k === 'ESTADO' ? 'resto do estado' : REGIOES[k].nome);
@@ -74,9 +79,6 @@ function normalizarRegioes(b) {
     const r = normalizarLinha(l, U);
     if (r.erro) return r;
     estados[U] = r.linha;
-  }
-  if (ativo && !Object.values(linhas).some((l) => l.ativo) && !Object.values(estados).some((l) => l.ativo)) {
-    return { erro: 'Ligue pelo menos uma região pra entregar fora da cidade.' };
   }
   return { regioes: { ativo, cidade, uf: UFS.includes(uf) ? uf : '', linhas, estados } };
 }

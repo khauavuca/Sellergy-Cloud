@@ -19,10 +19,11 @@ test('regioes: normaliza valor com virgula, UF e regiao desligada', () => {
   assert.equal(regioes.linhas.N.valor, null);
 });
 
-test('regioes: ligado sem cidade, sem regiao ou com prazo invertido e recusado', () => {
+test('regioes: ligado sem cidade ou com prazo invertido e recusado; so a cidade (sem regiao) vale', () => {
   assert.ok(normalizarRegioes({ ...base(), cidade: '' }).erro);
-  const nenhuma = Object.fromEntries(Object.keys(SUGESTAO).map((k) => [k, { ativo: false }]));
-  assert.ok(normalizarRegioes({ ...base(), linhas: nenhuma, estados: {} }).erro);
+  const soCidade = normalizarRegioes({ ativo: true, cidade: 'Goiânia', uf: 'go' });
+  assert.equal(soCidade.erro, undefined);
+  assert.deepEqual([soCidade.regioes.cidade, soCidade.regioes.uf, soCidade.regioes.linhas.SE.ativo], ['Goiânia', 'GO', false]);
   assert.ok(normalizarRegioes({ ...base(), linhas: { ...SUGESTAO, SE: { valor: 10, prazoDe: 6, prazoAte: 3 } } }).erro);
   assert.deepEqual(normalizarRegioes(null), { regioes: null });
 });
@@ -44,15 +45,17 @@ test('regioes: texto do prazo e cidade sem acento', () => {
   assert.ok(!mesmoTexto('', ''));
 });
 
-test('cotarEntrega: valor fixo na cidade, regiao fora e recusa onde nao entrega', async () => {
+test('cotarEntrega: valor fixo so na cidade da loja; a tabela antiga por regiao nao vale mais', async () => {
+  // base() ainda traz linhas de regiao ligadas (lojas antigas): sao ignoradas.
   const config = { freteModo: 'FIXO', freteEntrega: 15, freteRegioes: normalizarRegioes(base()).regioes };
   assert.ok(cotaPeloEndereco(config));
   assert.deepEqual(await cotarEntrega(config, { cidade: 'sao paulo', uf: 'SP' }), { valor: 15, km: null, zona: 'CIDADE' });
-  const campinas = await cotarEntrega(config, { cidade: 'Campinas', uf: 'SP' });
-  assert.equal(campinas.valor, 22);
-  assert.equal(campinas.prazoDe, 2);
-  assert.equal((await cotarEntrega(config, { cidade: 'Porto Alegre', uf: 'RS' })).zona, 'S');
-  assert.equal((await cotarEntrega(config, { cidade: 'Manaus', uf: 'AM' })).codigo, 'FORA_DA_AREA');
+  for (const fora of [{ cidade: 'Campinas', uf: 'SP' }, { cidade: 'Porto Alegre', uf: 'RS' }, { cidade: 'Manaus', uf: 'AM' }]) {
+    const c = await cotarEntrega(config, fora);
+    assert.equal(c.codigo, 'FORA_DA_AREA', fora.cidade);
+    assert.equal(c.valor, undefined);
+    assert.match(c.erro, /São Paulo\/SP/);
+  }
 });
 
 test('cotarEntrega: sem fora da cidade, valor fixo vale pra qualquer endereco (como antes)', async () => {
