@@ -91,6 +91,8 @@ const USO_CURTO = {
   DESPESA: 'Despesas e contas a pagar',
 };
 
+const LANC_POR_PAGINA = 5;
+
 export default function FinanceiroPage() {
   const toast = useToast();
   const { aba } = useParams();
@@ -103,7 +105,7 @@ export default function FinanceiroPage() {
   const podeExcluirFinanceiro = usePermissao('FINANCEIRO', 'excluir');
   const [resumo, setResumo] = useState(null);
   const [lancamentos, setLancamentos] = useState([]);
-  // Lancamentos de 15 em 15 (a lista nao estica a tela).
+  // Lancamentos de 5 em 5 (a lista nao estica a tela).
   const [paginaLanc, setPaginaLanc] = useState(1);
   const [categorias, setCategorias] = useState([]);
   // Catalogo flat (produto + variacoes) — usado no modal de lancamento pra
@@ -693,7 +695,7 @@ export default function FinanceiroPage() {
                     </tr>
                   </thead>
                   <tbody>
-                    {lancamentos.slice((Math.min(paginaLanc, Math.max(1, Math.ceil(lancamentos.length / 15))) - 1) * 15, Math.min(paginaLanc, Math.max(1, Math.ceil(lancamentos.length / 15))) * 15).map((l) => {
+                    {lancamentos.slice((Math.min(paginaLanc, Math.max(1, Math.ceil(lancamentos.length / LANC_POR_PAGINA))) - 1) * LANC_POR_PAGINA, Math.min(paginaLanc, Math.max(1, Math.ceil(lancamentos.length / LANC_POR_PAGINA))) * LANC_POR_PAGINA).map((l) => {
                       // Usa statusEfetivo quando disponível (ATRASADO derivado pelo backend).
                       const statusReal = l.statusEfetivo || l.status;
                       const status = STATUS_LABELS[statusReal] || { label: statusReal, variant: 'neutral' };
@@ -811,12 +813,12 @@ export default function FinanceiroPage() {
                   </tbody>
                 </table>
               </div>
-              {lancamentos.length > 15 && (() => {
-                const paginas = Math.ceil(lancamentos.length / 15);
+              {lancamentos.length > LANC_POR_PAGINA && (() => {
+                const paginas = Math.ceil(lancamentos.length / LANC_POR_PAGINA);
                 const atual = Math.min(paginaLanc, paginas);
                 return (
                   <nav aria-label="Páginas dos lançamentos" className="flex items-center justify-between gap-2 px-4 py-2.5 border-t border-[var(--border-subtle)] text-xs text-[var(--text-muted)]">
-                    <span>{(atual - 1) * 15 + 1}–{Math.min(atual * 15, lancamentos.length)} de {lancamentos.length}</span>
+                    <span>{(atual - 1) * LANC_POR_PAGINA + 1}–{Math.min(atual * LANC_POR_PAGINA, lancamentos.length)} de {lancamentos.length}</span>
                     <div className="flex items-center gap-1">
                       <button type="button" disabled={atual <= 1} onClick={() => setPaginaLanc(atual - 1)} className="h-8 px-3 rounded-lg border border-[var(--border-main)] font-semibold text-[var(--text-main)] disabled:opacity-40">Anterior</button>
                       <span className="px-2 tabular-nums">{atual} / {paginas}</span>
