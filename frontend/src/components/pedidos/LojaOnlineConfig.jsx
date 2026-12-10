@@ -141,6 +141,8 @@ export default function LojaOnlineConfig({ podeEditar }) {
           <Link to="/app/configuracoes?secao=negocio" className="font-semibold underline min-h-11 inline-flex items-center">Definir nome e logo</Link>
         </div>
       )}
+      {/* Duas colunas independentes: cada cartao tem a propria altura (sem buraco quando um lado e mais curto). */}
+      <div className="grid gap-4 content-start">
       <Card padding="md">
         <div className="flex items-start gap-3">
           <Store size={20} className="text-[var(--text-muted)] mt-0.5" />
@@ -188,10 +190,6 @@ export default function LojaOnlineConfig({ podeEditar }) {
         </form>
         {!podeEditar && <p className="text-xs text-[var(--text-muted)] mt-3">Só o dono ou um administrador muda a loja.</p>}
       </Card>
-
-      <FreteConfig key={JSON.stringify([loja.freteModo, loja.freteFaixas, loja.origemEntrega, loja.freteEntrega, loja.aceitaEntrega, loja.freteRegioes, loja.freteGratisAcima, loja.entregaModo])} loja={loja} salvar={salvar} salvando={salvando} podeEditar={podeEditar} soGratis={loja.entregaModo === 'ENVIO'} />
-
-      {loja.aceitaEntrega && loja.entregaModo === 'ENVIO' && <TransportadorasConfig loja={loja} podeEditar={podeEditar} />}
 
       <Card padding="md">
         <h2 className="text-base font-semibold text-[var(--text-main)]">Link da loja</h2>
@@ -253,6 +251,12 @@ export default function LojaOnlineConfig({ podeEditar }) {
           )}
         </div>
       </Card>
+      </div>
+      <div className="grid gap-4 content-start">
+        {/* Por envio: as transportadoras vem primeiro; do frete sobra so o frete gratis. */}
+      {loja.aceitaEntrega && loja.entregaModo === 'ENVIO' && <TransportadorasConfig loja={loja} podeEditar={podeEditar} />}
+      <FreteConfig key={JSON.stringify([loja.freteModo, loja.freteFaixas, loja.origemEntrega, loja.freteEntrega, loja.aceitaEntrega, loja.freteRegioes, loja.freteGratisAcima, loja.entregaModo])} loja={loja} salvar={salvar} salvando={salvando} podeEditar={podeEditar} soGratis={loja.entregaModo === 'ENVIO'} />
+      </div>
     </div>
   );
 }
