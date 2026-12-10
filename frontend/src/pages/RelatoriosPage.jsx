@@ -528,7 +528,7 @@ function AbaVisaoExecutiva({ intervalo }) {
     <>
       {erro && <ErroBox mensagem={erro} />}
 
-      <FaixaNumeros min={200} className="[&>*]:!py-2.5 [&>*>div:nth-child(2)]:!text-xl [&>*>div:nth-child(2)]:!mt-0.5">
+      <FaixaNumeros min={200}>
         <Numero destaque rotulo="Faturamento" valor={fmtBRL(dados?.faturamento.valor)}
           detalhe={fmtDelta(dados?.faturamento.delta)} carregando={carregando} />
         <Numero rotulo={rotuloInfo('Ticket médio', 'Quanto cada cliente gasta em média por venda.')}
@@ -815,7 +815,7 @@ function AbaCRM({ intervalo }) {
         </div>
       </PainelFiltros>
 
-      <FaixaNumeros min={200} className="[&>*]:!py-2.5 [&>*>div:nth-child(2)]:!text-xl [&>*>div:nth-child(2)]:!mt-0.5">
+      <FaixaNumeros min={200}>
         <Numero destaque rotulo={rotuloInfo('Clientes no período', 'Quem chegou ou teve contato dentro do período escolhido.')}
           valor={fmtNum(dados?.totais.leadsAbertos)}
           detalhe={dados ? `Potencial ${fmtBRL(dados.totais.valorTotalFunil)}` : null}
@@ -1065,7 +1065,7 @@ function AbaFinanceiro({ intervalo }) {
         </div>
       </PainelFiltros>
 
-      <FaixaNumeros min={200} className="[&>*]:!py-2.5 [&>*>div:nth-child(2)]:!text-xl [&>*>div:nth-child(2)]:!mt-0.5">
+      <FaixaNumeros min={200}>
         <Numero destaque rotulo={rotuloInfo('Lucro do período', 'Receita menos despesa no período (resultado líquido).')}
           valor={fmtBRL(dados?.dre.resultadoLiquido)}
           detalhe={dados ? `Margem ${fmtPct(dados.dre.margemLiquida)}` : null}
@@ -1257,7 +1257,7 @@ function AbaEstoque({ intervalo }) {
         </div>
       </PainelFiltros>
 
-      <FaixaNumeros min={200} className="[&>*]:!py-2.5 [&>*>div:nth-child(2)]:!text-xl [&>*>div:nth-child(2)]:!mt-0.5">
+      <FaixaNumeros min={200}>
         <Numero destaque rotulo={rotuloInfo('Valor do estoque', 'Quanto vale tudo que você tem parado em estoque (pelo preço de custo).')}
           valor={fmtBRL(dados?.kpis.patrimonioImobilizado)}
           detalhe={dados ? `${dados.kpis.totalFisicos} produtos físicos` : null}
@@ -1770,7 +1770,7 @@ function AbaVendas({ intervalo }) {
         </div>
       </PainelFiltros>
 
-      <FaixaNumeros min={200} className="[&>*]:!py-2.5 [&>*>div:nth-child(2)]:!text-xl [&>*>div:nth-child(2)]:!mt-0.5">
+      <FaixaNumeros min={200}>
         <Numero destaque rotulo="Faturamento"
           valor={fmtBRL(dados?.kpis.valorTotal)}
           detalhe={dados ? `${fmtNum(dados.kpis.totalVendas)} venda(s) no período` : null}
@@ -2961,7 +2961,7 @@ function AbaMensais() {
     <>
       {erro && <ErroBox mensagem={erro} />}
 
-      <FaixaNumeros min={200} className="[&>*]:!py-2.5 [&>*>div:nth-child(2)]:!text-xl [&>*>div:nth-child(2)]:!mt-0.5">
+      <FaixaNumeros min={200}>
         <Numero destaque rotulo="Meses fechados" valor={fmtNum(itens.length)}
           detalhe={itens.length === 0 && !carregando ? 'Nenhum mês fechado ainda' : 'disponíveis pra consulta'} carregando={carregando} />
         <Numero rotulo="Último fechamento" valor={ultimo ? `${NOMES_MES_BR[ultimo.mes]}/${ultimo.ano}` : '—'}

@@ -72,7 +72,7 @@ export function Numero({
       type={onClick ? 'button' : undefined}
       onClick={onClick}
       className={clsx(
-        'text-left rounded-[10px] border px-4 py-3.5 min-w-0 max-sm:min-w-[150px] max-sm:flex-shrink-0 max-sm:snap-start',
+        'text-left rounded-[10px] border px-4 py-2.5 min-w-0 max-sm:min-w-[150px] max-sm:flex-shrink-0 max-sm:snap-start',
         destaque
           ? 'bg-[var(--sb-bg)] border-[var(--sb-bg)]'
           : 'bg-[var(--bg-card)] border-[var(--border-main)]',
@@ -89,7 +89,7 @@ export function Numero({
       ) : (
         <div
           className={clsx(
-            'mt-1 text-[22px] font-bold tracking-tight tabular-nums truncate',
+            'mt-0.5 text-xl font-bold tracking-tight tabular-nums truncate',
             destaque ? 'text-white' : TONS[tom] || TONS.neutro
           )}
         >
@@ -120,7 +120,7 @@ export function Numero({
  * Sem `lateral`, o principal ocupa tudo.
  */
 // esticar: a lateral acompanha a altura da coluna principal (sem vazio embaixo).
-export function ColunasPagina({ children, lateral, larguraLateral = 320, className, esticar = false }) {
+export function ColunasPagina({ children, lateral, larguraLateral = 320, className, esticar = true }) {
   return (
     <div className={clsx('flex flex-wrap gap-4', esticar ? 'items-stretch' : 'items-start', className)}>
       <div className={clsx('min-w-0 flex flex-col gap-4', esticar && '[&>*:last-child]:flex-1')} style={{ flex: '999 1 640px' }}>
