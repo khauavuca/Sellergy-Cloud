@@ -44,6 +44,28 @@ const textoSegmento = (seg, dias) => {
   return seg === 'recompra' && dias ? `${info.label} · há mais de ${dias} dias` : info.label;
 };
 
+const POR_PAGINA = 10;
+
+/** Fatia da pagina atual + rodape "1–10 de N". */
+function usePaginas(lista, porPagina = POR_PAGINA) {
+  const [pagina, setPagina] = useState(1);
+  const total = lista?.length || 0;
+  const paginas = Math.max(1, Math.ceil(total / porPagina));
+  const atual = Math.min(pagina, paginas);
+  const fatia = (lista || []).slice((atual - 1) * porPagina, atual * porPagina);
+  const rodape = paginas > 1 ? (
+    <nav aria-label="Páginas" className="flex items-center justify-between gap-2 px-4 py-2 border-t border-[var(--border-subtle)] text-xs text-[var(--text-muted)]">
+      <span>{(atual - 1) * porPagina + 1}–{Math.min(atual * porPagina, total)} de {total}</span>
+      <div className="flex items-center gap-1">
+        <button type="button" disabled={atual <= 1} onClick={() => setPagina(atual - 1)} className="h-7 px-2.5 rounded-lg border border-[var(--border-main)] font-semibold text-[var(--text-main)] disabled:opacity-40">Anterior</button>
+        <span className="px-1.5 tabular-nums">{atual} / {paginas}</span>
+        <button type="button" disabled={atual >= paginas} onClick={() => setPagina(atual + 1)} className="h-7 px-2.5 rounded-lg border border-[var(--border-main)] font-semibold text-[var(--text-main)] disabled:opacity-40">Próxima</button>
+      </div>
+    </nav>
+  ) : null;
+  return { fatia, rodape, irPara: setPagina };
+}
+
 /** Quem já usou o presente: "1 de 2", "esgotado", "ainda não usou". */
 function UsoPorContato({ campanhaId, limite, status }) {
   const [lista, setLista] = useState(null);
@@ -53,12 +75,13 @@ function UsoPorContato({ campanhaId, limite, status }) {
     api.get(`/campanhas/${campanhaId}`).then((r) => { if (vivo) setLista(r.data.usoPorContato || []); }).catch(() => { if (vivo) setLista([]); });
     return () => { vivo = false; };
   }, [campanhaId, status]);
+  const { fatia, rodape } = usePaginas(lista);
   if (status === 'RASCUNHO' || !lista?.length) return null;
   return (
-    <div className="px-4 py-3 border-b border-[var(--border-subtle)]">
-      <strong className="block text-xs text-[var(--text-muted)] mb-1.5">Uso por cliente</strong>
-      <ul className="m-0 p-0 list-none max-h-48 overflow-y-auto">
-        {lista.map((c, i) => (
+    <div className="border-b border-[var(--border-subtle)]">
+      <strong className="block text-xs text-[var(--text-muted)] px-4 pt-3 mb-1.5">Uso por cliente</strong>
+      <ul className="m-0 px-4 pb-2 list-none">
+        {fatia.map((c, i) => (
           <li key={`${c.nome}-${i}`} className="flex justify-between gap-2 py-1 text-[13px]">
             <span className="truncate text-[var(--text-main)]">{c.nome}</span>
             <span className={c.usos >= limite ? 'text-[var(--text-muted)]' : c.usos ? 'font-semibold text-[var(--text-main)]' : 'text-[var(--text-muted)]'}>
@@ -67,6 +90,7 @@ function UsoPorContato({ campanhaId, limite, status }) {
           </li>
         ))}
       </ul>
+      {rodape}
     </div>
   );
 }
@@ -401,6 +425,9 @@ export default function CampanhasPage() {
     </>
   );
 
+  const pagCampanhas = usePaginas(campanhasFiltradas);
+  const pagItens = usePaginas(itens);
+
   return (
     <Pagina>
       <FaixaNumeros>
@@ -484,7 +511,7 @@ export default function CampanhasPage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {campanhasFiltradas.map((c) => {
+                  {pagCampanhas.fatia.map((c) => {
                     const ativa = sel?.id === c.id;
                     const envio = c.status === 'ENVIANDO'
                       ? `Enviando · ${fmtNum(c.totalEnviado)}/${fmtNum(c.totalAlvo)}`
@@ -530,49 +557,45 @@ export default function CampanhasPage() {
                   })}
                 </tbody>
               </table>
+              {pagCampanhas.rodape}
             </div>
           )}
         </Painel>
 
+        <PerformanceCampanhas campanhas={campanhas} onAbrir={setSelId} />
+
         <Painel
           id="campanhas-segmentos"
           titulo="Segmentos prontos"
-          subtitulo="Clique num segmento para ver os clientes e chamar no WhatsApp"
+          subtitulo={segAtual?.aviso || 'Clique num segmento para ver os clientes e chamar no WhatsApp'}
+          acoes={<Button variant="secondary" size="sm" icon={RefreshCw} onClick={() => carregar(segmento, dias)}>Atualizar</Button>}
           semPadding
         >
-          <div className="grid border-b border-[var(--border-subtle)]" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))' }}>
-            {SEGMENTOS_LISTA.map((s) => {
-              const ativo = segmento === s.valor;
-              return (
-                <button
-                  key={s.valor}
-                  type="button"
-                  onClick={() => handleMudarSegmento(s.valor)}
-                  aria-pressed={ativo}
-                  className={clsx(
-                    'text-left px-4 py-3 border-r border-b -mb-px border-[var(--border-subtle)] transition-colors',
-                    ativo ? 'bg-[var(--primary-soft)] shadow-[inset_0_-2px_0_var(--primary)]' : 'hover:bg-[var(--bg-subtle)]'
-                  )}
-                >
-                  <span className="block text-xs font-medium text-[var(--text-muted)]">{s.label}</span>
-                  {carregandoResumo ? (
-                    <span className="block h-6 w-12 my-0.5 rounded-md bg-[var(--bg-subtle)] animate-pulse" />
-                  ) : (
-                    <span className="block text-lg font-bold tabular-nums text-[var(--text-main)]">{fmtNum(resumo[s.valor] ?? 0)}</span>
-                  )}
-                  <span className="block text-xs text-[var(--text-muted)]">
-                    {s.valor === 'recompra' ? `Janela de ${segmento === 'recompra' ? dias : '30'}+ dias` : s.criterio}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-
-          <BarraFerramentas>
-            <Repeat size={16} aria-hidden="true" className="text-[var(--text-muted)] ml-1" />
-            <h3 className="m-0 text-[13px] font-semibold text-[var(--text-main)]">{segAtual?.label}</h3>
-            {!carregando && <Badge variant="neutral" size="sm">{itens.length}</Badge>}
-            <span className="flex-1" />
+          <div className="flex flex-wrap items-center gap-2 px-4 py-2.5 border-b border-[var(--border-subtle)]">
+            <div role="radiogroup" aria-label="Segmento" className="flex flex-wrap gap-1.5">
+              {SEGMENTOS_LISTA.map((s) => {
+                const ativo = segmento === s.valor;
+                return (
+                  <button
+                    key={s.valor}
+                    type="button"
+                    role="radio"
+                    aria-checked={ativo}
+                    title={s.valor === 'recompra' ? `Janela de ${segmento === 'recompra' ? dias : '30'}+ dias` : s.criterio}
+                    onClick={() => handleMudarSegmento(s.valor)}
+                    className={clsx(
+                      'inline-flex items-center gap-2 h-8 pl-3 pr-1.5 rounded-full border text-xs font-semibold transition-colors',
+                      ativo ? 'bg-[var(--primary)] border-[var(--primary)] text-[var(--text-on-primary)]' : 'border-[var(--border-main)] text-[var(--text-secondary)] hover:border-[var(--border-strong)]'
+                    )}
+                  >
+                    {s.label}
+                    <span className={clsx('min-w-6 h-5 px-1.5 rounded-full grid place-items-center tabular-nums text-[11px]', ativo ? 'bg-white/20' : 'bg-[var(--bg-subtle)] text-[var(--text-main)]')}>
+                      {carregandoResumo ? '…' : fmtNum(resumo[s.valor] ?? 0)}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
             {segmento === 'recompra' && (
               <Select
                 aria-label="Janela de recompra"
@@ -582,15 +605,9 @@ export default function CampanhasPage() {
                 options={JANELAS}
                 placeholder=""
                 fullWidth={false}
-                className="w-52"
+                className="w-48 ml-auto"
               />
             )}
-            <Button variant="secondary" size="sm" icon={RefreshCw} onClick={() => carregar(segmento, dias)}>Atualizar</Button>
-          </BarraFerramentas>
-
-          <div className="flex items-start gap-2 px-4 py-2.5 border-b border-[var(--border-subtle)] bg-[var(--info-soft)] text-[var(--info-text)] text-xs leading-relaxed">
-            <Info size={14} aria-hidden="true" className="flex-shrink-0 mt-0.5" />
-            <span>{segAtual?.aviso}</span>
           </div>
 
           {carregando ? (
@@ -612,7 +629,7 @@ export default function CampanhasPage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {itens.map((it) => (
+                  {pagItens.fatia.map((it) => (
                     <tr key={it.leadId} className="hover:bg-[var(--bg-subtle)] transition-colors">
                       <td className={td}>
                         <div className="font-semibold text-[var(--text-main)]">{it.nome}</div>
@@ -644,11 +661,67 @@ export default function CampanhasPage() {
                   ))}
                 </tbody>
               </table>
+              {pagItens.rodape}
             </div>
           )}
         </Painel>
       </ColunasPagina>
 
     </Pagina>
+  );
+}
+
+/** Como cada campanha disparada foi: entrega e quem usou o presente/cupom. */
+function PerformanceCampanhas({ campanhas, onAbrir }) {
+  const disparadas = (campanhas || []).filter((c) => c.status !== 'RASCUNHO' && (c.totalEnviado || 0) > 0);
+  const { fatia, rodape } = usePaginas(disparadas);
+  if (disparadas.length === 0) return null;
+  const pct = (a, b) => (b > 0 ? Math.round((a / b) * 1000) / 10 : 0);
+  const somaEnv = disparadas.reduce((a, c) => a + (c.totalEnviado || 0), 0);
+  const somaAlvo = disparadas.reduce((a, c) => a + (c.totalAlvo || 0), 0);
+  const usos = (c) => c.totalResgates || c.cupom?.usosAtuais || 0;
+  const somaUso = disparadas.reduce((a, c) => a + usos(c), 0);
+  const fmtPct = (n) => `${String(n).replace('.', ',')}%`;
+  return (
+    <Painel titulo="Performance das campanhas" subtitulo="Entrega das mensagens e quantos usaram o presente ou cupom" semPadding>
+      <div className="grid grid-cols-3 gap-px bg-[var(--border-subtle)] border-b border-[var(--border-subtle)]">
+        {[
+          ['Entregues', fmtNum(somaEnv), `${fmtPct(pct(somaEnv, somaAlvo))} do alvo`],
+          ['Usaram o presente', fmtNum(somaUso), `${fmtPct(pct(somaUso, somaEnv))} de quem recebeu`],
+          ['Campanhas disparadas', fmtNum(disparadas.length), 'no total'],
+        ].map(([r, v, d]) => (
+          <div key={r} className="bg-[var(--bg-card)] px-4 py-2.5 min-w-0">
+            <p className="m-0 text-xs text-[var(--text-muted)] truncate">{r}</p>
+            <p className="m-0 text-lg font-semibold tabular-nums text-[var(--text-main)]">{v}</p>
+            <p className="m-0 text-xs text-[var(--text-muted)]">{d}</p>
+          </div>
+        ))}
+      </div>
+      <ul className="m-0 p-0 list-none">
+        {fatia.map((c) => {
+          const entrega = pct(c.totalEnviado || 0, c.totalAlvo || 0);
+          const conv = pct(usos(c), c.totalEnviado || 0);
+          return (
+            <li key={c.id} className="px-4 py-2.5 border-b border-[var(--border-subtle)] last:border-b-0">
+              <div className="flex items-baseline justify-between gap-3 text-[13px]">
+                <button type="button" onClick={() => onAbrir(c.id)} className="font-semibold text-[var(--text-main)] hover:text-[var(--primary)] hover:underline truncate text-left">{c.nome}</button>
+                <span className="text-xs text-[var(--text-muted)] whitespace-nowrap tabular-nums">{fmtNum(c.totalEnviado)} enviadas · {fmtNum(usos(c))} usaram</span>
+              </div>
+              <div className="grid grid-cols-2 gap-3 mt-1.5 text-[11px] text-[var(--text-muted)]">
+                <div>
+                  <div className="flex justify-between"><span>Entrega</span><strong className="text-[var(--text-main)] tabular-nums">{fmtPct(entrega)}</strong></div>
+                  <div className="h-1.5 rounded-full bg-[var(--bg-subtle)] mt-0.5"><div className="h-1.5 rounded-full bg-[var(--info)]" style={{ width: `${Math.min(100, entrega)}%` }} /></div>
+                </div>
+                <div>
+                  <div className="flex justify-between"><span>Conversão</span><strong className="text-[var(--text-main)] tabular-nums">{fmtPct(conv)}</strong></div>
+                  <div className="h-1.5 rounded-full bg-[var(--bg-subtle)] mt-0.5"><div className="h-1.5 rounded-full bg-[var(--success)]" style={{ width: `${Math.min(100, conv)}%` }} /></div>
+                </div>
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+      {rodape}
+    </Painel>
   );
 }
