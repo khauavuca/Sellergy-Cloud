@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { Calendar, Clock, User, CheckCircle2, AlertCircle, Loader2, Bell, Copy, X, ChevronRight } from 'lucide-react';
 import clsx from 'clsx';
@@ -223,6 +223,42 @@ function TelaSinal({ slug, confirmado }) {
   );
 }
 
+// Janela (folha de baixo no celular) com profissional, dia, horario e dados
+// do servico escolhido. A lista de servicos fica limpa atras dela.
+function JanelaAgendar({ s, v, mostrarDuracao, onFechar, children, rodape }) {
+  const fechar = useRef(null);
+  useEffect(() => {
+    fechar.current?.focus();
+    const esc = (e) => e.key === 'Escape' && onFechar();
+    document.addEventListener('keydown', esc);
+    const antes = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => { document.removeEventListener('keydown', esc); document.body.style.overflow = antes; };
+  }, [onFechar]);
+  return (
+    <div className="fixed inset-0 z-40 flex items-end sm:items-center justify-center" role="dialog" aria-modal="true" aria-label={`Agendar ${s.nome}`}>
+      <button type="button" aria-label="Fechar" onClick={onFechar} className="absolute inset-0 bg-black/45" tabIndex={-1} />
+      <div className="relative w-full sm:max-w-lg max-h-[92dvh] flex flex-col rounded-t-3xl sm:rounded-3xl bg-[var(--bg-card)] shadow-2xl overflow-hidden">
+        <div className="flex items-center gap-3 px-5 pt-5 pb-4 border-b border-[var(--border-main)]">
+          {s.imagemUrl && <img src={s.imagemUrl} alt="" className="w-12 h-12 rounded-xl object-cover shrink-0" />}
+          <div className="flex-1 min-w-0">
+            <h2 className="text-base font-semibold text-[var(--text-main)] leading-snug">{s.nome}{s.variacoes.length > 1 ? ` · ${v.nome}` : ''}</h2>
+            <p className="flex items-center gap-2 text-sm text-[var(--text-secondary)]">
+              <span className="font-semibold text-[var(--text-main)] tabular-nums">{fmtBRL(v.preco)}</span>
+              {mostrarDuracao && <span className="inline-flex items-center gap-1 text-xs text-[var(--text-muted)]"><Clock size={12} />{v.duracaoMin} min</span>}
+            </p>
+          </div>
+          <button ref={fechar} type="button" onClick={onFechar} aria-label="Fechar" className="w-10 h-10 shrink-0 rounded-full grid place-items-center bg-[var(--bg-subtle)] text-[var(--text-main)]">
+            <X size={18} />
+          </button>
+        </div>
+        <div className="flex-1 min-h-0 overflow-y-auto overscroll-none px-5 py-5 space-y-7">{children}</div>
+        {rodape && <div className="px-5 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] border-t border-[var(--border-main)] bg-[var(--bg-card)]">{rodape}</div>}
+      </div>
+    </div>
+  );
+}
+
 function Etapa({ numero, titulo, children }) {
   return (
     <section className="space-y-3">
@@ -308,6 +344,14 @@ export default function AgendarPage() {
     setEspecialistaId(servico.profissionais.length === 1 ? servico.profissionais[0].id : null);
   };
 
+  const fecharAgendamento = useCallback(() => {
+    setVariacaoId(null); setEspecialistaId(null); setInicio(null); setHorarios([]); setErro(null);
+  }, []);
+  const refDados = useRef(null);
+  useEffect(() => {
+    if (inicio) refDados.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }, [inicio]);
+
   // O brinde vale so pro servico dele; o desconto vale pra qualquer um.
   const presenteValeAqui = !!presente && (presente.tipo === 'DESCONTO' || presente.brinde?.produtoId === servicoDaVariacao?.id);
   const precoComPresente = variacao ? (presenteValeAqui ? (presente.tipo === 'BRINDE' ? 0 : Math.max(0, variacao.preco - descontoDoPresente(presente, variacao.preco))) : variacao.preco) : null;
@@ -370,6 +414,9 @@ export default function AgendarPage() {
           )}
           <p className="text-sm text-[var(--text-muted)] mt-3">{confirmado.mensagem}</p>
           {ap.mensagemFinal && <p className="text-sm text-[var(--text-secondary)] mt-3 whitespace-pre-line">{ap.mensagemFinal}</p>}
+          <Button variant="secondary" fullWidth className="mt-6 min-h-[44px]" onClick={() => { fecharAgendamento(); setConfirmado(null); window.scrollTo(0, 0); }}>
+            Agendar outro serviço
+          </Button>
         </div>
       </div>
       </VisualPublico>
@@ -440,101 +487,114 @@ export default function AgendarPage() {
           </Etapa>
         )}
 
-        {servico && servico.profissionais.length > 1 && (
-          <Etapa numero={2} titulo="Com quem?">
-            <div className="flex flex-wrap gap-2">
-              <Escolha ativo={especialistaId === QUALQUER} onClick={() => { recomecarHorario(); setEspecialistaId(QUALQUER); }} className="flex items-center gap-2">
-                <User size={14} className="text-[var(--text-muted)]" />
-                <span className="text-sm font-medium text-[var(--text-main)]">Qualquer profissional</span>
-              </Escolha>
-              {servico.profissionais.map((p) => (
-                <Escolha key={p.id} ativo={especialistaId === p.id} onClick={() => { recomecarHorario(); setEspecialistaId(p.id); }} className="flex items-center gap-2">
-                  <User size={14} className="text-[var(--text-muted)]" />
-                  <span className="text-sm font-medium text-[var(--text-main)]">{p.nome}</span>
-                </Escolha>
-              ))}
-            </div>
-          </Etapa>
-        )}
-
-        {variacao && especialistaId && (
-          <Etapa numero={servico.profissionais.length > 1 ? 3 : 2} titulo="Dia e horário">
-            <div className="flex gap-2 overflow-x-auto pb-1 -mx-1 px-1">
-              {dias.map((d) => {
-                const st = statusDias[d.iso];
-                return (
-                  <Escolha
-                    key={d.iso}
-                    ativo={dia === d.iso}
-                    disabled={st === 'fechado'}
-                    ariaLabel={`${d.semana} ${d.dia}${st ? `: ${NOME_DIA[st]}` : ''}`}
-                    onClick={() => { if (d.iso !== dia) { recomecarHorario(); setDia(d.iso); } }}
-                    className="flex-shrink-0 w-16 text-center"
-                  >
-                    <span className="block text-xs text-[var(--text-muted)] capitalize">{d.semana}</span>
-                    <span className={clsx('block text-sm font-semibold text-[var(--text-main)]', st === 'fechado' && 'line-through')}>{d.dia}</span>
-                    <span className="block mx-auto mt-1 w-1.5 h-1.5 rounded-full" style={{ background: COR_DIA[st] || 'transparent' }} aria-hidden="true" />
+        {servico && variacao && (
+          <form onSubmit={agendar}>
+            <JanelaAgendar
+              s={servico} v={variacao} mostrarDuracao={ap.mostrarDuracao !== false}
+              onFechar={fecharAgendamento}
+              rodape={inicio ? (
+                <Button type="submit" variant="primary" size="lg" fullWidth loading={enviando}>
+                  {ap.textoBotao || 'Confirmar'} {hora(inicio)}
+                </Button>
+              ) : (
+                <p className="text-center text-sm text-[var(--text-muted)] py-2.5">{especialistaId ? 'Escolha um horário' : 'Escolha o profissional'}</p>
+              )}
+            >
+            {servico && servico.profissionais.length > 1 && (
+              <Etapa numero={1} titulo="Com quem?">
+                <div className="flex flex-wrap gap-2">
+                  <Escolha ativo={especialistaId === QUALQUER} onClick={() => { recomecarHorario(); setEspecialistaId(QUALQUER); }} className="flex items-center gap-2">
+                    <User size={14} className="text-[var(--text-muted)]" />
+                    <span className="text-sm font-medium text-[var(--text-main)]">Qualquer profissional</span>
                   </Escolha>
-                );
-              })}
-            </div>
-            {Object.keys(statusDias).length > 0 && (
-              <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-[var(--text-muted)]" aria-hidden="true">
-                <span className="inline-flex items-center gap-1"><span className="w-2 h-2 rounded-full" style={{ background: COR_DIA.livre }} />Livre</span>
-                <span className="inline-flex items-center gap-1"><span className="w-2 h-2 rounded-full" style={{ background: COR_DIA.poucos }} />Poucos horários</span>
-                <span className="inline-flex items-center gap-1"><span className="w-2 h-2 rounded-full" style={{ background: COR_DIA.lotado }} />Lotado</span>
-                <span className="inline-flex items-center gap-1"><span className="line-through">12</span>Fechado</span>
-              </div>
+                  {servico.profissionais.map((p) => (
+                    <Escolha key={p.id} ativo={especialistaId === p.id} onClick={() => { recomecarHorario(); setEspecialistaId(p.id); }} className="flex items-center gap-2">
+                      <User size={14} className="text-[var(--text-muted)]" />
+                      <span className="text-sm font-medium text-[var(--text-main)]">{p.nome}</span>
+                    </Escolha>
+                  ))}
+                </div>
+              </Etapa>
             )}
-            {carregandoHorarios ? (
-              <Loader2 size={18} className="animate-spin text-[var(--text-muted)]" />
-            ) : horarios.length === 0 ? (
-              <div className="space-y-3">
-                <p className="text-sm text-[var(--text-muted)]">
-                  {statusDias[dia] === 'fechado' ? 'Fechado neste dia. Escolha outro.' : 'Sem horários livres neste dia. Tente outro.'}
-                </p>
-                {statusDias[dia] !== 'fechado' && <AviseSeVagar slug={slug} variacaoId={variacaoId} especialistaId={especialistaId} dia={dia} />}
-              </div>
-            ) : (
-              <div className="grid grid-cols-4 sm:grid-cols-5 gap-2">
-                {horarios.map((h) => (
-                  <Escolha key={h.inicio} ativo={inicio === h.inicio} onClick={() => setInicio(h.inicio)} className="text-center">
-                    <span className="text-sm font-semibold text-[var(--text-main)] tabular-nums">{hora(h.inicio)}</span>
-                  </Escolha>
-                ))}
-              </div>
-            )}
-          </Etapa>
-        )}
 
-        {inicio && (
-          <form onSubmit={agendar} className="space-y-4 border-t border-[var(--border-main)] pt-6">
-            <h2 className="text-sm font-semibold text-[var(--text-main)]">Seus dados</h2>
-            {erro && (
-              <div role="alert" className="flex items-start gap-2 px-3 py-2.5 rounded-xl bg-[var(--danger-soft)]">
-                <AlertCircle size={16} className="text-[var(--danger)] mt-0.5" />
-                <p className="text-sm text-[var(--danger-text)]">{erro}</p>
+            {variacao && especialistaId && (
+              <Etapa numero={servico.profissionais.length > 1 ? 2 : 1} titulo="Dia e horário">
+                <div className="flex gap-2 overflow-x-auto pb-1 -mx-1 px-1">
+                  {dias.map((d) => {
+                    const st = statusDias[d.iso];
+                    return (
+                      <Escolha
+                        key={d.iso}
+                        ativo={dia === d.iso}
+                        disabled={st === 'fechado'}
+                        ariaLabel={`${d.semana} ${d.dia}${st ? `: ${NOME_DIA[st]}` : ''}`}
+                        onClick={() => { if (d.iso !== dia) { recomecarHorario(); setDia(d.iso); } }}
+                        className="flex-shrink-0 w-16 text-center"
+                      >
+                        <span className="block text-xs text-[var(--text-muted)] capitalize">{d.semana}</span>
+                        <span className={clsx('block text-sm font-semibold text-[var(--text-main)]', st === 'fechado' && 'line-through')}>{d.dia}</span>
+                        <span className="block mx-auto mt-1 w-1.5 h-1.5 rounded-full" style={{ background: COR_DIA[st] || 'transparent' }} aria-hidden="true" />
+                      </Escolha>
+                    );
+                  })}
+                </div>
+                {Object.keys(statusDias).length > 0 && (
+                  <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-[var(--text-muted)]" aria-hidden="true">
+                    <span className="inline-flex items-center gap-1"><span className="w-2 h-2 rounded-full" style={{ background: COR_DIA.livre }} />Livre</span>
+                    <span className="inline-flex items-center gap-1"><span className="w-2 h-2 rounded-full" style={{ background: COR_DIA.poucos }} />Poucos horários</span>
+                    <span className="inline-flex items-center gap-1"><span className="w-2 h-2 rounded-full" style={{ background: COR_DIA.lotado }} />Lotado</span>
+                    <span className="inline-flex items-center gap-1"><span className="line-through">12</span>Fechado</span>
+                  </div>
+                )}
+                {carregandoHorarios ? (
+                  <Loader2 size={18} className="animate-spin text-[var(--text-muted)]" />
+                ) : horarios.length === 0 ? (
+                  <div className="space-y-3">
+                    <p className="text-sm text-[var(--text-muted)]">
+                      {statusDias[dia] === 'fechado' ? 'Fechado neste dia. Escolha outro.' : 'Sem horários livres neste dia. Tente outro.'}
+                    </p>
+                    {statusDias[dia] !== 'fechado' && <AviseSeVagar slug={slug} variacaoId={variacaoId} especialistaId={especialistaId} dia={dia} />}
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-4 sm:grid-cols-5 gap-2">
+                    {horarios.map((h) => (
+                      <Escolha key={h.inicio} ativo={inicio === h.inicio} onClick={() => setInicio(h.inicio)} className="text-center">
+                        <span className="text-sm font-semibold text-[var(--text-main)] tabular-nums">{hora(h.inicio)}</span>
+                      </Escolha>
+                    ))}
+                  </div>
+                )}
+              </Etapa>
+            )}
+
+            {inicio && (
+              <div ref={refDados} className="space-y-4 border-t border-[var(--border-main)] pt-6 scroll-mt-2">
+                <h2 className="text-sm font-semibold text-[var(--text-main)]"><span className="text-[var(--text-muted)] mr-1.5">{servico.profissionais.length > 1 ? 3 : 2}.</span>Seus dados</h2>
+                {erro && (
+                  <div role="alert" className="flex items-start gap-2 px-3 py-2.5 rounded-xl bg-[var(--danger-soft)]">
+                    <AlertCircle size={16} className="text-[var(--danger)] mt-0.5" />
+                    <p className="text-sm text-[var(--danger-text)]">{erro}</p>
+                  </div>
+                )}
+                <Input label="Nome" value={nome || (sessaoCliente?.conta?.nome ?? '')} onChange={(e) => setNome(e.target.value)} autoComplete="name" required />
+                {sessaoCliente?.conta ? (
+                  <div className="flex items-center justify-between gap-3 rounded-xl bg-[var(--bg-subtle)] px-3.5 py-2.5 text-sm">
+                    <span className="text-[var(--text-secondary)]">WhatsApp confirmado <strong className="text-[var(--text-main)]">{sessaoCliente.conta.telefone}</strong></span>
+                    <button type="button" onClick={sairDaConta} className="min-h-11 font-semibold text-[var(--text-main)]">Trocar</button>
+                  </div>
+                ) : (
+                  <Input label="WhatsApp" type="tel" placeholder="(11) 98888-7777" value={telefone} onChange={(e) => setTelefone(e.target.value)} autoComplete="tel" hint="Ao agendar, você confirma o número com um código no WhatsApp." required />
+                )}
+                {presente ? (
+                  <div className={clsx('rounded-xl px-3 py-2.5 text-sm', presenteValeAqui ? 'bg-[var(--success-soft)] text-[var(--success-text)]' : 'bg-[var(--bg-subtle)] text-[var(--text-secondary)]')}>
+                    {presenteValeAqui
+                      ? <>Presente aplicado: {fmtBRL(variacao?.preco)} sai por <strong>{precoComPresente > 0 ? fmtBRL(precoComPresente) : 'grátis'}</strong>. Vale só pro WhatsApp que recebeu a mensagem.</>
+                      : <>Seu presente vale para {presente.brinde?.nome}. Escolha esse serviço pra usar.</>}
+                  </div>
+                ) : <CampoPresente hook={presenteHook} />}
               </div>
             )}
-            <Input label="Nome" value={nome || (sessaoCliente?.conta?.nome ?? '')} onChange={(e) => setNome(e.target.value)} autoComplete="name" required />
-            {sessaoCliente?.conta ? (
-              <div className="flex items-center justify-between gap-3 rounded-xl bg-[var(--bg-subtle)] px-3.5 py-2.5 text-sm">
-                <span className="text-[var(--text-secondary)]">WhatsApp confirmado <strong className="text-[var(--text-main)]">{sessaoCliente.conta.telefone}</strong></span>
-                <button type="button" onClick={sairDaConta} className="min-h-11 font-semibold text-[var(--text-main)]">Trocar</button>
-              </div>
-            ) : (
-              <Input label="WhatsApp" type="tel" placeholder="(11) 98888-7777" value={telefone} onChange={(e) => setTelefone(e.target.value)} autoComplete="tel" hint="Ao agendar, você confirma o número com um código no WhatsApp." required />
-            )}
-            {presente ? (
-              <div className={clsx('rounded-xl px-3 py-2.5 text-sm', presenteValeAqui ? 'bg-[var(--success-soft)] text-[var(--success-text)]' : 'bg-[var(--bg-subtle)] text-[var(--text-secondary)]')}>
-                {presenteValeAqui
-                  ? <>Presente aplicado: {fmtBRL(variacao?.preco)} sai por <strong>{precoComPresente > 0 ? fmtBRL(precoComPresente) : 'grátis'}</strong>. Vale só pro WhatsApp que recebeu a mensagem.</>
-                  : <>Seu presente vale para {presente.brinde?.nome}. Escolha esse serviço pra usar.</>}
-              </div>
-            ) : <CampoPresente hook={presenteHook} />}
-            <Button type="submit" variant="primary" size="lg" fullWidth loading={enviando}>
-              {ap.textoBotao || 'Confirmar'} {hora(inicio)}
-            </Button>
+            </JanelaAgendar>
           </form>
         )}
       </div>
