@@ -108,6 +108,12 @@ const workerBaileysComando = new Worker(
     if (acao === 'conectar') return gerenciadorConexaoBaileys.iniciarPareamento(botId);
     if (acao === 'desconectar') return gerenciadorConexaoBaileys.desconectar(botId);
     if (acao === 'bloquear' || acao === 'desbloquear') return gerenciadorConexaoBaileys.bloquearContato(botId, telefone, acao === 'bloquear');
+    if (acao === 'foto') {
+      // Uma foto por vez, com folga: pedir muitas de uma vez chama atencao do WhatsApp.
+      const r = await gerenciadorConexaoBaileys.buscarFotoContato(botId, telefone);
+      await new Promise((ok) => setTimeout(ok, 1500));
+      return r;
+    }
     console.error(`[worker:${NOME_FILA_BAILEYS_COMANDO}] acao desconhecida:`, acao);
   },
   { connection: criarConexaoRedis({ paraWorker: true }), concurrency: 2 },

@@ -81,6 +81,8 @@ function resumoConversa(c) {
     botPausado: c.botPausado,
     botPausadoAte: c.botPausadoAte,
     bloqueado: Boolean(c.bloqueado),
+    // Versao da foto do perfil (nulo = sem foto). A imagem sai por /conversas/:id/foto.
+    foto: c.fotoChave ? (String(c.fotoChave).match(/-(\d+)\.jpg$/)?.[1] || '1') : null,
     pausaAtiva: r.pausaAtiva(c),
     situacao: r.situacao(c),
   };

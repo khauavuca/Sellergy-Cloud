@@ -37,6 +37,7 @@ const {
 const { lerConteudo } = require('./conteudoMensagem');
 const historico = require('./historico');
 const midiaConversa = require('../../conversas/midia');
+const fotoContato = require('../../conversas/fotoContato');
 
 const prisma = require('../../prisma');
 const { criarAuthState, limparAuthState } = require('./authStateStore');
@@ -233,6 +234,15 @@ async function bloquearContato(botId, telefone, bloquear) {
   if (bot) await conversas.marcarBloqueio({ clienteId: bot.clienteId, telefone: digitos, bloqueado: bloquear });
 }
 
+/** Busca e guarda a foto do perfil de um contato (pedido da API pela fila). */
+async function buscarFotoContato(botId, telefone) {
+  const sock = obterSocket(botId);
+  if (!sock) throw new Error('Numero desconectado.');
+  const bot = await prisma.bot.findUnique({ where: { id: botId }, select: { clienteId: true } });
+  if (!bot) return null;
+  return fotoContato.conferir({ sock, clienteId: bot.clienteId, telefone });
+}
+
 async function registrarOptOut(clienteId, telefone) {
   await prisma.optOutWhatsapp.upsert({
     where: { clienteId_telefone: { clienteId, telefone } },
@@ -268,6 +278,12 @@ async function tratarMensagemRecebida(botInicial, upsert) {
     }
     const conteudo = lerConteudo(msg);
     if (!conteudo) continue;
+
+    // Foto do perfil: confere uns segundos depois (a conversa ja esta gravada)
+    // e so quando falta ou venceu o prazo. Nunca segura o atendimento.
+    if (!msg.key?.fromMe) {
+      setTimeout(() => { fotoContato.conferirSePreciso({ sock, clienteId: bot.clienteId, telefone: de }); }, 5000).unref();
+    }
 
     // Mensagem mandada pelo proprio celular do negocio (fora do sistema): entra
     // na conversa como da equipe, pra o historico ficar completo. As que o
@@ -603,5 +619,6 @@ async function limparEnquetesAntigas() {
 
 module.exports = {
   bloquearContato,
+  buscarFotoContato,
   telefoneDaMensagem, resolverTelefone, iniciarPareamento, desconectar, reconectarBotsPareados, obterSocket, registrarEnquete, limparEnquetesAntigas, textoDaMensagem, qrAbandonado, versaoWhatsappWeb,
   _limparCacheVersao: () => { cacheVersaoWa = { em: 0, versao: null }; } };

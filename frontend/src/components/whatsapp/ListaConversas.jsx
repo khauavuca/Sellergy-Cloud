@@ -1,7 +1,8 @@
 import clsx from 'clsx';
 import { Ban, MessageCircle, MoreVertical, Trash2, UserCheck } from 'lucide-react';
 import { Badge, SearchBar, Button, Dropdown, DropdownItem, DropdownDivider } from '../ui';
-import { FILTROS, SITUACOES, NOME_CANAL, horaCurta, iniciais, nomeDaConversa, formatarTelefone } from './util';
+import { FILTROS, SITUACOES, NOME_CANAL, horaCurta, nomeDaConversa, formatarTelefone } from './util';
+import FotoContato from './FotoContato';
 
 /** Coluna da esquerda: busca, filtros e a lista de conversas. */
 export default function ListaConversas({
@@ -84,9 +85,7 @@ export default function ListaConversas({
                       ativa ? 'bg-[var(--primary-soft)] shadow-[inset_3px_0_0_var(--primary)]' : 'hover:bg-[var(--bg-subtle)]'
                     )}
                   >
-                    <span className="flex-none w-9 h-9 rounded-full grid place-items-center text-xs font-bold bg-[var(--accent-soft)] text-[var(--accent-text)]" aria-hidden="true">
-                      {iniciais(nome)}
-                    </span>
+                    <FotoContato conversa={c} nome={nome} className="w-9 h-9 text-xs" />
                     <span className="flex-1 min-w-0 flex flex-col gap-0.5">
                       <span className="flex items-baseline gap-2">
                         <strong className="flex-1 min-w-0 truncate text-[13px] text-[var(--text-main)]">{nome}</strong>

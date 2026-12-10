@@ -33,6 +33,7 @@ export default function MinhaContaPage() {
   const [editando, setEditando] = useState(false);
   const [perfil, setPerfil] = useState(null);
   const [salvando, setSalvando] = useState(false);
+  const [fotoFalhou, setFotoFalhou] = useState(false);
 
   const carregar = useCallback(() => {
     Promise.all([contaApi.eu(), contaApi.resumo()])
@@ -91,7 +92,11 @@ export default function MinhaContaPage() {
         {voltar && <Link to={voltar} className="inline-flex items-center gap-1 min-h-11 text-sm font-semibold text-[var(--text-secondary)]"><ArrowLeft size={16} /> Voltar pra loja</Link>}
 
         <div className="flex items-center gap-3">
-          <div className="w-12 h-12 rounded-full bg-[var(--primary-soft,var(--bg-subtle))] text-[var(--primary)] grid place-items-center font-semibold">{iniciais}</div>
+          <div className="w-12 h-12 flex-none rounded-full overflow-hidden bg-[var(--primary-soft,var(--bg-subtle))] text-[var(--primary)] grid place-items-center font-semibold">
+            {conta?.fotoUrl && !fotoFalhou
+              ? <img src={conta.fotoUrl} alt="" className="w-full h-full object-cover" onError={() => setFotoFalhou(true)} />
+              : iniciais}
+          </div>
           <div className="flex-1 min-w-0">
             <h1 className="text-lg font-semibold text-[var(--text-main)] truncate">{conta?.nome || 'Minha conta'}</h1>
             <p className="text-xs text-[var(--text-muted)]">{conta?.telefone} · conta Sellergy</p>

@@ -910,6 +910,7 @@ model ContaCliente {
   lembretes      Boolean   @default(true)
   senhaHash      String? // bcrypt; sem senha = so entra com codigo
   enderecos      Json      @default("[]") // ate 5 enderecos de entrega salvos
+  fotoChave      String? // foto do perfil do WhatsApp (MinIO privado)
   ultimoAcesso   DateTime?
   criadoEm       DateTime  @default(now())
   atualizadoEm   DateTime  @updatedAt
@@ -2299,6 +2300,10 @@ model Conversa {
   botPausadoAte       DateTime?
   // Contato bloqueado no WhatsApp do numero (pelo sistema ou pelo celular).
   bloqueado           Boolean   @default(false)
+  // Foto do perfil do WhatsApp (MinIO privado). So o numero por QR Code busca.
+  // fotoConferidaEm: ultima vez que perguntamos ao WhatsApp (com ou sem foto).
+  fotoChave           String?
+  fotoConferidaEm     DateTime?
   criadoEm            DateTime  @default(now())
   atualizadoEm        DateTime  @updatedAt
 

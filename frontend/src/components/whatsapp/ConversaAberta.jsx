@@ -6,8 +6,9 @@ import { ArrowLeft, Bot, Send, UserRound, Hand, Undo2, AlertTriangle, Paperclip,
 import { Badge, Button, IconButton, Dropdown, DropdownItem, useToast } from '../ui';
 import AtalhosResposta from './AtalhosResposta';
 import SeletorEmoji from './SeletorEmoji';
+import FotoContato from './FotoContato';
 import {
-  ROTULO_ORIGEM, ROTULO_STATUS, NOME_CANAL, chaveDia, formatarTelefone, hora, iniciais, nomeDaConversa, rotuloDia,
+  ROTULO_ORIGEM, ROTULO_STATUS, NOME_CANAL, chaveDia, formatarTelefone, hora, nomeDaConversa, rotuloDia,
 } from './util';
 
 const LIMITE = 4096;
@@ -304,9 +305,7 @@ export default function ConversaAberta({
     <section aria-label={`Conversa com ${nome}`} className={clsx('bg-[var(--bg-card)] min-w-0 flex flex-col overflow-hidden', className)}>
       <header className="px-2 sm:px-4 min-h-[60px] py-2 border-b border-[var(--border-subtle)] flex items-center gap-2 sm:gap-3 min-w-0">
         <IconButton icon={ArrowLeft} ariaLabel="Voltar para a lista" size="sm" className="lg:hidden flex-none" onClick={onVoltar} />
-        <span className="flex-none w-8 h-8 sm:w-9 sm:h-9 rounded-full grid place-items-center text-xs font-bold bg-[var(--accent-soft)] text-[var(--accent-text)]" aria-hidden="true">
-          {iniciais(nome)}
-        </span>
+        <FotoContato conversa={conversa} nome={nome} className="w-8 h-8 sm:w-9 sm:h-9 text-xs" />
         <div className="flex-1 min-w-0">
           <h2 className="m-0 text-[14px] sm:text-[15px] font-bold text-[var(--text-main)] truncate">{nome}</h2>
           <p className="m-0 text-[11px] sm:text-xs text-[var(--text-muted)] flex items-center gap-2.5 min-w-0">

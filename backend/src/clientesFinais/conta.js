@@ -104,7 +104,10 @@ async function abrirSessao(conta, clienteId) {
   // Entrou pela loja/agenda (link do Instagram, por exemplo): vira contato
   // desse negocio na hora, mesmo sem comprar, e entra nas campanhas.
   if (clienteId) await captarNoNegocio(conta, clienteId).catch((e) => console.error('[conta-cliente/captar]', e?.message));
-  return { token: emitirToken(conta), conta: contaPublica(conta) };
+  // Foto do perfil do WhatsApp: o numero do negocio busca e a conta recebe em
+  // seguida (aparece no proximo carregamento). Sem foto ainda, ou vencida.
+  if (clienteId) require('../conversas/fotoContato').pedir({ clienteId, telefone: conta.telefone });
+  return { token: emitirToken(conta), conta: await contaComFoto(conta) };
 }
 
 /** Entrar so com o codigo (sem senha, ou "esqueci a senha"). Cria a conta na 1a vez. */
@@ -190,7 +193,7 @@ async function salvarEnderecos(sessao, lista) {
   const enderecos = lista.slice(0, 5).map(lerEndereco);
   if (enderecos.some((x) => !x)) throw erro('Confira o endereço: CEP, rua, número e cidade.', 422, { campos: ['endereco'] });
   const conta = await prisma.contaCliente.update({ where: { id: sessao.contaId }, data: { enderecos } });
-  return contaPublica(conta);
+  return contaComFoto(conta);
 }
 
 /** Cadastro (Lead) da conta no negocio: acha pelo telefone ou cria (origem LOJA_ONLINE). */
@@ -211,6 +214,15 @@ function lerSessao(req) {
   } catch {
     return null;
   }
+}
+
+/** Conta + endereco temporario da foto do perfil (bucket privado). */
+async function contaComFoto(c) {
+  const publica = contaPublica(c);
+  if (!c.fotoChave) return { ...publica, fotoUrl: null };
+  const { urlAssinada } = require('../storage/minio');
+  const fotoUrl = await urlAssinada(c.fotoChave).catch(() => null);
+  return { ...publica, fotoUrl };
 }
 
 function contaPublica(c) {
@@ -263,7 +275,7 @@ async function salvarPerfil(sessao, corpo = {}) {
   const conta = await prisma.contaCliente.update({ where: { id: sessao.contaId }, data });
 
   await completarCadastros(conta);
-  return contaPublica(conta);
+  return contaComFoto(conta);
 }
 
 /**
@@ -292,7 +304,7 @@ async function completarCadastrosDaSessao(sessao) {
 async function minhaConta(sessao) {
   const conta = await prisma.contaCliente.findUnique({ where: { id: sessao.contaId } });
   if (!conta) throw erro('Sessão expirada. Entre de novo.', 401);
-  return contaPublica(conta);
+  return contaComFoto(conta);
 }
 
 /** "Minha conta": lugares, pedidos, horarios e presentes (so desse telefone). */

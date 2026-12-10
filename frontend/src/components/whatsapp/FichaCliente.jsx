@@ -4,7 +4,8 @@ import { Link } from 'react-router-dom';
 import { ArrowLeft, CalendarDays, Check, ChevronDown, Lock, UserPlus } from 'lucide-react';
 import { Badge, IconButton, LinhaInfo, useToast } from '../ui';
 import api from '../../services/api';
-import { erroDaApi, formatarTelefone, hora, iniciais, moeda, nomeDaConversa } from './util';
+import { erroDaApi, formatarTelefone, hora, moeda, nomeDaConversa } from './util';
+import FotoContato from './FotoContato';
 
 // Etapas finais do funil: o Kanban não deixa mover à mão (reabre sozinho numa
 // nova venda ou agendamento — services/etapaLeadAuto.js).
@@ -154,9 +155,7 @@ export default function FichaCliente({ conversa, ficha, respostasDoBotHoje, modu
       <section>
         <div className="relative px-4 pt-5 pb-4 flex flex-col items-center gap-2 text-center border-b border-[var(--border-subtle)]">
           <IconButton icon={ArrowLeft} ariaLabel="Voltar para a conversa" size="sm" className="xl:hidden absolute left-2 top-2" onClick={onVoltar} />
-          <span className="flex-none w-14 h-14 rounded-full grid place-items-center text-lg font-bold bg-[var(--accent-soft)] text-[var(--accent-text)]" aria-hidden="true">
-            {iniciais(nome)}
-          </span>
+          <FotoContato conversa={conversa} nome={nome} className="w-14 h-14 text-lg" />
           <div className="min-w-0 max-w-full">
             <h2 className="m-0 text-[15px] font-bold text-[var(--text-main)] [overflow-wrap:anywhere]">{nome}</h2>
             {nome !== formatarTelefone(conversa.telefone) && <p className="m-0 mt-0.5 text-xs text-[var(--text-muted)]">{formatarTelefone(conversa.telefone)}</p>}

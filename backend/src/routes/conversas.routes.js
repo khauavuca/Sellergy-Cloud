@@ -27,6 +27,7 @@ const conversas = require('../conversas/servico');
 const { temRecurso } = require('../planos/recursos');
 const multer = require('multer');
 const midia = require('../conversas/midia');
+const fotoContato = require('../conversas/fotoContato');
 const { resumoDosDias } = require('../services/agendaSlots');
 
 // Arquivo da tela (foto, video, audio gravado, documento, figurinha).
@@ -343,6 +344,8 @@ roteador.get('/', ver, async (req, res) => {
     ]);
     const temMais = lista.length > limite;
     const pagina = lista.slice(0, limite);
+    // Fotos que faltam ou venceram: pede ao worker, sem segurar a resposta.
+    fotoContato.pedirDasConversas({ clienteId, conversas: pagina });
     res.json({
       conversas: await comNomes(pagina),
       proximo: temMais ? pagina[pagina.length - 1].ultimaMensagemEm : null,
@@ -566,6 +569,17 @@ roteador.post('/:id/mensagens', responder, async (req, res) => {
 // ---------- midia, nota interna e reacao ----------
 
 /** Abre (ou baixa) a midia de uma mensagem da conversa. */
+/** Foto do perfil do WhatsApp do contato (so de conversa do proprio negocio). */
+roteador.get('/:id/foto', ver, async (req, res) => {
+  try {
+    const conversa = await conversaDoNegocio(req);
+    if (!conversa?.fotoChave) return res.status(404).json({ erro: 'Sem foto.' });
+    return midia.enviarAoNavegador(res, { midiaChave: conversa.fotoChave, midiaMime: 'image/jpeg', midiaNome: 'foto.jpg' });
+  } catch (e) {
+    return erro500(res, 'foto', e);
+  }
+});
+
 roteador.get('/:id/midia/:mensagemId', ver, async (req, res) => {
   try {
     const conversa = await conversaDoNegocio(req);
