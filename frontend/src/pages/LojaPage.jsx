@@ -289,7 +289,7 @@ export default function LojaPage() {
               <Apresentacao aparencia={ap} semContato />
             </div>
           )}
-          {presente && <div className="max-w-3xl mx-auto px-4 pt-4"><SeloPresente presente={presente} /></div>}
+          {presente && <div className="max-w-3xl mx-auto px-4 pt-4"><SeloPresente presente={presente} onResgatar={() => { setTela('sacola'); window.scrollTo(0, 0); }} /></div>}
           <Vitrine loja={loja} ap={ap} sacola={sacola} ordenar={ordenar} onAbrir={setAberto} onAdicionar={(v) => definirQtd(v.id, (sacola[v.id] || 0) + 1, v.maximo)} />
           {/* Como recebe, endereco e Instagram ficam no fim da pagina. */}
           <RodapeLoja aparencia={ap} textoEntrega={textoEntrega} folgaBarra={qtdItens > 0 && !aberto} />
@@ -329,7 +329,7 @@ export default function LojaPage() {
               )}
             </section>
 
-            {presente ? <SeloPresente presente={presente} compacto onRemover={presenteHook.remover} /> : <CampoPresente hook={presenteHook} />}
+            {presente ? <SeloPresente presente={presente} resgatado onRemover={presenteHook.remover} /> : <CampoPresente hook={presenteHook} />}
 
             <section className="rounded-2xl border border-[var(--border-main)] bg-[var(--bg-card)] p-4 space-y-1.5 text-sm">
               <div className="flex justify-between text-[var(--text-secondary)]"><span>Produtos</span><span className="tabular-nums">{fmtBRL(subtotal)}</span></div>

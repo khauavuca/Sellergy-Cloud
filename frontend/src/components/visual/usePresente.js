@@ -1,6 +1,7 @@
 // Presente de campanha: le o codigo do link (?p=CODIGO) e confere no servidor.
 import { useCallback, useEffect, useState } from 'react';
 import api from '../../services/api';
+import { cabecalhoCliente, useContaCliente } from '../../services/contaCliente';
 
 function codigoDoLink() {
   try { return new URLSearchParams(window.location.search).get('p') || ''; } catch { return ''; }
@@ -36,6 +37,17 @@ export function usePresente(base) {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- busca o presente do link uma vez
     if (c) aplicar(c);
   }, [aplicar]);
+
+  // Sem o link: o cliente logado ve sozinho o presente que recebeu desta loja.
+  const token = useContaCliente()?.token;
+  useEffect(() => {
+    if (!token || codigoDoLink()) return undefined;
+    let vivo = true;
+    api.get(`${base}/meus-presentes`, { headers: cabecalhoCliente() })
+      .then((r) => { const p = r.data?.presentes?.[0]; if (vivo && p) setPresente((atual) => atual || p); })
+      .catch(() => {});
+    return () => { vivo = false; };
+  }, [token, base]);
 
   return { presente, aplicar, remover: () => { setPresente(null); setErro(null); }, carregando, erro };
 }

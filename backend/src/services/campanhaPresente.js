@@ -128,6 +128,21 @@ async function buscarPorCodigo(clienteId, codigo, cliente = prisma) {
 async function consultarPresente(clienteId, codigo) {
   const envio = await buscarPorCodigo(clienteId, codigo);
   if (!envio) return { valido: false, motivo: 'Código não encontrado.' };
+  return montarConsulta(envio);
+}
+
+/** Foto do brinde (produto ou servico) pra mostrar no cartao do presente. */
+async function fotoDoBrinde(brinde) {
+  if (!brinde?.produtoId) return null;
+  const p = await prisma.produto.findUnique({
+    where: { id: brinde.produtoId },
+    select: { imagemUrl: true, variacoes: { select: { id: true, imagemUrl: true } } },
+  }).catch(() => null);
+  if (!p) return null;
+  return p.variacoes.find((v) => v.id === brinde.variacaoId)?.imagemUrl || p.imagemUrl || p.variacoes.find((v) => v.imagemUrl)?.imagemUrl || null;
+}
+
+async function montarConsulta(envio) {
   const presente = envio.campanha.presente;
   const motivo = motivoRecusa({ presente, usos: envio.usos, totalResgates: envio.campanha.totalResgates });
   return {
@@ -138,7 +153,7 @@ async function consultarPresente(clienteId, codigo) {
     tipo: presente.tipo,
     descricao: descreverPresente(presente),
     desconto: presente.desconto || null,
-    brinde: presente.brinde ? { variacaoId: presente.brinde.variacaoId, produtoId: presente.brinde.produtoId, nome: presente.brinde.nome, tipoProduto: presente.brinde.tipoProduto } : null,
+    brinde: presente.brinde ? { variacaoId: presente.brinde.variacaoId, produtoId: presente.brinde.produtoId, nome: presente.brinde.nome, tipoProduto: presente.brinde.tipoProduto, foto: await fotoDoBrinde(presente.brinde) } : null,
     usados: envio.usos,
     limite: presente.usosPorCliente,
     restam: Math.max(0, presente.usosPorCliente - envio.usos),
@@ -182,7 +197,33 @@ async function registrarResgate(tx, { clienteId, envio, origem, pedidoId = null,
   });
 }
 
+/**
+ * Presentes que valem agora pro cliente logado nesta loja/agenda (pelo
+ * telefone da conta), sem precisar do link da campanha. Mais novos primeiro.
+ */
+async function presentesDoTelefone(clienteId, telefone) {
+  const tel = soDigitos(telefone);
+  if (!tel) return [];
+  const envios = await prisma.campanhaEnvio.findMany({
+    where: { codigo: { not: null }, campanha: { clienteId, presente: { not: null } } },
+    include: {
+      campanha: { select: { id: true, clienteId: true, presente: true, totalResgates: true, nome: true } },
+      lead: { select: { nome: true, telefone: true } },
+    },
+    orderBy: { criadoEm: 'desc' },
+    take: 200,
+  });
+  const meus = envios.filter((e) => mesmoTelefone(e.lead?.telefone, tel));
+  const lista = [];
+  for (const e of meus.slice(0, 10)) {
+    const c = await montarConsulta(e);
+    if (c.valido) lista.push(c);
+  }
+  return lista;
+}
+
 module.exports = {
+  presentesDoTelefone,
   gerarCodigo, normalizarCodigoPresente, normalizarPresente, descontoSobre, descreverPresente, validadeCurta,
   motivoRecusa, mesmoTelefone, consultarPresente, reservarUso, registrarResgate,
 };

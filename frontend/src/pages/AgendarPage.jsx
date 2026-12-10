@@ -353,6 +353,14 @@ export default function AgendarPage() {
     setEspecialistaId(servico.profissionais.length === 1 ? servico.profissionais[0].id : null);
   };
 
+  // "Resgatar" o brinde: abre o servico do presente direto na escolha do horario.
+  const resgatarPresente = () => {
+    const b = presente?.brinde;
+    const s = b && dados?.servicos.find((x) => x.id === b.produtoId || x.variacoes.some((v) => v.id === b.variacaoId));
+    if (!s) return;
+    escolherVariacao(s, s.variacoes.find((v) => v.id === b.variacaoId) || s.variacoes[0]);
+  };
+
   // A janela tem 2 passos: 'horario' (profissional, dia e horario) e 'dados'.
   const [passo, setPasso] = useState('horario');
   const fecharAgendamento = useCallback(() => {
@@ -470,7 +478,7 @@ export default function AgendarPage() {
             <User size={16} aria-hidden="true" /> {sessaoCliente?.conta?.nome ? sessaoCliente.conta.nome.split(' ')[0] : 'Minha conta'}
           </a>
         </div>
-        {presente && <div className="mb-4"><SeloPresente presente={presente} /></div>}
+        {presente && <div className="mb-4"><SeloPresente presente={presente} resgatado={presenteValeAqui && presente.tipo === 'BRINDE'} onResgatar={presente.tipo === 'BRINDE' ? resgatarPresente : undefined} /></div>}
         {dados.servicos.length > 0 && (
           <Etapa numero={1} titulo="Escolha o serviço">
             <div className="space-y-4">
@@ -637,11 +645,12 @@ export default function AgendarPage() {
                 </div>
                 {!sessaoCliente?.conta?.nome && <Input label="Nome" value={nome} onChange={(e) => setNome(e.target.value)} autoComplete="name" required />}
                 {presente ? (
-                  <div className={clsx('rounded-xl px-3 py-2.5 text-sm', presenteValeAqui ? 'bg-[var(--success-soft)] text-[var(--success-text)]' : 'bg-[var(--bg-subtle)] text-[var(--text-secondary)]')}>
-                    {presenteValeAqui
-                      ? <>Presente aplicado: {fmtBRL(variacao?.preco)} sai por <strong>{precoComPresente > 0 ? fmtBRL(precoComPresente) : 'grátis'}</strong>. Vale só pro WhatsApp que recebeu a mensagem.</>
-                      : <>Seu presente vale para {presente.brinde?.nome}. Escolha esse serviço pra usar.</>}
-                  </div>
+                  presenteValeAqui ? (
+                    <div className="space-y-1.5">
+                      <SeloPresente presente={presente} resgatado />
+                      <p className="m-0 text-sm text-[var(--text-secondary)]">{fmtBRL(variacao?.preco)} sai por <strong className="text-[var(--success-text)]">{precoComPresente > 0 ? fmtBRL(precoComPresente) : 'grátis'}</strong></p>
+                    </div>
+                  ) : <SeloPresente presente={presente} onResgatar={resgatarPresente} />
                 ) : <CampoPresente hook={presenteHook} />}
               </div>
             )}

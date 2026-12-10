@@ -2,42 +2,40 @@
 // mostra o selo "Usou X de Y" e deixa digitar o código à mão. Quem confere e
 // aplica é o servidor, no pedido ou no agendamento.
 import { useState } from 'react';
-import { Gift, X } from 'lucide-react';
+import { Gift, X, Check } from 'lucide-react';
 
 const fmtData = (iso) => (iso ? new Date(iso).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', timeZone: 'America/Sao_Paulo' }) : '');
 
-/** Selo do presente: o que é, onde vale e a barrinha "usou X de Y". */
-export function SeloPresente({ presente, onRemover, compacto = false }) {
+/**
+ * Cartao do presente: foto, o que e (curto), validade e o botao de resgatar.
+ * resgatado: ja esta aplicado no pedido/horario.
+ */
+export function SeloPresente({ presente, onResgatar, resgatado = false, onRemover }) {
   if (!presente) return null;
-  const { usados, limite } = presente;
+  const titulo = presente.tipo === 'BRINDE' ? presente.brinde?.nome : presente.descricao;
+  const detalhe = [
+    presente.tipo === 'BRINDE' ? 'Grátis pra você' : 'Presente pra você',
+    presente.validoAte ? `até ${fmtData(presente.validoAte)}` : null,
+    presente.limite > 1 ? (presente.restam === 1 ? 'resta 1' : `restam ${presente.restam}`) : null,
+  ].filter(Boolean).join(' · ');
+  const foto = presente.brinde?.foto;
   return (
-    <div className="rounded-2xl px-4 py-3 bg-[var(--success-soft)] text-[var(--success-text)]">
-      <div className="flex items-start gap-2">
-        <Gift size={18} aria-hidden="true" className="mt-0.5 flex-shrink-0" />
-        <div className="flex-1 min-w-0">
-          <strong className="block text-sm">
-            {presente.nome ? `Presente pra você, ${presente.nome}: ` : 'Seu presente: '}{presente.descricao}
-          </strong>
-          {!compacto && (
-            <span className="block text-xs mt-0.5">
-              {presente.tipo === 'BRINDE'
-                ? (presente.brinde?.tipoProduto === 'SERVICO' ? `Escolha ${presente.brinde.nome} e o valor sai zerado.` : 'Entra na sacola por R$ 0 quando você fizer o pedido.')
-                : 'O desconto entra no total do pedido.'}
-            </span>
-          )}
-          <div className="flex gap-1 mt-2" aria-hidden="true">
-            {Array.from({ length: Math.min(limite, 10) }).map((_, i) => (
-              <span key={i} className="flex-1 h-1.5 rounded-full" style={{ background: i < usados ? 'currentColor' : 'color-mix(in srgb, currentColor 25%, transparent)' }} />
-            ))}
-          </div>
-          <span className="block text-xs mt-1">
-            Usou {usados} de {limite} · {presente.restam === 1 ? 'resta 1' : `restam ${presente.restam}`}{presente.validoAte ? ` · até ${fmtData(presente.validoAte)}` : ''}
-          </span>
-        </div>
-        {onRemover && (
-          <button type="button" onClick={onRemover} aria-label="Não usar o presente agora" className="w-8 h-8 grid place-items-center rounded-lg hover:bg-black/5"><X size={16} /></button>
-        )}
+    <div className="flex items-center gap-3 rounded-2xl p-2.5 pr-3 border border-[color-mix(in_srgb,var(--success-text)_30%,transparent)] bg-[var(--success-soft)]">
+      {foto
+        ? <img src={foto} alt="" className="flex-none w-14 h-14 rounded-xl object-cover" />
+        : <span aria-hidden="true" className="flex-none w-14 h-14 rounded-xl grid place-items-center bg-[var(--bg-card)] text-[var(--success-text)]"><Gift size={24} /></span>}
+      <div className="flex-1 min-w-0">
+        <p className="m-0 text-sm font-semibold text-[var(--text-main)] line-clamp-1">{titulo}</p>
+        <p className="m-0 text-xs text-[var(--success-text)] line-clamp-1">{detalhe}</p>
       </div>
+      {resgatado ? (
+        <span className="flex-none inline-flex items-center gap-1 text-xs font-semibold text-[var(--success-text)]"><Check size={15} aria-hidden="true" /> Aplicado</span>
+      ) : onResgatar ? (
+        <button type="button" onClick={onResgatar} className="flex-none min-h-10 px-4 rounded-full bg-[var(--success-text)] text-white text-sm font-semibold">Resgatar</button>
+      ) : null}
+      {onRemover && (
+        <button type="button" onClick={onRemover} aria-label="Não usar o presente agora" className="flex-none w-8 h-8 grid place-items-center rounded-lg text-[var(--text-muted)] hover:bg-black/5"><X size={16} /></button>
+      )}
     </div>
   );
 }

@@ -121,6 +121,20 @@ roteador.get('/agenda/:slug/presente/:codigo', limitadorLeitura, async (req, res
   }
 });
 
+// Presentes do cliente logado nesta agenda (sem o link).
+roteador.get('/agenda/:slug/meus-presentes', limitadorLeitura, async (req, res) => {
+  try {
+    const sessao = require('../clientesFinais/conta').lerSessao(req);
+    if (!sessao) return res.json({ presentes: [] });
+    const cliente = await negocioComAgendaOnline(req.params.slug);
+    if (!cliente) return indisponivel(res);
+    return res.json({ presentes: await require('../services/campanhaPresente').presentesDoTelefone(cliente.id, sessao.telefone) });
+  } catch (e) {
+    console.error('[publico/agenda/meus-presentes]', e?.message);
+    return res.json({ presentes: [] });
+  }
+});
+
 roteador.post('/agenda/:slug/agendamentos', limitadorEscrita, async (req, res) => {
   try {
     const cliente = await negocioComAgendaOnline(req.params.slug);

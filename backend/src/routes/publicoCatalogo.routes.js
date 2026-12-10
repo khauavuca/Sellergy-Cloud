@@ -341,6 +341,20 @@ roteador.get('/:slug/presente/:codigo', limitadorLeitura, async (req, res) => {
   }
 });
 
+// Presentes do cliente logado nesta loja (sem o link): aparecem sozinhos na sacola.
+roteador.get('/:slug/meus-presentes', limitadorLeitura, async (req, res) => {
+  try {
+    const sessao = require('../clientesFinais/conta').lerSessao(req);
+    if (!sessao) return res.json({ presentes: [] });
+    const loja = await lojaOnline(req.params.slug);
+    if (!loja) return indisponivel(res);
+    return res.json({ presentes: await require('../services/campanhaPresente').presentesDoTelefone(loja.cliente.id, sessao.telefone) });
+  } catch (e) {
+    console.error('[publico/loja/meus-presentes]', e?.message);
+    return res.json({ presentes: [] });
+  }
+});
+
 roteador.post('/:slug/pedidos', limitadorEscrita, async (req, res) => {
   try {
     const loja = await lojaOnline(req.params.slug);
