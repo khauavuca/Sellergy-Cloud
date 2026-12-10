@@ -56,7 +56,9 @@ function textoQrCode(mensagem, dados, botao) {
   const partes = [preencherTexto(mensagem, dados).trim()];
   const destino = dados?.destino || (botao === 'MARCAR_HORARIO' ? 'AGENDA' : null);
   if (dados?.temPresente && dados.usos) {
-    partes.push(`Vale ${dados.usos === 1 ? '1 vez' : `${dados.usos} vezes`}${dados.validade ? `, até ${dados.validade}` : ''}.`);
+    // Texto sem [presente]: diz qual e o presente, senao o cliente nao sabe o que ganhou.
+    const citou = String(mensagem || '').toLowerCase().includes('[presente]');
+    partes.push(`${citou ? '' : `🎁 Seu presente: ${dados.presente}. `}Vale ${dados.usos === 1 ? '1 vez' : `${dados.usos} vezes`}${dados.validade ? `, até ${dados.validade}` : ''}.`);
   }
   if (destino === 'LOJA' && dados?.linkLoja) partes.push(`${dados.temPresente ? 'Resgatar na loja' : 'Ver a loja'}: ${dados.linkLoja}`);
   else if (destino === 'AGENDA' && dados?.link) partes.push(`${dados.temPresente ? 'Resgatar e marcar horário' : 'Marcar horário'}: ${dados.link}`);

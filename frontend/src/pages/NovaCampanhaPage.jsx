@@ -210,7 +210,7 @@ export default function NovaCampanhaPage() {
     if (!corpo.trim()) return { texto: '', botoes: [] };
     if (canal === 'QR_CODE') {
       const partes = [corpo.trim()];
-      if (presenteAtivo) partes.push(`Vale ${textoVezes(form.usosPorCliente)}${form.validoAte ? `, até ${fmtDiaMes(form.validoAte)}` : ''}.`);
+      if (presenteAtivo) partes.push(`${form.mensagem.toLowerCase().includes('[presente]') ? '' : `🎁 Seu presente: ${descricaoPresente}. `}Vale ${textoVezes(form.usosPorCliente)}${form.validoAte ? `, até ${fmtDiaMes(form.validoAte)}` : ''}.`);
       if (linkComCodigo) {
         const rot = form.destino === 'LOJA' ? (presenteAtivo ? 'Resgatar na loja' : 'Ver a loja') : (presenteAtivo ? 'Resgatar e marcar horário' : 'Marcar horário');
         partes.push(`${rot}: ${linkComCodigo}`);
