@@ -5,13 +5,15 @@
 // dinheiro de frete. A conta de cotacao e de compra roda no servidor.
 import { useCallback, useEffect, useState } from 'react';
 import clsx from 'clsx';
-import { Truck, Loader2, AlertCircle, CheckCircle2, ExternalLink, Wallet } from 'lucide-react';
+import { Truck, Loader2, AlertCircle, CheckCircle2, ExternalLink, Wallet, Settings2, MapPin, Package } from 'lucide-react';
 import api from '../../services/api';
 import { Button, Card, Input, useToast } from '../ui';
 import ConfirmarAcao from '../conta/ConfirmarAcao';
+import Modal, { RodapeModal } from '../Modal';
 import LogoTransportadora from './LogoTransportadora';
 import { erroDaApi, fmtBRL } from './util';
 
+const ABAS = [{ v: 'transportadoras', t: 'Transportadoras' }, { v: 'remetente', t: 'De onde sai' }, { v: 'pacote', t: 'Pacote e prazo' }];
 const txt = (v) => (v === null || v === undefined ? '' : String(v).replace('.', ','));
 const REM_VAZIO = { nome: '', documento: '', telefone: '', email: '', cep: '', rua: '', numero: '', complemento: '', bairro: '', cidade: '', uf: '' };
 
@@ -36,6 +38,9 @@ export default function TransportadorasConfig({ loja, podeEditar }) {
   const [ocupado, setOcupado] = useState(null);
   const [confirmar, setConfirmar] = useState(false);
   const [buscandoCep, setBuscandoCep] = useState(false);
+  // A configuracao abre numa janela, em 3 abas, pra tela da loja nao virar um rolo sem fim.
+  const [aberto, setAberto] = useState(false);
+  const [aba, setAba] = useState('transportadoras');
 
   const aplicar = useCallback((d) => { setDados(d); setForm(formDe(d.config, loja)); setErro(null); }, [loja]);
   useEffect(() => {
@@ -109,12 +114,24 @@ export default function TransportadorasConfig({ loja, podeEditar }) {
       });
       aplicar(r.data);
       toast.success(form.servicos.size ? 'Transportadoras salvas. Já aparecem no checkout da loja.' : 'Salvo. Nenhuma transportadora ligada.');
+      setAberto(false);
     } catch (err) {
       toast.error(erroDaApi(err));
     } finally {
       setOcupado(null);
     }
   };
+
+  // O que esta salvo (o cartao mostra so o resumo; a edicao e na janela).
+  const salvo = dados.config || {};
+  const idsSalvos = new Set(salvo.servicos || []);
+  const ligadas = dados.transportadoras.filter((t) => t.servicos.some((x) => idsSalvos.has(x.id)));
+  const pendencias = [
+    !ligadas.length && 'escolher as transportadoras',
+    !salvo.remetente?.cep && 'informar de onde saem os pacotes',
+  ].filter(Boolean);
+  const abrir = (qual) => { setForm(formDe(dados.config, loja)); setAba(qual); setAberto(true); };
+  const fechar = () => { setAberto(false); setForm(formDe(dados.config, loja)); };
 
   return (
     <Card padding="md">
@@ -154,8 +171,51 @@ export default function TransportadorasConfig({ loja, podeEditar }) {
       </section>
 
       {conectada && (
-        <form onSubmit={salvar} className="mt-3 space-y-3">
-          <fieldset disabled={desab} className="space-y-3 border-0 p-0 m-0">
+        <section className="mt-3 rounded-xl border border-[var(--border-main)] p-4 space-y-3">
+          {pendencias.length > 0 && (
+            <p role="status" className="m-0 flex items-start gap-2 rounded-lg bg-[var(--warning-soft)] px-3 py-2 text-[13px] text-[var(--warning-text)]">
+              <AlertCircle size={15} className="mt-0.5 shrink-0" aria-hidden="true" />Falta {pendencias.join(', ')}. Sem isso a loja não oferece o envio.
+            </p>
+          )}
+          <div className="flex items-start gap-2.5 text-sm">
+            <Truck size={16} className="mt-0.5 shrink-0 text-[var(--text-muted)]" aria-hidden="true" />
+            <div className="min-w-0 flex-1">
+              <p className="m-0 font-semibold text-[var(--text-main)]">{ligadas.length ? `${ligadas.length} ${ligadas.length === 1 ? 'transportadora ligada' : 'transportadoras ligadas'}` : 'Nenhuma transportadora ligada'}</p>
+              {ligadas.length > 0 && (
+                <div className="mt-1.5 flex flex-wrap gap-1.5">
+                  {ligadas.map((t) => <LogoTransportadora key={t.id} logo={t.logo} nome={t.nome} className="w-12 h-8" />)}
+                </div>
+              )}
+            </div>
+          </div>
+          <p className="m-0 flex items-start gap-2.5 text-sm text-[var(--text-secondary)]">
+            <MapPin size={16} className="mt-0.5 shrink-0 text-[var(--text-muted)]" aria-hidden="true" />
+            {salvo.remetente?.cep ? `Sai de ${[salvo.remetente.cidade, salvo.remetente.uf].filter(Boolean).join('/')} · CEP ${salvo.remetente.cep}` : 'Endereço de saída não informado'}
+          </p>
+          <p className="m-0 flex items-start gap-2.5 text-sm text-[var(--text-secondary)]">
+            <Package size={16} className="mt-0.5 shrink-0 text-[var(--text-muted)]" aria-hidden="true" />
+            {salvo.pacotePadrao?.pesoGramas ? `Pacote padrão: ${salvo.pacotePadrao.pesoGramas} g · ${[salvo.pacotePadrao.alturaCm, salvo.pacotePadrao.larguraCm, salvo.pacotePadrao.comprimentoCm].join(' x ')} cm` : 'Sem pacote padrão (só produto com peso e medidas é cotado)'}
+          </p>
+          <Button icon={Settings2} variant={pendencias.length ? 'primary' : 'secondary'} className="min-h-11" onClick={() => abrir(pendencias.length && !salvo.servicos?.length ? 'transportadoras' : pendencias.length ? 'remetente' : 'transportadoras')}>
+            {podeEditar ? 'Configurar transportadoras' : 'Ver configuração'}
+          </Button>
+          {!loja.aceitaEntrega && <p className="m-0 text-xs text-[var(--warning-text)]">A opção “Entrega” está desligada na loja: ligue pra transportadora aparecer no checkout.</p>}
+        </section>
+      )}
+
+      <Modal isOpen={aberto} onClose={fechar} title="Transportadoras" description="Vale pra loja online. O frete é cotado na hora, pelo CEP do cliente." size="xl">
+        <div role="tablist" aria-label="Configuração das transportadoras" className="inline-flex flex-wrap gap-1 p-1 mb-3 bg-[var(--bg-subtle)] rounded-xl">
+          {ABAS.map((a) => (
+            <button key={a.v} type="button" role="tab" aria-selected={aba === a.v} onClick={() => setAba(a.v)}
+              className={clsx('min-h-10 px-3.5 rounded-lg text-sm font-semibold', aba === a.v ? 'bg-[var(--bg-card)] text-[var(--text-main)] shadow-sm' : 'text-[var(--text-muted)]')}>
+              {a.t}
+            </button>
+          ))}
+        </div>
+        <form id="form-transportadoras" onSubmit={salvar}>
+          <fieldset disabled={desab} className="border-0 p-0 m-0">
+            {aba === 'transportadoras' && (
+              <>
             {/* Transportadoras */}
             <section className="rounded-xl bg-[var(--bg-subtle)] p-4 space-y-3">
               <div>
@@ -187,7 +247,10 @@ export default function TransportadorasConfig({ loja, podeEditar }) {
                 })}
               </ul>
             </section>
-
+              </>
+            )}
+            {aba === 'remetente' && (
+              <>
             {/* Remetente */}
             <section className="rounded-xl bg-[var(--bg-subtle)] p-4 space-y-3">
               <div>
@@ -210,7 +273,10 @@ export default function TransportadorasConfig({ loja, podeEditar }) {
                 </div>
               </div>
             </section>
-
+              </>
+            )}
+            {aba === 'pacote' && (
+              <>
             {/* Pacote padrao */}
             <section className="rounded-xl bg-[var(--bg-subtle)] p-4 space-y-3">
               <div>
@@ -231,11 +297,15 @@ export default function TransportadorasConfig({ loja, podeEditar }) {
                 </label>
               </div>
             </section>
+              </>
+            )}
           </fieldset>
-          {podeEditar && <Button type="submit" variant="primary" loading={ocupado === 'salvar'} className="min-h-11">Salvar transportadoras</Button>}
-          {!loja.aceitaEntrega && <p className="text-xs text-[var(--warning-text)]">A opção “Entrega” está desligada na loja: ligue pra transportadora aparecer no checkout.</p>}
         </form>
-      )}
+        <RodapeModal>
+          <Button variant="secondary" type="button" onClick={fechar}>{podeEditar ? 'Cancelar' : 'Fechar'}</Button>
+          {podeEditar && <Button variant="primary" type="submit" form="form-transportadoras" loading={ocupado === 'salvar'}>Salvar</Button>}
+        </RodapeModal>
+      </Modal>
 
       <ConfirmarAcao
         isOpen={confirmar}
