@@ -246,7 +246,7 @@ export default function PedidosPage() {
               <p className="m-0 px-1 text-xs text-[var(--text-muted)]">{c.dica}</p>
               {porColuna[c.status].length === 0
                 ? <p className="m-0 px-1 py-2 text-xs text-[var(--text-muted)]">Nada aqui.</p>
-                : <ul className="flex flex-col gap-2">{porColuna[c.status].map(cartao)}</ul>}
+                : <ul className="flex flex-col gap-2 max-h-[calc(100vh-320px)] overflow-y-auto custom-scrollbar pr-0.5">{porColuna[c.status].map(cartao)}</ul>}
             </section>
           ))}
         </div>

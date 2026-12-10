@@ -14,6 +14,7 @@ import { VISIBILIDADES } from '../components/catalogo/constantes';
 import { ModalCategoriaServico, ModalVariacao } from '../components/catalogo/ModaisCatalogo';
 import PainelPacotes from '../components/catalogo/PainelPacotes';
 import { useAuthStore } from '../store/auth.store';
+import { usePaginas } from '../components/ui/usePaginas';
 
 const msgErro = (e, padrao) => e?.response?.data?.erro || e?.response?.data?.error || padrao;
 
@@ -297,6 +298,8 @@ export default function CatalogoPage() {
     </section>
   ) : null;
 
+  const pagCatalogo = usePaginas(filtrados);
+
   return (
     <Pagina>
       <FaixaNumeros>
@@ -397,7 +400,7 @@ export default function CatalogoPage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {filtrados.map((p) => {
+                  {pagCatalogo.fatia.map((p) => {
                     const sel = selecionado?.id === p.id;
                     const preco = precoDe(p);
                     const profs = (p.especialistas || []).map((e) => primeiroNome(e.nome)).filter(Boolean);
@@ -434,6 +437,7 @@ export default function CatalogoPage() {
                   })}
                 </tbody>
               </table>
+              {pagCatalogo.rodape}
             </div>
           )}
         </Painel>

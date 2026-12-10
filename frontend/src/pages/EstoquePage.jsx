@@ -19,6 +19,7 @@ import { useAcaoTopo } from '../hooks/useAcaoTopo';
 import { AbasEstoque, BuscaEstoque } from '../components/estoque/NavEstoque';
 import LateralEstoque from '../components/estoque/LateralEstoque';
 import GaleriaFotosProduto from '../components/catalogo/GaleriaFotosProduto';
+import { usePaginas } from '../components/ui/usePaginas';
 
 // Abas da tela (slug da URL). A navegação entre elas fica nas pílulas do
 // topo do painel principal (AbasEstoque) e no menu lateral.
@@ -266,6 +267,12 @@ export default function EstoquePage() {
   const abaixoMin = stats?.itensAbaixoMinimo ?? 0;
   const ruptura = stats?.indiceRuptura ?? 0;
 
+  // Listas de 10 em 10.
+  const pagProdutos = usePaginas(variacoesFiltered);
+  const pagMov = usePaginas(movimentacoesFiltered);
+  const pagRepo = usePaginas(reposicaoFiltered);
+  const pagCats = usePaginas(categoriasFiltered);
+
   return (
     <Pagina>
       <FaixaNumeros min={190}>
@@ -360,7 +367,7 @@ export default function EstoquePage() {
                     </tr>
                   </thead>
                   <tbody>
-                    {variacoesFiltered.map((v) => {
+                    {pagProdutos.fatia.map((v) => {
                       const cat = categorias.find((c) => c.id === v.produto?.categoriaId);
                       const situacao = situacaoEstoque(v);
                       return (
@@ -422,6 +429,7 @@ export default function EstoquePage() {
                     })}
                   </tbody>
                 </table>
+                {pagProdutos.rodape}
               </div>
             )
           )}
@@ -440,14 +448,17 @@ export default function EstoquePage() {
                 )}
               />
             ) : (
+              <>
               <ListaMovimentacoes
-                movimentacoes={movimentacoesFiltered}
+                movimentacoes={pagMov.fatia}
                 onVerProduto={(nome) => {
                   // Link cruzado: leva pra aba Produtos ja filtrando pelo nome.
                   setBusca(nome);
                   navigate('/app/estoque/produtos');
                 }}
               />
+              {pagMov.rodape}
+              </>
             )
           )}
 
@@ -474,7 +485,7 @@ export default function EstoquePage() {
                     </tr>
                   </thead>
                   <tbody>
-                    {reposicaoFiltered.map((r) => (
+                    {pagRepo.fatia.map((r) => (
                       <tr key={r.id} className="hover:bg-[var(--bg-subtle)]">
                         <td className={TD}>
                           <div className="flex items-center gap-2.5 min-w-[180px]">
@@ -516,6 +527,7 @@ export default function EstoquePage() {
                     ))}
                   </tbody>
                 </table>
+                {pagRepo.rodape}
               </div>
             )
           )}
@@ -539,7 +551,7 @@ export default function EstoquePage() {
               />
             ) : (
               <div>
-                {categoriasFiltered.map((c) => {
+                {pagCats.fatia.map((c) => {
                   const qtdVariacoes = variacoesFlat.filter((v) => v.produto?.categoriaId === c.id).length;
                   return (
                     <div key={c.id} className="flex items-center gap-3 px-4 py-2.5 border-b border-[var(--border-subtle)] last:border-b-0 hover:bg-[var(--bg-subtle)]">
@@ -560,6 +572,7 @@ export default function EstoquePage() {
                     </div>
                   );
                 })}
+                {pagCats.rodape}
               </div>
             )
           )}

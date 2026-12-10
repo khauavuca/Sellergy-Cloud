@@ -135,7 +135,7 @@ export default function VendasPage() {
   // feita sem identificar o cliente e dps a equipe descobre quem era.
   const [modalVincularLead, setModalVincularLead] = useState({ open: false, venda: null });
 
-  // Filtros + paginacao client-side (50 por pagina cobre uso real).
+  // Filtros + paginacao client-side (10 por pagina).
   const [filtroStatus, setFiltroStatus] = useState('');
   const [filtroMetodo, setFiltroMetodo] = useState('');
   // Vendedor: '' (todos), id da profissional, ou SEM_VENDEDOR.
@@ -147,7 +147,7 @@ export default function VendasPage() {
   const [paginacao, setPaginacao] = useState({ chave: chaveFiltros, pagina: 1 });
   const pagina = paginacao.chave === chaveFiltros ? paginacao.pagina : 1;
   const setPagina = (valor) => setPaginacao({ chave: chaveFiltros, pagina: typeof valor === 'function' ? valor(pagina) : valor });
-  const POR_PAGINA = 50;
+  const POR_PAGINA = 10;
 
   // Busca tudo sem setState sincrono (o estado ja nasce carregando); o
   // "carregar" das acoes liga o carregando antes de buscar de novo.
