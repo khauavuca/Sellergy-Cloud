@@ -206,6 +206,18 @@ async function consultarSaldo(credencial) {
   return typeof r?.balance === 'number' ? r.balance : null;
 }
 
+const PARTES_APROVACAO = { commercialInfo: 'Dados comerciais', bankAccountInfo: 'Dados bancários', documentation: 'Documentos' };
+const NOME_SITUACAO = { APPROVED: 'aprovado', AWAITING_APPROVAL: 'em análise', PENDING: 'falta preencher', REJECTED: 'recusado' };
+
+/** Resume o /myAccount/status do Asaas: aprovada ou o que ainda falta. */
+function aprovacaoDaConta(r) {
+  if (!r || typeof r !== 'object') return null;
+  const pendencias = Object.keys(PARTES_APROVACAO)
+    .filter((k) => r[k] && r[k] !== 'APPROVED')
+    .map((k) => ({ item: PARTES_APROVACAO[k], situacao: NOME_SITUACAO[r[k]] || String(r[k]).toLowerCase() }));
+  return { aprovada: r.general === 'APPROVED', pendencias };
+}
+
 function credencialAtual() {
   const apiKey = process.env.ASAAS_PLATAFORMA_API_KEY;
   if (!apiKey) return null;
@@ -336,6 +348,9 @@ async function situacao(baseApi) {
     conta: null,
     contaErro: null,
     saldo: null,
+    // Aprovacao da conta no Asaas e chaves Pix ativas (null = nao deu pra consultar).
+    aprovacao: null,
+    chavesPix: null,
     webhook: {
       url,
       tokenConfigurado: Boolean(process.env.ASAAS_PLATAFORMA_WEBHOOK_TOKEN),
@@ -349,11 +364,15 @@ async function situacao(baseApi) {
   if (!cred) return base;
 
   // Tres consultas ao vivo; cada uma falha sozinha sem derrubar a tela.
-  const [conta, saldo, lista] = await Promise.allSettled([
+  const [conta, saldo, lista, status, pix] = await Promise.allSettled([
     consultarConta(cred),
     consultarSaldo(cred),
     url ? chamarCom(cred, '/webhooks?limit=100') : Promise.resolve(null),
+    chamarCom(cred, '/myAccount/status'),
+    chamarCom(cred, '/pix/addressKeys?status=ACTIVE'),
   ]);
+  if (status.status === 'fulfilled') base.aprovacao = aprovacaoDaConta(status.value);
+  if (pix.status === 'fulfilled') base.chavesPix = Number.isInteger(pix.value?.totalCount) ? pix.value.totalCount : (pix.value?.data || []).length;
   if (conta.status === 'fulfilled') base.conta = conta.value;
   else base.contaErro = conta.reason?.message || 'Não deu pra consultar a conta no Asaas.';
   if (saldo.status === 'fulfilled') base.saldo = saldo.value;
@@ -387,5 +406,6 @@ module.exports = {
   validarEntrada,
   contaDoAsaas,
   acharWebhook,
+  aprovacaoDaConta,
   corpoDoWebhook,
 };

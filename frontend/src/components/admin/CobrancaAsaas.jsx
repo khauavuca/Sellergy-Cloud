@@ -155,6 +155,23 @@ export default function CobrancaAsaas() {
                       {info.origem === 'servidor' ? ' · vem da configuração do servidor' : info.salvoEm ? ` · salva em ${new Date(info.salvoEm).toLocaleDateString('pt-BR')}` : ''}
                     </span>
                   </Dado>
+                  {info.aprovacao && (
+                    <Dado rotulo="Situação da conta">
+                      {info.aprovacao.aprovada
+                        ? 'Aprovada pelo Asaas'
+                        : <span className="text-[var(--warning-text)]">Aguardando aprovação do Asaas</span>}
+                      {info.aprovacao.pendencias.length > 0 && (
+                        <span className="font-normal text-[var(--text-muted)]"> · {info.aprovacao.pendencias.map((p) => `${p.item}: ${p.situacao}`).join(' · ')}</span>
+                      )}
+                    </Dado>
+                  )}
+                  {info.chavesPix !== null && info.chavesPix !== undefined && (
+                    <Dado rotulo="Chave Pix">
+                      {info.chavesPix > 0
+                        ? `${info.chavesPix} ativa(s)`
+                        : <span className="text-[var(--warning-text)]">Nenhuma cadastrada. Sem ela o cliente não consegue assinar por Pix.</span>}
+                    </Dado>
+                  )}
                   {info.saldo !== null && <Dado rotulo="Saldo no Asaas">{brl(info.saldo)}</Dado>}
                   {info.clientesVinculados > 0 && <Dado rotulo="Clientes cobrados">{info.clientesVinculados} com cadastro nesta conta</Dado>}
                 </dl>

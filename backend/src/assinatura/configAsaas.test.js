@@ -62,3 +62,22 @@ test('corpoDoWebhook manda os eventos de cobranca e o token', () => {
   assert.deepEqual(c.events, EVENTOS);
   assert.ok(c.events.includes('PAYMENT_RECEIVED') && c.events.includes('PAYMENT_OVERDUE'));
 });
+
+test('aprovacaoDaConta: lista o que falta e diz se esta aprovada', () => {
+  const { aprovacaoDaConta } = require('./configAsaas');
+  const r = aprovacaoDaConta({ commercialInfo: 'AWAITING_APPROVAL', bankAccountInfo: 'PENDING', documentation: 'APPROVED', general: 'AWAITING_APPROVAL' });
+  assert.equal(r.aprovada, false);
+  assert.deepEqual(r.pendencias, [{ item: 'Dados comerciais', situacao: 'em análise' }, { item: 'Dados bancários', situacao: 'falta preencher' }]);
+  assert.deepEqual(aprovacaoDaConta({ commercialInfo: 'APPROVED', bankAccountInfo: 'APPROVED', documentation: 'APPROVED', general: 'APPROVED' }), { aprovada: true, pendencias: [] });
+  assert.equal(aprovacaoDaConta(null), null);
+});
+
+test('erroParaCliente: forma recusada pede outra forma; o resto e fora do ar', () => {
+  const { erroParaCliente } = require('./asaasPlataforma');
+  const r = erroParaCliente({ status: 400, message: 'A forma de pagamento não é permitida para assinaturas.' }, 'PIX');
+  assert.equal(r.status, 409);
+  assert.equal(r.codigo, 'FORMA_INDISPONIVEL');
+  assert.match(r.erro, /Pix ainda não está disponível. Escolha boleto ou cartão./);
+  assert.equal(erroParaCliente({ status: 500, message: 'x' }, 'PIX').status, 503);
+  assert.equal(erroParaCliente({ status: 400, message: 'CPF inválido' }, 'PIX').status, 503);
+});

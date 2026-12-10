@@ -43,6 +43,29 @@ class ErroAsaas extends Error {
   }
 }
 
+const NOME_FORMA = { PIX: 'Pix', BOLETO: 'boleto', CREDIT_CARD: 'cartão' };
+
+/**
+ * O que dizer ao cliente quando o Asaas recusa a assinatura. Recusa da forma
+ * de pagamento (ex.: Pix sem chave Pix na conta da plataforma) nao e defeito
+ * passageiro: o cliente precisa escolher outra forma.
+ * @returns {{ status:number, codigo:string, erro:string }}
+ */
+function erroParaCliente(e, forma) {
+  const texto = String(e?.message || '');
+  if (e?.status === 400 && /forma de pagamento|chave pix/i.test(texto)) {
+    const nome = NOME_FORMA[forma];
+    const outras = Object.keys(NOME_FORMA).filter((f) => f !== forma).map((f) => NOME_FORMA[f]).join(' ou ');
+    return {
+      status: 409,
+      codigo: 'FORMA_INDISPONIVEL',
+      erro: nome ? `O pagamento por ${nome} ainda não está disponível. Escolha ${outras}.` : 'Essa forma de pagamento ainda não está disponível. Escolha outra.',
+    };
+  }
+  // 503 e nao 502: o Cloudflare troca o corpo de um 502 pela pagina dele.
+  return { status: 503, codigo: 'PAGAMENTO_FORA', erro: 'Não conseguimos falar com o sistema de pagamento agora. Tente de novo em alguns minutos.' };
+}
+
 async function chamar(caminho, { metodo = 'GET', corpo } = {}) {
   if (!ativo()) throw new ErroAsaas('Cobranca automatica desligada (ASAAS_PLATAFORMA_API_KEY vazia).', 503);
   const resp = await fetchComRetentativa(`${baseUrl()}${caminho}`, {
@@ -153,5 +176,6 @@ module.exports = {
   obterCobranca,
   dataIso,
   ErroAsaas,
+  erroParaCliente,
   FORMAS,
 };

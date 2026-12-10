@@ -217,8 +217,18 @@ roteador.put('/configuracoes', requerPapelPrivilegiado, async (req, res) => {
 
 // Limite proprio pras acoes de dinheiro (assinar/cancelar): evita abuso
 // contra a API do Asaas em nome do Sellergy.
+// A conta e por loja (nao por IP: varias lojas saem pelo mesmo endereco).
+const porLoja = (prefixo) => (req) => `${prefixo}:${req.usuario?.clienteId || req.ip}`;
 const limitadorAssinatura = rateLimit({
   windowMs: 15 * 60 * 1000, max: 10, standardHeaders: true, legacyHeaders: false,
+  keyGenerator: porLoja('assinar'),
+  message: { erro: 'Muitas tentativas. Tente de novo em alguns minutos.' },
+});
+// Cancelar tem contagem propria: tentativas de assinar que deram erro nao
+// podem prender o cliente numa assinatura que ele quer encerrar.
+const limitadorCancelar = rateLimit({
+  windowMs: 15 * 60 * 1000, max: 10, standardHeaders: true, legacyHeaders: false,
+  keyGenerator: porLoja('cancelar'),
   message: { erro: 'Muitas tentativas. Tente de novo em alguns minutos.' },
 });
 
@@ -292,7 +302,8 @@ roteador.post('/assinar', limitadorAssinatura, async (req, res) => {
     if (e.status === 422) return res.status(422).json({ erro: e.message, campos: e.campos || [] });
     if (e.codigo === 'ASAAS_PLATAFORMA') {
       console.error('[conta/assinar] asaas', e.status, e.message);
-      return res.status(502).json({ erro: 'Não conseguimos falar com o sistema de pagamento agora. Tente de novo em alguns minutos.', detalhe: e.status === 400 ? e.message : undefined });
+      const { status, codigo, erro } = require('../assinatura/asaasPlataforma').erroParaCliente(e, req.body?.formaPagamento);
+      return res.status(status).json({ erro, codigo });
     }
     console.error('[conta/assinar]', e);
     res.status(500).json({ erro: 'Erro ao assinar o plano.' });
@@ -300,7 +311,7 @@ roteador.post('/assinar', limitadorAssinatura, async (req, res) => {
 });
 
 // O dono cancela. Conta fica so pra consulta; nada e apagado.
-roteador.post('/cancelar', limitadorAssinatura, async (req, res) => {
+roteador.post('/cancelar', limitadorCancelar, async (req, res) => {
   try {
     if (req.usuario.perfil !== 'CLIENT') return res.status(403).json({ erro: 'Só o dono da conta pode cancelar.' });
     const motivo = typeof req.body?.motivo === 'string' ? req.body.motivo.trim().slice(0, 300) : null;
