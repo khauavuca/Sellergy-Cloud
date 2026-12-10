@@ -142,7 +142,7 @@ class AsaasAdapter extends ProvedorPagamento {
     };
   }
 
-  async criarLink({ valor, descricao, refExterna, vencimento, pagador }) {
+  async criarLink({ valor, descricao, refExterna, vencimento, pagador, soCartao = false }) {
     const customer = await this._customer(pagador, refExterna);
     const req = {
       url: `${this._base}/payments`,
@@ -150,7 +150,9 @@ class AsaasAdapter extends ProvedorPagamento {
       headers: this._headers(),
       corpo: {
         customer,
-        billingType: 'UNDEFINED', // deixa o pagador escolher (Pix/boleto/cartão)
+        // soCartao: botao "Pagar com cartao" (o Asaas nao gera token no
+        // navegador, entao o cartao e digitado na fatura dele, nao aqui).
+        billingType: soCartao ? 'CREDIT_CARD' : 'UNDEFINED', // UNDEFINED: o pagador escolhe (Pix/boleto/cartao)
         value: Number(valor),
         dueDate: (vencimento || '').slice(0, 10) || this._vencimentoPadrao(),
         description: descricao,

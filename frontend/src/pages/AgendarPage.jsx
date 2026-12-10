@@ -7,6 +7,7 @@ import { Button, Input } from '../components/ui';
 import VisualPublico, { Apresentacao } from '../components/visual/VisualPublico';
 import { SeloPresente, CampoPresente } from '../components/visual/PresenteCampanha';
 import { usePresente, descontoDoPresente } from '../components/visual/usePresente';
+import TelaPagamento from '../components/pagamento/TelaPagamento';
 import EntrarCliente from '../components/conta/EntrarCliente';
 import { Abertura } from '../components/loja/Vitrine';
 import { cabecalhoCliente, useContaCliente, sair as sairDaConta } from '../services/contaCliente';
@@ -157,7 +158,6 @@ function AviseSeVagar({ slug, variacaoId, especialistaId, dia }) {
 // Depois de agendar com sinal: QR do Pix e acompanhamento do pagamento.
 function TelaSinal({ slug, confirmado }) {
   const [sinal, setSinal] = useState(confirmado.sinal);
-  const [copiado, setCopiado] = useState(false);
   const [agora, setAgora] = useState(() => Date.now());
   const ag = confirmado.agendamento;
 
@@ -175,14 +175,13 @@ function TelaSinal({ slug, confirmado }) {
   const restanteMs = new Date(sinal.expiraEm).getTime() - agora;
   const restante = restanteMs > 0 ? `${Math.floor(restanteMs / 3600000)} h ${Math.floor((restanteMs % 3600000) / 60000)} min` : null;
   const quando = `${new Date(ag.data).toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: '2-digit' })} às ${hora(ag.data)}`;
-  const copiar = () => navigator.clipboard?.writeText(sinal.qrCode).then(() => { setCopiado(true); setTimeout(() => setCopiado(false), 2500); });
 
   if (sinal.status === 'PAGO') {
     return (
       <div className="min-h-screen grid place-items-center bg-[var(--bg-app)] px-4">
         <div className="text-center max-w-sm space-y-2">
           <CheckCircle2 size={40} className="mx-auto text-[var(--success)]" />
-          <h1 className="text-xl font-semibold text-[var(--text-main)]">Horário garantido</h1>
+          <h1 className="text-xl font-semibold text-[var(--text-main)]">Pagamento confirmado · horário garantido</h1>
           <p className="text-sm text-[var(--text-secondary)]">Recebemos {fmtBRL(sinal.valor)}. {ag.servico}, {quando}.</p>
           {sinal.restante > 0 && <p className="text-sm text-[var(--text-secondary)]">No atendimento você paga {fmtBRL(sinal.restante)}.</p>}
         </div>
@@ -201,25 +200,22 @@ function TelaSinal({ slug, confirmado }) {
       </div>
     );
   }
+  const atualizar = () => api.get(`/publico/agenda/${slug}/sinal/${sinal.token}`)
+    .then((r) => setSinal((x) => ({ ...x, ...r.data, qrImagem: r.data.qrImagem || x.qrImagem, token: x.token })))
+    .catch(() => {});
   return (
     <div className="min-h-screen bg-[var(--bg-app)] px-4 py-8">
-      <div className="max-w-sm mx-auto space-y-5 text-center">
-        <div>
-          <h1 className="text-xl font-semibold text-[var(--text-main)]">Sinal do horário</h1>
-          <p className="text-sm text-[var(--text-secondary)] mt-1">{ag.servico} · {quando}</p>
-        </div>
-        <div className="text-3xl font-bold tabular-nums text-[var(--text-main)]">{fmtBRL(sinal.valor)}</div>
-        <p className="text-sm text-[var(--text-secondary)]">Desconta do total de {fmtBRL(ag.preco)}. {restante ? `Vence em ${restante}.` : 'Vencendo agora.'}</p>
-        {sinal.qrImagem && <img src={sinal.qrImagem} alt="QR Code do Pix do sinal" className="mx-auto w-60 h-60 rounded-xl border border-[var(--border-main)] bg-white p-2" />}
-        {sinal.qrCode && (
-          <div className="space-y-2">
-            <label htmlFor="pix-copia" className="sr-only">Pix copia e cola</label>
-            <textarea id="pix-copia" readOnly value={sinal.qrCode} rows={3} className="w-full text-xs rounded-lg border border-[var(--border-main)] bg-[var(--bg-subtle)] p-2 font-mono" />
-            <Button variant="primary" size="lg" fullWidth icon={Copy} onClick={copiar}>{copiado ? 'Código copiado' : 'Copiar código Pix'}</Button>
-          </div>
-        )}
-        <p className="text-xs text-[var(--text-muted)]">Abra o app do seu banco, escolha Pix copia e cola. A confirmação chega aqui e no seu WhatsApp sozinha.</p>
-        <p className="flex items-center justify-center gap-2 text-xs text-[var(--text-muted)]" role="status"><Loader2 size={12} className="animate-spin" /> Esperando o pagamento</p>
+      <div className="max-w-sm mx-auto space-y-4">
+        <TelaPagamento
+          valor={sinal.valor}
+          rotulo={`Sinal · ${ag.servico}`}
+          detalhe={`${quando}. Desconta do total de ${fmtBRL(ag.preco)}.`}
+          pix={{ copiaECola: sinal.qrCode, qrImagem: sinal.qrImagem, expiraEm: sinal.expiraEm }}
+          cartao={sinal.cartao}
+          rotaCartao={`/publico/agenda/${slug}/sinal/${sinal.token}`}
+          onPago={atualizar}
+        />
+        {restante ? null : <p className="text-xs text-center text-[var(--text-muted)]">O prazo está acabando.</p>}
       </div>
     </div>
   );

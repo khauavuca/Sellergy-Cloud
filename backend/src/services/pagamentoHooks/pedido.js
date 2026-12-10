@@ -12,7 +12,7 @@ const { registrarPagamento, aposPagamento } = require('../../pedidos/pedidoServi
 const { criarNotificacaoTenant } = require('../../utils/notificacoes');
 
 async function aoPagar(cobranca) {
-  const r = await registrarPagamento(cobranca.refId, cobranca.clienteId, { automatico: true, metodoPagamento: 'PIX' });
+  const r = await registrarPagamento(cobranca.refId, cobranca.clienteId, { automatico: true, metodoPagamento: cobranca.metodo === 'PIX' ? 'PIX' : 'CREDITO' });
   if (r.jaPago) {
     await criarNotificacaoTenant(prisma, {
       clienteId: cobranca.clienteId,

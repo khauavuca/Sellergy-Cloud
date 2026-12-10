@@ -46,7 +46,8 @@ roteador.get('/config', async (req, res) => {
     const chavesMascaradas = await chaveDoCliente.chavesMascaradas(req.usuario.clienteId);
     const provedoresComChave = PROVEDORES.filter((p) => chavesMascaradas[p]);
     if (!config) return res.json({ provedor: null, credencialId: null, ativo: false, provedoresComChave, chavesMascaradas });
-    res.json({ ...config, exigeCpfCnpj: exigeCpfCnpj(config.provedor), provedoresComChave, chavesMascaradas });
+    const cartao = await require('../services/pagamentoCartao').opcoesCartao(req.usuario.clienteId).catch(() => null);
+    res.json({ ...config, exigeCpfCnpj: exigeCpfCnpj(config.provedor), provedoresComChave, chavesMascaradas, cartaoNaPagina: cartao?.modo === 'embutido' });
   } catch (e) {
     console.error('[pagamentos/config get]', e);
     res.status(500).json({ erro: 'Erro ao carregar configuracao de pagamento.' });
@@ -57,7 +58,7 @@ roteador.get('/config', async (req, res) => {
 roteador.put('/config', async (req, res) => {
   try {
     const clienteId = req.usuario.clienteId;
-    const { provedor, ativo, chave, segredoWebhook } = req.body || {};
+    const { provedor, ativo, chave, segredoWebhook, chavePublica } = req.body || {};
     let { credencialId } = req.body || {};
 
     if (!PROVEDORES.includes(provedor)) {
@@ -65,14 +66,34 @@ roteador.put('/config', async (req, res) => {
     }
     // Chave colada pelo proprio dono: confere no provedor e grava no cofre.
     let contaProvedor = null;
+    const { chavePublicaValida } = require('../services/pagamentoCartao');
+    const publicaNova = typeof chavePublica === 'string' && chavePublica.trim() ? chavePublica.trim() : null;
+    if (publicaNova && !chavePublicaValida(provedor, publicaNova)) {
+      return res.status(400).json({ erro: provedor === 'PAGARME' ? 'A chave pública do Pagar.me começa com pk_.' : 'A Public Key do Mercado Pago começa com APP_USR-.', campos: ['chavePublica'] });
+    }
+    // Chave publica guardada junto da credencial (mesmo registro do cofre).
+    const credAtual = await prisma.credencial.findFirst({
+      where: { clienteId, tipo: TIPO_CREDENCIAL_POR_PROVEDOR[provedor] }, orderBy: { criadoEm: 'desc' }, select: { id: true },
+    });
+    const dadosAtuais = credAtual
+      ? (await require('../credenciais').carregarCredencialDecifrada({ credencialId: credAtual.id, clienteId }).catch(() => null))?.dados || null
+      : null;
     if (typeof chave === 'string' && chave.trim()) {
       const montado = chaveDoCliente.montarPayload(provedor, chave, segredoWebhook);
       if (montado.erro) return res.status(400).json({ erro: montado.erro, campos: ['chave'] });
+      const publica = publicaNova || dadosAtuais?.publicKey;
+      if (publica) montado.payload.publicKey = publica;
       const teste = await chaveDoCliente.testarChave(provedor, montado.payload);
       if (!teste.ok) return res.status(400).json({ erro: teste.erro, campos: ['chave'] });
       contaProvedor = teste.conta || null;
       credencialId = await chaveDoCliente.gravarChave({
         clienteId, provedor, tipo: montado.tipo, payload: montado.payload, usuarioId: req.usuario.id,
+      });
+    }
+    if (!credencialId && publicaNova && credAtual && dadosAtuais) {
+      // So a chave publica mudou: regrava a credencial existente com ela.
+      credencialId = await chaveDoCliente.gravarChave({
+        clienteId, provedor, tipo: TIPO_CREDENCIAL_POR_PROVEDOR[provedor], payload: { ...dadosAtuais, publicKey: publicaNova }, usuarioId: req.usuario.id,
       });
     }
     if (!credencialId) {

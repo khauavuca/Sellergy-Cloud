@@ -86,6 +86,45 @@ class MercadoPagoAdapter extends ProvedorPagamento {
     };
   }
 
+  /**
+   * Cartao pago na propria pagina: o Card Payment Brick gera o token no
+   * navegador (o numero do cartao nunca passa pelo nosso servidor) e aqui
+   * so cobramos o token. Recusado volta 201 com status rejected (nao e erro).
+   */
+  async cobrarCartao({ valor, descricao, refExterna, token, parcelas = 1, metodoCartao, emissorId, pagador = {}, dispositivoId }) {
+    const headers = this._headers(`card-${refExterna}`);
+    if (dispositivoId) headers['X-meli-session-id'] = String(dispositivoId).slice(0, 200);
+    const req = {
+      url: `${BASE}/v1/payments`,
+      metodo: 'POST',
+      headers,
+      corpo: {
+        transaction_amount: Number(valor),
+        token,
+        description: descricao,
+        installments: parcelas,
+        payment_method_id: metodoCartao,
+        issuer_id: emissorId || undefined,
+        external_reference: refExterna,
+        statement_descriptor: 'SELLERGY',
+        binary_mode: true, // aprova ou recusa na hora (sem "em analise" pendurado)
+        payer: {
+          email: pagador.email,
+          identification: pagador.cpf ? { type: 'CPF', number: pagador.cpf } : undefined,
+        },
+        notification_url: urlNotificacao(refExterna),
+      },
+    };
+    const raw = await this._executar(req, () => ({ id: `mp_card_${refExterna}`, status: 'approved', status_detail: 'accredited', date_approved: new Date().toISOString() }));
+    return {
+      provedorCobrancaId: String(raw.id),
+      status: normalizarStatus(raw.status),
+      pagoEm: raw.date_approved || undefined,
+      motivo: raw.status_detail || null,
+      bruto: { id: raw.id, status: raw.status, status_detail: raw.status_detail },
+    };
+  }
+
   async criarLink({ valor, descricao, refExterna }) {
     const req = {
       url: `${BASE}/checkout/preferences`,

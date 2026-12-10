@@ -94,7 +94,7 @@ async function provedorDoTenant(clienteId) {
  * `leadId` (opcional): cliente final; completa o pagador com nome/telefone/CPF
  * do lead e, se o CPF veio digitado e o lead nao tinha, grava no lead.
  */
-async function criarCobranca({ clienteId, origem = 'AVULSA', refId = null, valor, metodo = 'PIX', descricao, vencimento, pagador, leadId = null, itensPendentes }) {
+async function criarCobranca({ clienteId, origem = 'AVULSA', refId = null, valor, metodo = 'PIX', descricao, vencimento, pagador, leadId = null, itensPendentes, soCartao = false }) {
   const { config, psp } = await provedorDoTenant(clienteId);
 
   // CPF/CNPJ resolvido ANTES de criar a Cobranca: faltando (Asaas), a tela ou
@@ -119,7 +119,7 @@ async function criarCobranca({ clienteId, origem = 'AVULSA', refId = null, valor
   let dto;
   try {
     const params = {
-      valor, descricao: descricao || `Cobranca ${cobranca.id}`, refExterna: cobranca.id, vencimento, pagador: pagadorFinal,
+      valor, descricao: descricao || `Cobranca ${cobranca.id}`, refExterna: cobranca.id, vencimento, pagador: pagadorFinal, soCartao,
     };
     dto = metodo === 'PIX' ? await psp.criarCobrancaPix(params) : await psp.criarLink(params);
   } catch (errPsp) {

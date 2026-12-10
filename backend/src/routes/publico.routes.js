@@ -167,6 +167,56 @@ async function sinalParaTela({ valor, status, expiraEm, qrCode, token }, base64 
   return { valor, status, expiraEm, qrCode: qrCode || null, qrImagem, token };
 }
 
+// Sinal no cartao: o corpo traz so o token do banco; o valor sai do agendamento.
+const limitadorCartao = rateLimit({ windowMs: 15 * 60 * 1000, max: 6, standardHeaders: true, legacyHeaders: false, message: { erro: 'Muitas tentativas. Espere alguns minutos ou pague com Pix.' } });
+
+async function sinalParaPagar(slug, token) {
+  const cliente = await negocioComAgendaOnline(slug);
+  if (!cliente || typeof token !== 'string' || !/^[A-Za-z0-9_-]{10,64}$/.test(token)) return null;
+  const ag = await prisma.agendamento.findFirst({
+    where: { tokenConfirmacao: token, clienteId: cliente.id },
+    select: { id: true, clienteId: true, sinalValor: true, sinalStatus: true, sinalExpiraEm: true, nomeCliente: true, telefoneCliente: true, servico: true, leadId: true },
+  });
+  if (!ag || ag.sinalStatus !== 'PENDENTE') return null;
+  if (ag.sinalExpiraEm && new Date(ag.sinalExpiraEm).getTime() < Date.now()) return null;
+  return ag;
+}
+
+function responderCartao(res, e, onde) {
+  if (e?.status && e.status < 500) return res.status(e.status).json({ erro: e.message, codigo: e.codigo });
+  if (e?.status === 502) return res.status(502).json({ erro: e.message });
+  console.error(`[publico/${onde}]`, e?.message);
+  return res.status(500).json({ erro: 'Não deu pra processar o pagamento. Tente de novo.' });
+}
+
+roteador.post('/agenda/:slug/sinal/:token/cartao', limitadorCartao, async (req, res) => {
+  try {
+    const ag = await sinalParaPagar(req.params.slug, req.params.token);
+    if (!ag) return res.status(409).json({ erro: 'Esse sinal não está esperando pagamento.' });
+    const r = await require('../services/pagamentoCartao').cobrarCartao({
+      clienteId: ag.clienteId, origem: 'AGENDAMENTO', refId: ag.id, valor: ag.sinalValor,
+      descricao: `Sinal · ${ag.servico || 'horário'}`, corpo: req.body || {}, pagadorBase: { nome: ag.nomeCliente },
+    });
+    return res.json(r);
+  } catch (e) {
+    return responderCartao(res, e, 'sinal-cartao');
+  }
+});
+
+roteador.post('/agenda/:slug/sinal/:token/cartao-link', limitadorCartao, async (req, res) => {
+  try {
+    const ag = await sinalParaPagar(req.params.slug, req.params.token);
+    if (!ag) return res.status(409).json({ erro: 'Esse sinal não está esperando pagamento.' });
+    const r = await require('../services/pagamentoCartao').linkCartao({
+      clienteId: ag.clienteId, origem: 'AGENDAMENTO', refId: ag.id, valor: ag.sinalValor,
+      descricao: `Sinal · ${ag.servico || 'horário'}`, pagador: { nome: ag.nomeCliente, telefone: ag.telefoneCliente }, leadId: ag.leadId,
+    });
+    return res.json(r);
+  } catch (e) {
+    return responderCartao(res, e, 'sinal-cartao-link');
+  }
+});
+
 roteador.get('/agenda/:slug/sinal/:token', limitadorLeitura, async (req, res) => {
   try {
     const cliente = await negocioComAgendaOnline(req.params.slug);
@@ -185,7 +235,8 @@ roteador.get('/agenda/:slug/sinal/:token', limitadorLeitura, async (req, res) =>
       valor: ag.sinalValor, status: ag.sinalStatus, expiraEm: ag.sinalExpiraEm,
       qrCode: ag.sinalStatus === 'PENDENTE' ? cob?.qrCode : null, token,
     });
-    res.json({ ...tela, horarioStatus: ag.status, restante: sinal.valorAposSinal({ preco: ag.preco, sinalValor: ag.sinalValor, sinalStatus: ag.sinalStatus }) });
+    const cartao = ag.sinalStatus === 'PENDENTE' ? await require('../services/pagamentoCartao').opcoesCartao(cliente.id).catch(() => null) : null;
+    res.json({ ...tela, cartao, horarioStatus: ag.status, restante: sinal.valorAposSinal({ preco: ag.preco, sinalValor: ag.sinalValor, sinalStatus: ag.sinalStatus }) });
   } catch (e) {
     console.error('[publico/sinal]', e);
     res.status(500).json({ erro: 'Erro ao consultar o pagamento.' });

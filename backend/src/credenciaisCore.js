@@ -48,9 +48,9 @@ const SCHEMA_POR_TIPO = {
   // appSecret: segredo do app DO CLIENTE na Meta; confere a assinatura do
   // webhook (cada cliente usa o proprio app). Ver assinaturaWebhookMeta.js.
   WHATSAPP_CLOUD_TOKEN: { obrigatorios: ['accessToken'], opcionais: ['appSecret'] },
-  MERCADO_PAGO_KEY: { obrigatorios: ['accessToken'], opcionais: ['webhookSecret'] },
+  MERCADO_PAGO_KEY: { obrigatorios: ['accessToken'], opcionais: ['webhookSecret', 'publicKey'] },
   ASAAS_KEY: { obrigatorios: ['apiKey'], opcionais: ['webhookSecret'] },
-  PAGARME_KEY: { obrigatorios: ['secretKey'], opcionais: ['webhookSecret'] },
+  PAGARME_KEY: { obrigatorios: ['secretKey'], opcionais: ['webhookSecret', 'publicKey'] },
   FOCUS_NFE_KEY: { obrigatorios: ['token'], opcionais: [] },
   // clientId + clientSecret (opcionais): o adapter renova o token OAuth sozinho.
   NUVEM_FISCAL_KEY: { obrigatorios: ['accessToken'], opcionais: ['clientId', 'clientSecret'] },

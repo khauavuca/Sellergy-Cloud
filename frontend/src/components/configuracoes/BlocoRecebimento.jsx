@@ -96,6 +96,10 @@ export default function BlocoRecebimento({ toast }) {
   const [erroChave, setErroChave] = useState(null);
   const [mascaras, setMascaras] = useState({});
   const [editando, setEditando] = useState(false);
+  // Chave publica (MP/Pagar.me): libera o cartao dentro da pagina de pagamento.
+  const [chavePublica, setChavePublica] = useState('');
+  const [cartaoNaPagina, setCartaoNaPagina] = useState(false);
+  const [erroPublica, setErroPublica] = useState(null);
 
   useEffect(() => {
     pagamentosService.obterConfig()
@@ -105,6 +109,7 @@ export default function BlocoRecebimento({ toast }) {
         setMascaras(cfg?.chavesMascaradas || {});
         setProvedor(cfg?.provedor || '');
         setAtivo(cfg?.provedor ? !!cfg.ativo : true);
+        setCartaoNaPagina(!!cfg?.cartaoNaPagina);
       })
       .catch(() => {})
       .finally(() => setCarregando(false));
@@ -131,7 +136,9 @@ export default function BlocoRecebimento({ toast }) {
     setErroChave(null);
     setSalvando(true);
     try {
-      const r = await pagamentosService.salvarConfig({ provedor, ativo, chave });
+      setErroPublica(null);
+      const r = await pagamentosService.salvarConfig({ provedor, ativo, chave, chavePublica });
+      if (chavePublica.trim()) { setCartaoNaPagina(true); setChavePublica(''); }
       setSalvo({ provedor: r.provedor, ativo: !!r.ativo });
       if (r.chaveConfigurada) setComChave((l) => (l.includes(provedor) ? l : [...l, provedor]));
       if (r.chaveMascarada) setMascaras((m) => ({ ...m, [provedor]: r.chaveMascarada }));
@@ -141,6 +148,7 @@ export default function BlocoRecebimento({ toast }) {
     } catch (e) {
       const msg = e.response?.data?.erro || 'Não deu pra salvar. Tente de novo.';
       if (e.response?.data?.campos?.includes('chave')) setErroChave(msg);
+      if (e.response?.data?.campos?.includes('chavePublica')) setErroPublica(msg);
       toast.error(msg);
     } finally {
       setSalvando(false);
@@ -288,6 +296,25 @@ export default function BlocoRecebimento({ toast }) {
               <p className="m-0 mt-2 text-xs text-[var(--text-muted)] flex items-center gap-1.5">
                 <Lock size={11} aria-hidden="true" /> Fica cifrada. Depois só o começo e o fim aparecem.
               </p>
+            </div>
+          )}
+
+          {info && (info.id === 'MERCADO_PAGO' || info.id === 'PAGARME') && (temChaveSalva || chave.trim()) && (
+            <div>
+              {titulo(3, 'Cartão na sua página (opcional)')}
+              <p className="m-0 mb-2 text-[13px] text-[var(--text-secondary)]">
+                {cartaoNaPagina
+                  ? 'Ligado: o cliente paga com cartão sem sair da sua loja ou agenda.'
+                  : `Cole a ${info.id === 'PAGARME' ? 'chave pública (começa com pk_)' : 'Public Key (começa com APP_USR-)'} pro cliente pagar com cartão sem sair da sua página. Sem ela, o cartão abre a página do ${info.nome}.`}
+              </p>
+              <Input
+                label={info.id === 'PAGARME' ? 'Chave pública' : 'Public Key'}
+                autoComplete="off"
+                value={chavePublica}
+                onChange={(e) => setChavePublica(e.target.value)}
+                placeholder={cartaoNaPagina ? 'Salva. Cole outra pra trocar.' : info.id === 'PAGARME' ? 'pk_...' : 'APP_USR-...'}
+                error={erroPublica || undefined}
+              />
             </div>
           )}
 

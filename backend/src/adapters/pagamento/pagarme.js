@@ -94,6 +94,44 @@ class PagarmeAdapter extends ProvedorPagamento {
     };
   }
 
+  /**
+   * Cartao pago na propria pagina: o navegador manda o cartao direto pro
+   * Pagar.me (POST /tokens com a chave publica) e aqui so cobramos o token.
+   */
+  async cobrarCartao({ valor, descricao, refExterna, token, parcelas = 1, pagador = {} }) {
+    const centavos = Math.round(Number(valor) * 100);
+    const req = {
+      url: `${BASE}/orders`,
+      metodo: 'POST',
+      headers: this._headers(`card-${refExterna}`),
+      corpo: {
+        code: refExterna,
+        items: [{ amount: centavos, description: descricao, quantity: 1, code: refExterna }],
+        customer: {
+          name: pagador.nome || 'Cliente',
+          email: pagador.email || 'sem-email@sellergy.app',
+          type: 'individual',
+          document: pagador.cpf || undefined,
+          document_type: pagador.cpf ? 'CPF' : undefined,
+        },
+        payments: [{
+          payment_method: 'credit_card',
+          credit_card: { installments: parcelas, statement_descriptor: 'SELLERGY', card_token: token, operation_type: 'auth_and_capture' },
+        }],
+      },
+    };
+    const raw = await this._executar(req, () => ({ id: `or_card_${refExterna}`, status: 'paid', charges: [{ id: `ch_card_${refExterna}`, status: 'paid', paid_at: new Date().toISOString() }] }));
+    const charge = raw.charges?.[0] || {};
+    const tx = charge.last_transaction || {};
+    return {
+      provedorCobrancaId: String(charge.id || raw.id),
+      status: normalizarStatus(charge.status || raw.status),
+      pagoEm: charge.paid_at || undefined,
+      motivo: tx.acquirer_message || tx.gateway_response?.errors?.[0]?.message || null,
+      bruto: { id: raw.id, status: raw.status, charge: charge.id },
+    };
+  }
+
   async criarLink({ valor, descricao, refExterna }) {
     const centavos = Math.round(Number(valor) * 100);
     const req = {

@@ -166,8 +166,8 @@ async function sinalPago(cobranca) {
   await prisma.lancamentoFinanceiro.create({
     data: {
       clienteId: ag.clienteId, leadId: ag.leadId || null,
-      descricao: `Sinal por Pix: ${ag.nomeCliente}${ag.servico ? ` · ${ag.servico}` : ''}`,
-      valor: cobranca.valor, tipo: 'RECEITA', status: 'PAGO', metodoPagamento: 'PIX',
+      descricao: `Sinal por ${cobranca.metodo === 'PIX' ? 'Pix' : 'cartão'}: ${ag.nomeCliente}${ag.servico ? ` · ${ag.servico}` : ''}`,
+      valor: cobranca.valor, tipo: 'RECEITA', status: 'PAGO', metodoPagamento: cobranca.metodo === 'PIX' ? 'PIX' : 'CREDITO',
       dataVencimento: new Date(), dataPagamento: cobranca.pagoEm || new Date(),
     },
   });

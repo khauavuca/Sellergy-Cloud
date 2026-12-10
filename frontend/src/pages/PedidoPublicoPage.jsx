@@ -3,11 +3,12 @@
 // sozinho a cada 15 s ate o pagamento cair.
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { CheckCircle2, Clock, Package, XCircle, Loader2, Copy, ExternalLink, Store, Bike, MessageCircle } from 'lucide-react';
+import { CheckCircle2, Clock, Package, XCircle, Loader2, Store, Bike, MessageCircle } from 'lucide-react';
 import clsx from 'clsx';
 import api from '../services/api';
 import { Button } from '../components/ui';
-import { fmtBRL, fmtQuando, copiarTexto } from '../components/pedidos/util';
+import { fmtBRL, fmtQuando } from '../components/pedidos/util';
+import TelaPagamento from '../components/pagamento/TelaPagamento';
 import VisualPublico from '../components/visual/VisualPublico';
 
 const INTERVALO_MS = 15000;
@@ -25,7 +26,6 @@ export default function PedidoPublicoPage() {
   const [carregando, setCarregando] = useState(true);
   const [naoAchou, setNaoAchou] = useState(false);
   const [erroRede, setErroRede] = useState(false);
-  const [copiado, setCopiado] = useState(false);
 
   const carregar = useCallback(() => api.get(`/publico/loja/pedido/${token}`)
     .then((r) => { setDados(r.data); setErroRede(false); })
@@ -43,12 +43,6 @@ export default function PedidoPublicoPage() {
     return () => clearInterval(t);
   }, [esperando, carregar]);
 
-  const copiar = async () => {
-    if (await copiarTexto(dados.pagamento.pixCopiaECola)) {
-      setCopiado(true);
-      setTimeout(() => setCopiado(false), 2500);
-    }
-  };
 
   if (carregando) {
     return <div className="min-h-screen grid place-items-center bg-[var(--bg-app)]"><Loader2 className="animate-spin text-[var(--text-muted)]" aria-label="Carregando" /></div>;
@@ -93,7 +87,24 @@ export default function PedidoPublicoPage() {
               <p className="text-sm text-[var(--danger-text)]">Se ainda quiser, é só fazer um pedido novo ou chamar a loja no WhatsApp.</p>
             </div>
           </div>
+        ) : pagamento ? (
+          <TelaPagamento
+            valor={pedido.total}
+            rotulo={`Pedido #${pedido.numero}`}
+            pix={{ copiaECola: pagamento.pixCopiaECola, qrImagem: pagamento.qrCodeImagem, expiraEm: pagamento.vencimento }}
+            cartao={pagamento.cartao}
+            rotaCartao={`/publico/loja/pedido/${token}`}
+            onPago={carregar}
+          />
         ) : (
+          <>
+          {pedido.status === 'PAGO' && (
+            <div role="status" className="text-center rounded-3xl border border-[var(--border-main)] bg-[var(--bg-card)] p-6 space-y-2">
+              <span className="w-14 h-14 mx-auto rounded-full bg-[var(--success-soft)] text-[var(--success)] grid place-items-center"><CheckCircle2 size={30} aria-hidden="true" /></span>
+              <h2 className="text-lg font-semibold text-[var(--text-main)]">Pagamento confirmado</h2>
+              <p className="text-sm text-[var(--text-secondary)]">{fmtBRL(pedido.total)}{pedido.pagoEm ? ` · ${fmtQuando(pedido.pagoEm)}` : ''}. {pedido.entrega === 'ENTREGA' ? 'Já estamos separando pra entrega.' : 'Avisamos no WhatsApp quando puder retirar.'}</p>
+            </div>
+          )}
           <ol className="rounded-2xl border border-[var(--border-main)] bg-[var(--bg-card)] p-4 space-y-3" aria-label="Andamento do pedido">
             {PASSOS.map((p, i) => {
               const feito = i < indiceAtual || pedido.status === 'ENTREGUE';
@@ -112,6 +123,7 @@ export default function PedidoPublicoPage() {
               );
             })}
           </ol>
+          </>
         )}
 
         {pedido.status === 'NOVO' && (
@@ -132,30 +144,7 @@ export default function PedidoPublicoPage() {
           </a>
         )}
 
-        {pagamento && (
-          <section className="rounded-2xl border border-[var(--border-main)] bg-[var(--bg-card)] p-4 space-y-3">
-            <h2 className="text-base font-semibold text-[var(--text-main)]">Pague {fmtBRL(pedido.total)}</h2>
-            {pagamento.qrCodeImagem && (
-              <img src={pagamento.qrCodeImagem} alt="QR Code do Pix" className="w-56 h-56 mx-auto rounded-lg bg-white p-2" />
-            )}
-            {pagamento.pixCopiaECola && (
-              <>
-                <p className="text-xs text-[var(--text-muted)] text-center">Abra o app do banco, escolha Pix e leia o QR, ou copie o código.</p>
-                <Button variant="primary" size="lg" fullWidth icon={Copy} onClick={copiar}>{copiado ? 'Copiado!' : 'Copiar Pix copia e cola'}</Button>
-              </>
-            )}
-            {pagamento.link && (
-              <a href={pagamento.link} target="_blank" rel="noopener noreferrer" className="flex items-center justify-center gap-2 min-h-11 rounded-lg border border-[var(--border-strong)] text-sm font-semibold text-[var(--text-main)] bg-[var(--bg-card)]">
-                <ExternalLink size={16} /> {pagamento.pixCopiaECola ? 'Pagar de outro jeito' : 'Abrir página de pagamento'}
-              </a>
-            )}
-            <p className="text-xs text-[var(--text-muted)] text-center" role="status">Assim que o pagamento cair, esta página muda sozinha.</p>
-          </section>
-        )}
 
-        {pedido.status === 'PAGO' && (
-          <p className="text-sm text-[var(--text-secondary)]">Pagamento confirmado! {pedido.entrega === 'ENTREGA' ? 'Já estamos separando para a entrega.' : 'Avisamos no WhatsApp quando puder retirar.'}</p>
-        )}
 
         <section className="rounded-2xl border border-[var(--border-main)] bg-[var(--bg-card)]">
           <ul>

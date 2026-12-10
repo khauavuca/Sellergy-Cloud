@@ -102,6 +102,55 @@ function exigeCpf(cliente) {
   return cliente.configuracaoPagamento?.ativo === true && cliente.configuracaoPagamento.provedor === 'ASAAS';
 }
 
+// Cartao do pedido: o corpo traz so o token do banco (nunca o cartao) e o
+// valor sai do pedido. Limite curto: tentativa de cartao e alvo de teste de
+// cartao roubado.
+const limitadorCartao = rateLimit({ windowMs: 15 * 60 * 1000, max: 6, standardHeaders: true, legacyHeaders: false, message: { erro: 'Muitas tentativas. Espere alguns minutos ou pague com Pix.' } });
+
+async function pedidoParaPagar(token) {
+  if (typeof token !== 'string' || !/^[A-Za-z0-9_-]{16,64}$/.test(token)) return null;
+  const pedido = await prisma.pedido.findUnique({
+    where: { tokenPublico: token },
+    select: { id: true, clienteId: true, numero: true, total: true, status: true, nomeCliente: true, telefone: true },
+  });
+  return pedido && pedido.status === 'AGUARDANDO_PAGAMENTO' ? pedido : null;
+}
+
+function responderCartao(res, e, onde) {
+  if (e?.status && e.status < 500) return res.status(e.status).json({ erro: e.message, codigo: e.codigo });
+  if (e?.status === 502) return res.status(502).json({ erro: e.message });
+  console.error(`[publico/${onde}]`, e?.message);
+  return res.status(500).json({ erro: 'Não deu pra processar o pagamento. Tente de novo.' });
+}
+
+roteador.post('/pedido/:token/cartao', limitadorCartao, async (req, res) => {
+  try {
+    const pedido = await pedidoParaPagar(req.params.token);
+    if (!pedido) return res.status(409).json({ erro: 'Esse pedido não está esperando pagamento.' });
+    const r = await require('../services/pagamentoCartao').cobrarCartao({
+      clienteId: pedido.clienteId, origem: 'PEDIDO', refId: pedido.id, valor: pedido.total,
+      descricao: `Pedido #${pedido.numero}`, corpo: req.body || {}, pagadorBase: { nome: pedido.nomeCliente },
+    });
+    return res.json(r);
+  } catch (e) {
+    return responderCartao(res, e, 'pedido-cartao');
+  }
+});
+
+roteador.post('/pedido/:token/cartao-link', limitadorCartao, async (req, res) => {
+  try {
+    const pedido = await pedidoParaPagar(req.params.token);
+    if (!pedido) return res.status(409).json({ erro: 'Esse pedido não está esperando pagamento.' });
+    const r = await require('../services/pagamentoCartao').linkCartao({
+      clienteId: pedido.clienteId, origem: 'PEDIDO', refId: pedido.id, valor: pedido.total,
+      descricao: `Pedido #${pedido.numero}`, pagador: { nome: pedido.nomeCliente, telefone: pedido.telefone },
+    });
+    return res.json(r);
+  } catch (e) {
+    return responderCartao(res, e, 'pedido-cartao-link');
+  }
+});
+
 roteador.get('/pedido/:token', limitadorLeitura, async (req, res) => {
   try {
     const token = req.params.token;
@@ -133,6 +182,7 @@ roteador.get('/pedido/:token', limitadorLeitura, async (req, res) => {
           qrCodeImagem: cob.qrCode ? await QRCode.toDataURL(cob.qrCode, { margin: 1, width: 280 }).catch(() => null) : null,
           link: cob.linkUrl || pedido.linkPagamento || null,
           vencimento: cob.vencimento,
+          cartao: await require('../services/pagamentoCartao').opcoesCartao(pedido.clienteId).catch(() => null),
         };
       }
     }

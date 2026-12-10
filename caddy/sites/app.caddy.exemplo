@@ -4,7 +4,7 @@
 {$APP_DOMINIO} {
 	import seguranca
 	header {
-		Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https://{$MIDIA_DOMINIO} https://{$API_DOMINIO}; media-src 'self' blob: https://{$API_DOMINIO}; connect-src 'self' https://{$API_DOMINIO} wss://{$API_DOMINIO} https://{$MIDIA_DOMINIO}; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests"
+		Content-Security-Policy "default-src 'self'; script-src 'self' https://sdk.mercadopago.com https://www.mercadopago.com https://http2.mlstatic.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https://{$MIDIA_DOMINIO} https://{$API_DOMINIO}; media-src 'self' blob: https://{$API_DOMINIO}; connect-src 'self' https://api.mercadopago.com https://api.mercadolibre.com https://*.mercadopago.com https://*.mlstatic.com https://api.pagar.me https://{$API_DOMINIO} wss://{$API_DOMINIO} https://{$MIDIA_DOMINIO}; worker-src 'self' blob:; manifest-src 'self'; frame-src https://*.mercadopago.com https://*.mercadolibre.com https://*.mercadolivre.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests"
 	}
 	request_body {
 		max_size 1MB
