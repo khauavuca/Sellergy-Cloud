@@ -707,6 +707,12 @@ model VariacaoProduto {
   estoqueMinimo Int?     @default(0)
   estoqueIdeal  Int?     @default(0)
   localizacao   String?
+  // Envio por transportadora: peso COM embalagem (g) e medidas (cm). Sem eles
+  // vale o "pacote padrao" da loja (ConfiguracaoCatalogo.envioConfig).
+  pesoGramas    Int?
+  alturaCm      Float?
+  larguraCm     Float?
+  comprimentoCm Float?
   // Duracao em minutos — so faz sentido pra produtos do tipo SERVICO (ex.:
   // "Corte de cabelo: 30min"). Usado pela Agenda pra pre-preencher e
   // calcular conflito de horario. Null pra produtos fisicos.
@@ -1346,6 +1352,10 @@ model ConfiguracaoCatalogo {
   freteRegioes      Json?
   // Frete gratis quando os produtos somam pelo menos isso (vale pra toda entrega).
   freteGratisAcima  Float?
+  // Transportadoras (Melhor Envio): { servicos:[id], pacotePadrao:{pesoGramas,alturaCm,larguraCm,comprimentoCm},
+  // diasPostagem, declararValor, remetente:{nome,documento,telefone,email,cep,rua,numero,complemento,bairro,cidade,uf} }.
+  // Ver frete/envioConfig.js. O token da conta fica em IntegracaoFrete (cifrado).
+  envioConfig       Json?
   pedidoMinimo      Float?
   // Pedido da loja ja sai com o Pix (sem a equipe aceitar). So vale com
   // recebimento conectado; se a cobranca falhar, cai no aceite manual.
@@ -2132,6 +2142,69 @@ model Pedido {
   @@unique([clienteId, numero])
   @@index([clienteId, status])
   @@map("pedidos")
+}
+
+// ---------- Envio por transportadora ----------
+// Conta do LOJISTA no agregador de frete (OAuth2). Os tokens ficam cifrados
+// com chave derivada por tenant (cripto/cofre.js) e nunca saem pela API.
+model IntegracaoFrete {
+  id             String   @id @default(uuid())
+  clienteId      String
+  provedor       String   @default("MELHOR_ENVIO")
+  dadosCifrados  Bytes    // { accessToken, refreshToken }
+  iv             Bytes
+  tag            Bytes
+  versaoChave    Int      @default(1)
+  expiraEm       DateTime // validade do access token
+  status         String   @default("ATIVA") // ATIVA | RECONECTAR
+  contaNome      String?
+  contaEmail     String?
+  conectadoPorId String?
+  criadoEm       DateTime @default(now())
+  atualizadoEm   DateTime @updatedAt
+
+  @@unique([clienteId, provedor])
+  @@map("integracoes_frete")
+}
+
+// Caminho fisico do pedido enviado por transportadora (1 por pedido). O
+// Pedido.status cuida do dinheiro; este, do pacote.
+model Envio {
+  id                String    @id @default(uuid())
+  clienteId         String
+  pedidoId          String    @unique
+  provedor          String    @default("MELHOR_ENVIO")
+  servicoId         Int
+  servicoNome       String
+  transportadora    String
+  transportadoraId  Int?
+  // O que o cliente pagou de frete e quanto a etiqueta custava na cotacao.
+  valorCobrado      Float
+  custoCotado       Float
+  // Quanto a etiqueta custou de verdade (saiu do saldo do lojista).
+  custoEtiqueta     Float?
+  prazoDias         Int?
+  volumes           Json      // [{ pesoKg, alturaCm, larguraCm, comprimentoCm }]
+  // A_ETIQUETAR | COMPRANDO | ERRO_COMPRA | ETIQUETA_PRONTA | POSTADO | EM_TRANSITO | ENTREGUE | PROBLEMA | CANCELADO
+  status            String    @default("A_ETIQUETAR")
+  idExterno         String?
+  protocolo         String?
+  rastreio          String?
+  erro              String?
+  eventos           Json?     // [{ quando, evento }]
+  despesaId         String?
+  compradoEm        DateTime?
+  impressoEm        DateTime?
+  impressoes        Int       @default(0)
+  postadoEm         DateTime?
+  entregueEm        DateTime?
+  canceladoEm       DateTime?
+  criadoEm          DateTime  @default(now())
+  atualizadoEm      DateTime  @updatedAt
+
+  @@unique([provedor, idExterno])
+  @@index([clienteId, status])
+  @@map("envios")
 }
 
 // ---------- Conta de recebimento (subconta Asaas aberta pela plataforma) ----------

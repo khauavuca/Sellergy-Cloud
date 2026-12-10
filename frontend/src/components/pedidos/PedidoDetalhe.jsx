@@ -2,12 +2,13 @@
 // Vai na coluna da direita (tela larga) ou na gaveta (tela estreita).
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Send, Wallet, XCircle, Truck, Store, RotateCw, Copy, Loader2, AlertCircle, CheckCircle2, MessageCircle, X } from 'lucide-react';
+import { Send, Wallet, XCircle, Truck, Store, RotateCw, Copy, Loader2, AlertCircle, CheckCircle2, MessageCircle, X, Printer, FileText, Tag, ExternalLink } from 'lucide-react';
 import clsx from 'clsx';
 import api from '../../services/api';
 import { Badge, Button, IconButton, Select, useToast } from '../ui';
 import ConfirmarAcao from '../conta/ConfirmarAcao';
-import { fmtBRL, fmtQuando, STATUS_PEDIDO, mascaraTelefone, erroDaApi, copiarTexto } from './util';
+import { fmtBRL, fmtQuando, STATUS_PEDIDO, STATUS_ENVIO, mascaraTelefone, erroDaApi, copiarTexto } from './util';
+import LogoTransportadora from './LogoTransportadora';
 
 const METODOS = [
   { value: 'DINHEIRO', label: 'Dinheiro' },
@@ -22,6 +23,16 @@ const PROXIMO_PASSO = {
   NOVO: 'Aceitar o pedido',
   AGUARDANDO_PAGAMENTO: 'Esperar o pagamento cair',
   PAGO: 'Separar e entregar (ou aguardar a retirada)',
+};
+
+const PROXIMO_ENVIO = {
+  A_ETIQUETAR: 'Comprar e imprimir a etiqueta',
+  ERRO_COMPRA: 'Resolver a compra da etiqueta',
+  COMPRANDO: 'Aguardar a etiqueta',
+  ETIQUETA_PRONTA: 'Imprimir, colar e postar o pacote',
+  POSTADO: 'A transportadora entrega e avisa por aqui',
+  EM_TRANSITO: 'A transportadora entrega e avisa por aqui',
+  PROBLEMA: 'Ver o rastreio e falar com a transportadora',
 };
 
 const iniciais = (nome) => String(nome || '').trim().split(/\s+/).slice(0, 2).map((x) => x[0]).join('').toUpperCase();
@@ -42,6 +53,8 @@ export default function PedidoDetalhe({ pedidoId, podeEditar, onMudou, onFechar 
   const [acao, setAcao] = useState(null);
   const [modal, setModal] = useState(null);
   const [metodo, setMetodo] = useState('DINHEIRO');
+  // Frete que ficou mais caro que na cotacao: o lojista ve o valor novo antes de comprar.
+  const [custoNovo, setCustoNovo] = useState(null);
 
   const carregar = () => api.get(`/pedidos/${pedidoId}`)
     .then((r) => { setPedido(r.data); setErro(null); })
@@ -74,6 +87,58 @@ export default function PedidoDetalhe({ pedidoId, podeEditar, onMudou, onFechar 
     }
   };
 
+  // Compra a etiqueta com o saldo do lojista no Melhor Envio.
+  const comprarEtiqueta = async (custoConfirmado) => {
+    setAcao('etiqueta');
+    try {
+      await api.post(`/pedidos/${pedidoId}/envio/comprar`, custoConfirmado ? { custoConfirmado } : {});
+      toast.success('Etiqueta pronta. Já pode imprimir.');
+      setCustoNovo(null);
+      await carregar();
+      onMudou?.();
+      return true;
+    } catch (e) {
+      const d = e.response?.data;
+      if (d?.codigo === 'PRECO_MUDOU' && d.custoAtual > 0) { setCustoNovo(d.custoAtual); setModal('etiqueta'); return false; }
+      toast.error(erroDaApi(e, 'Não deu pra comprar a etiqueta agora.'));
+      await carregar();
+      onMudou?.();
+      return true;
+    } finally {
+      setAcao(null);
+    }
+  };
+
+  // Abre o PDF (etiqueta ou declaracao) numa aba pra imprimir. O arquivo vem
+  // pela API, com a sessao: nao existe link publico da etiqueta.
+  const imprimir = async (doc) => {
+    // Aba aberta no clique (antes do await), senao o navegador bloqueia.
+    const aba = window.open('', '_blank');
+    setAcao(doc === 'dace' ? 'dace' : 'imprimir');
+    try {
+      const r = await api.get(`/pedidos/${pedidoId}/envio/etiqueta`, { params: doc === 'dace' ? { doc: 'dace' } : {}, responseType: 'blob' });
+      let destino;
+      if (String(r.data.type || '').includes('json')) {
+        // Sem arquivo: o servidor devolve a pagina de impressao do Melhor Envio.
+        const link = JSON.parse(await r.data.text()).link;
+        if (!/^https:\/\/([a-z0-9-]+\.)?melhorenvio\.com\.br\//.test(String(link))) throw new Error('link');
+        destino = link;
+      } else {
+        destino = URL.createObjectURL(new Blob([r.data], { type: 'application/pdf' }));
+        setTimeout(() => URL.revokeObjectURL(destino), 5 * 60 * 1000);
+      }
+      if (aba) aba.location.href = destino; else window.location.assign(destino);
+      if (doc !== 'dace') carregar();
+    } catch (e) {
+      aba?.close();
+      let msg = 'Não deu pra abrir a etiqueta agora. Tente de novo.';
+      try { msg = JSON.parse(await e.response.data.text()).erro || msg; } catch { /* mensagem padrao */ }
+      toast.error(msg);
+    } finally {
+      setAcao(null);
+    }
+  };
+
   const botaoFechar = onFechar && (
     <IconButton icon={X} size="sm" ariaLabel="Fechar pedido" onClick={onFechar} />
   );
@@ -89,16 +154,23 @@ export default function PedidoDetalhe({ pedidoId, podeEditar, onMudou, onFechar 
   if (!pedido) return <div className="p-10 grid place-items-center"><Loader2 className="animate-spin text-[var(--text-muted)]" aria-label="Carregando" /></div>;
 
   const st = STATUS_PEDIDO[pedido.status] || STATUS_PEDIDO.NOVO;
+  const envio = pedido.envio || null;
+  const stEnvio = envio ? STATUS_ENVIO[envio.status] || STATUS_ENVIO.A_ETIQUETAR : null;
+  const custoEnvio = envio ? (envio.custoEtiqueta ?? envio.custoCotado) : 0;
+  const temEtiqueta = envio && ['ETIQUETA_PRONTA', 'POSTADO', 'EM_TRANSITO', 'PROBLEMA', 'ENTREGUE'].includes(envio.status);
+  const podeComprar = envio && pedido.status === 'PAGO' && ['A_ETIQUETAR', 'ERRO_COMPRA'].includes(envio.status);
   const telDigitos = String(pedido.telefone || '').replace(/\D/g, '');
   const wa = telDigitos ? `https://wa.me/${telDigitos.length <= 11 ? `55${telDigitos}` : telDigitos}` : null;
   const historico = [
     { quando: pedido.criadoEm, texto: `Pedido ${ORIGEM_HIST[pedido.origem] || 'criado'}`, cor: 'var(--info)' },
     pedido.cobranca ? { quando: pedido.cobranca.criadoEm, texto: `Cobrança ${pedido.cobranca.metodo === 'PIX' ? 'Pix' : 'por link'} enviada`, cor: 'var(--warning)' } : null,
+    envio?.compradoEm ? { quando: envio.compradoEm, texto: `Etiqueta comprada (${envio.transportadora} ${envio.servicoNome})`, cor: 'var(--info)' } : null,
+    envio?.postadoEm ? { quando: envio.postadoEm, texto: `Postado${envio.rastreio ? ` · ${envio.rastreio}` : ''}`, cor: 'var(--info)' } : null,
     pedido.pagoEm ? { quando: pedido.pagoEm, texto: pedido.venda ? `Pago${pedido.venda.metodoPagamento ? ` (${pedido.venda.metodoPagamento.toLowerCase()})` : ''} · venda #${pedido.venda.numero}` : 'Pago', cor: 'var(--success)' } : null,
-    pedido.entregueEm ? { quando: pedido.entregueEm, texto: pedido.entrega === 'ENTREGA' ? 'Saiu pra entrega' : 'Retirado', cor: 'var(--text-secondary)' } : null,
+    pedido.entregueEm ? { quando: pedido.entregueEm, texto: envio ? 'Entregue' : pedido.entrega === 'ENTREGA' ? 'Saiu pra entrega' : 'Retirado', cor: 'var(--text-secondary)' } : null,
     pedido.canceladoEm ? { quando: pedido.canceladoEm, texto: 'Cancelado', cor: 'var(--danger)' } : null,
-    PROXIMO_PASSO[pedido.status] ? { quando: null, texto: PROXIMO_PASSO[pedido.status], pendente: true } : null,
-  ].filter(Boolean);
+    PROXIMO_PASSO[pedido.status] ? { quando: null, texto: (pedido.status === 'PAGO' && envio && PROXIMO_ENVIO[envio.status]) || PROXIMO_PASSO[pedido.status], pendente: true } : null,
+  ].filter(Boolean).sort((a, b) => (a.pendente ? 1 : b.pendente ? -1 : new Date(a.quando) - new Date(b.quando)));
   const comoPagou = pedido.venda?.metodoPagamento
     ? ROTULO_METODO[pedido.venda.metodoPagamento] || pedido.venda.metodoPagamento.toLowerCase()
     : pedido.cobranca
@@ -154,6 +226,45 @@ export default function PedidoDetalhe({ pedidoId, podeEditar, onMudou, onFechar 
         valor={fmtBRL(pedido.frete)}
       />
       <Linha forte rotulo="Total" valor={fmtBRL(pedido.total)} />
+
+      {envio && (
+        <section aria-label="Envio" className="mx-4 mt-3 rounded-xl border border-[var(--border-main)] overflow-hidden">
+          <div className="flex items-center gap-3 px-3 py-2.5 bg-[var(--bg-subtle)]">
+            <LogoTransportadora logo={envio.logo} nome={envio.transportadora} />
+            <div className="flex-1 min-w-0">
+              <div className="text-[13px] font-semibold text-[var(--text-main)] truncate">{envio.transportadora} · {envio.servicoNome}</div>
+              {envio.prazoDias ? <div className="text-xs text-[var(--text-muted)]">Prazo de até {envio.prazoDias} {envio.prazoDias === 1 ? 'dia útil' : 'dias úteis'}</div> : null}
+            </div>
+            {pedido.status !== 'NOVO' && pedido.status !== 'AGUARDANDO_PAGAMENTO' && pedido.status !== 'CANCELADO' && <Badge variant={stEnvio.variante}>{stEnvio.rotulo}</Badge>}
+          </div>
+          <dl className="m-0 grid grid-cols-2 text-[13px]">
+            <div className="px-3 py-2 border-t border-[var(--border-subtle)]">
+              <dt className="text-xs text-[var(--text-muted)]">Cliente pagou de frete</dt>
+              <dd className="m-0 font-semibold tabular-nums text-[var(--text-main)]">{envio.valorCobrado > 0 ? fmtBRL(envio.valorCobrado) : 'Grátis'}</dd>
+            </div>
+            <div className="px-3 py-2 border-t border-l border-[var(--border-subtle)]">
+              <dt className="text-xs text-[var(--text-muted)]">{envio.custoEtiqueta != null ? 'Etiqueta custou' : 'Etiqueta custa (cotação)'}</dt>
+              <dd className="m-0 font-semibold tabular-nums text-[var(--text-main)]">{fmtBRL(custoEnvio)}</dd>
+            </div>
+          </dl>
+          {custoEnvio > envio.valorCobrado + 0.009 && (
+            <p className="m-0 px-3 py-2 border-t border-[var(--border-subtle)] text-xs text-[var(--warning-text)] bg-[var(--warning-soft)]">
+              A etiqueta custa {fmtBRL(custoEnvio - envio.valorCobrado)} a mais do que o cliente pagou de frete. A diferença fica por conta da loja.
+            </p>
+          )}
+          {envio.rastreio && (
+            <div className="flex items-center gap-2 px-3 py-2 border-t border-[var(--border-subtle)] text-[13px]">
+              <span className="text-[var(--text-muted)]">Rastreio</span>
+              <span className="font-semibold tabular-nums text-[var(--text-main)]">{envio.rastreio}</span>
+              <button type="button" className="ml-auto min-h-9 px-2 rounded-lg text-xs font-semibold text-[var(--text-main)] hover:bg-[var(--bg-subtle)]" onClick={async () => (await copiarTexto(envio.rastreio)) && toast.success('Código copiado.')}>Copiar</button>
+              {envio.linkRastreio && <a href={envio.linkRastreio} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 min-h-9 px-2 rounded-lg text-xs font-semibold text-[var(--text-main)] hover:bg-[var(--bg-subtle)]"><ExternalLink size={13} aria-hidden="true" />Acompanhar</a>}
+            </div>
+          )}
+          {envio.erro && envio.status === 'ERRO_COMPRA' && (
+            <p role="alert" className="m-0 px-3 py-2 border-t border-[var(--border-subtle)] text-xs text-[var(--danger-text)] bg-[var(--danger-soft)]">{envio.erro}</p>
+          )}
+        </section>
+      )}
       <Linha muted rotulo="Como pagou" valor={<span className="font-medium">{comoPagou}</span>} />
 
       {pedido.observacao && (
@@ -178,7 +289,7 @@ export default function PedidoDetalhe({ pedidoId, podeEditar, onMudou, onFechar 
         ))}
       </ol>
 
-      {(podeEditar && ['NOVO', 'AGUARDANDO_PAGAMENTO', 'PAGO'].includes(pedido.status)) || pedido.venda ? (
+      {(podeEditar && ['NOVO', 'AGUARDANDO_PAGAMENTO', 'PAGO'].includes(pedido.status)) || pedido.venda || temEtiqueta ? (
         <div className="flex flex-col gap-2 p-4 border-t border-[var(--border-subtle)]">
           {podeEditar && pedido.status === 'NOVO' && (
             <>
@@ -199,9 +310,35 @@ export default function PedidoDetalhe({ pedidoId, podeEditar, onMudou, onFechar 
               <Button fullWidth variant="danger-soft" icon={XCircle} disabled={ocupado} onClick={() => setModal('cancelar')}>Cancelar pedido</Button>
             </>
           )}
-          {podeEditar && pedido.status === 'PAGO' && (
-            <Button fullWidth icon={pedido.entrega === 'ENTREGA' ? Truck : Store} loading={acao === 'entregar'} disabled={ocupado} onClick={() => executar('entregar', 'entregar', null, 'Cliente avisado.')}>
-              {pedido.entrega === 'ENTREGA' ? 'Saiu pra entrega e avisar cliente' : 'Marcar como retirado'}
+          {podeEditar && podeComprar && (
+            <>
+              <Button fullWidth icon={Tag} loading={acao === 'etiqueta'} disabled={ocupado} onClick={() => { setCustoNovo(null); setModal('etiqueta'); }}>
+                {envio.status === 'ERRO_COMPRA' ? 'Tentar comprar a etiqueta de novo' : `Comprar etiqueta · ${fmtBRL(envio.custoCotado)}`}
+              </Button>
+              <p className="m-0 text-xs text-[var(--text-muted)]">Sai do saldo da sua conta no Melhor Envio.</p>
+            </>
+          )}
+          {envio && envio.status === 'COMPRANDO' && <p className="m-0 text-xs text-[var(--text-muted)]">Comprando a etiqueta… Atualize em instantes.</p>}
+          {temEtiqueta && (
+            <>
+              <Button fullWidth icon={Printer} loading={acao === 'imprimir'} disabled={ocupado} onClick={() => imprimir('etiqueta')}>
+                {envio.impressoes > 0 ? 'Imprimir a etiqueta de novo' : 'Imprimir etiqueta'}
+              </Button>
+              <div className="grid grid-cols-2 gap-2">
+                <Button variant="secondary" size="sm" icon={FileText} loading={acao === 'dace'} disabled={ocupado} onClick={() => imprimir('dace')}>Declaração de conteúdo</Button>
+                {podeEditar && envio.status === 'ETIQUETA_PRONTA'
+                  ? <Button variant="danger-soft" size="sm" icon={XCircle} disabled={ocupado} onClick={() => setModal('cancelar-etiqueta')}>Cancelar etiqueta</Button>
+                  : <span />}
+              </div>
+              <p className="m-0 text-xs text-[var(--text-muted)]">
+                {envio.impressoes > 0 ? 'É a mesma etiqueta: reimprimir não cobra de novo. Cole em um pacote só. ' : ''}
+                O tamanho (10x15 térmica ou A4) é o que está escolhido na sua conta do Melhor Envio.
+              </p>
+            </>
+          )}
+          {podeEditar && pedido.status === 'PAGO' && (!envio || temEtiqueta) && (
+            <Button fullWidth variant={envio ? 'secondary' : 'primary'} icon={pedido.entrega === 'ENTREGA' ? Truck : Store} loading={acao === 'entregar'} disabled={ocupado} onClick={() => executar('entregar', 'entregar', null, 'Cliente avisado.')}>
+              {envio ? 'Marcar como entregue' : pedido.entrega === 'ENTREGA' ? 'Saiu pra entrega e avisar cliente' : 'Marcar como retirado'}
             </Button>
           )}
           {pedido.venda && (
@@ -227,6 +364,45 @@ export default function PedidoDetalhe({ pedidoId, podeEditar, onMudou, onFechar 
       >
         <p className="text-sm text-[var(--text-secondary)] mb-3">Use quando o cliente pagou fora do link (dinheiro na retirada, por exemplo). A venda entra no caixa e o estoque baixa.</p>
         <Select label="Como pagou" aria-label="Como pagou" value={metodo} onChange={(e) => setMetodo(e.target.value)} options={METODOS} placeholder="" />
+      </ConfirmarAcao>
+
+      <ConfirmarAcao
+        isOpen={modal === 'etiqueta'}
+        onClose={() => { setModal(null); setCustoNovo(null); }}
+        titulo={`Comprar a etiqueta do pedido #${pedido.numero}`}
+        rotuloConfirmar={`Comprar por ${fmtBRL(custoNovo ?? envio?.custoCotado ?? 0)}`}
+        variante="primary"
+        onConfirmar={async () => {
+          const fechar = await comprarEtiqueta(custoNovo);
+          if (fechar) setModal(null);
+          return fechar;
+        }}
+      >
+        {envio && (
+          <div className="space-y-2 text-sm text-[var(--text-secondary)]">
+            {custoNovo != null && (
+              <p role="alert" className="m-0 px-3 py-2 rounded-lg bg-[var(--warning-soft)] text-[var(--warning-text)]">
+                O frete mudou desde a cotação: era {fmtBRL(envio.custoCotado)} e agora é <b>{fmtBRL(custoNovo)}</b>. O cliente pagou {envio.valorCobrado > 0 ? fmtBRL(envio.valorCobrado) : 'frete grátis'}.
+              </p>
+            )}
+            <p className="m-0"><b className="text-[var(--text-main)]">{envio.transportadora} · {envio.servicoNome}</b> pra {pedido.nomeCliente}.</p>
+            <p className="m-0">O valor sai do saldo da sua conta no Melhor Envio e entra como despesa no financeiro. Dá pra cancelar a etiqueta antes de postar.</p>
+          </div>
+        )}
+      </ConfirmarAcao>
+
+      <ConfirmarAcao
+        isOpen={modal === 'cancelar-etiqueta'}
+        onClose={() => setModal(null)}
+        titulo={`Cancelar a etiqueta do pedido #${pedido.numero}`}
+        rotuloConfirmar="Cancelar etiqueta"
+        onConfirmar={async () => {
+          const ok = await executar('cancelar-etiqueta', 'envio/cancelar', null, 'Etiqueta cancelada. O valor volta pro seu saldo no Melhor Envio.');
+          if (ok) setModal(null);
+          return ok;
+        }}
+      >
+        <p className="text-sm text-[var(--text-secondary)]">Use se o pacote ainda não foi postado. O pedido continua pago e você pode comprar outra etiqueta depois. Não cole a etiqueta cancelada em nenhum pacote.</p>
       </ConfirmarAcao>
 
       <ConfirmarAcao

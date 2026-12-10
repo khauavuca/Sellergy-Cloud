@@ -56,6 +56,7 @@ const PacotesPage = lazy(() => import('./pages/PacotesPage'));
 const ComissoesPage = lazy(() => import('./pages/ComissoesPage'));
 const EncaixeRespostaPage = lazy(() => import('./pages/EncaixeRespostaPage'));
 const PedidosPage = lazy(() => import('./pages/PedidosPage'));
+const MelhorEnvioRetornoPage = lazy(() => import('./pages/MelhorEnvioRetornoPage'));
 const LojaPage = lazy(() => import('./pages/LojaPage'));
 const PedidoPublicoPage = lazy(() => import('./pages/PedidoPublicoPage'));
 const MinhaContaPage = lazy(() => import('./pages/MinhaContaPage'));
@@ -278,6 +279,7 @@ export default function App() {
             <Route path="/app/pacotes" element={<PacotesPage />} />
             <Route path="/app/comissoes" element={<ComissoesPage />} />
             <Route path="/app/pedidos" element={<PedidosPage />} />
+            <Route path="/app/pedidos/melhor-envio" element={<MelhorEnvioRetornoPage />} />
             <Route path="/app/recebimentos" element={<Navigate to="/app/configuracoes?secao=recebimento" replace />} />
             <Route path="/app/importar" element={<ImportarPage />} />
             <Route path="/app/fiscal/ativar" element={<AssistenteFiscalPage />} />

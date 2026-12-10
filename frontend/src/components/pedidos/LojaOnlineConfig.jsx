@@ -8,6 +8,7 @@ import { Button, Card, Input, useToast } from '../ui';
 import { erroDaApi, copiarTexto } from './util';
 import AvisoNomeLoja from '../configuracoes/AvisoNomeLoja';
 import FreteConfig from './FreteConfig';
+import TransportadorasConfig from './TransportadorasConfig';
 import { slugDoNome } from '../../utils/slug';
 
 // Interruptor com area de toque de 44 px (o Switch do design system tem 24 px).
@@ -169,6 +170,8 @@ export default function LojaOnlineConfig({ podeEditar }) {
       </Card>
 
       <FreteConfig key={JSON.stringify([loja.freteModo, loja.freteFaixas, loja.origemEntrega, loja.freteEntrega, loja.aceitaEntrega, loja.freteRegioes, loja.freteGratisAcima])} loja={loja} salvar={salvar} salvando={salvando} podeEditar={podeEditar} />
+
+      <TransportadorasConfig loja={loja} podeEditar={podeEditar} />
 
       <Card padding="md">
         <h2 className="text-base font-semibold text-[var(--text-main)]">Link da loja</h2>

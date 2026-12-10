@@ -217,6 +217,7 @@ app.use('/encaixe', require('./routes/encaixe.routes'));
 app.use('/pacotes', require('./routes/pacotes.routes'));
 app.use('/comissoes', require('./routes/comissoes.routes'));
 app.use('/pedidos', require('./routes/pedidos.routes'));
+app.use('/frete', require('./routes/frete.routes'));
 app.use('/conta-recebimento', require('./routes/contaRecebimento.routes'));
 app.use('/importacao', require('./routes/importacao.routes'));
 app.use('/convites', require('./routes/convites.routes'));

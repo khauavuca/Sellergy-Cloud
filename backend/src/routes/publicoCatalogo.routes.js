@@ -25,6 +25,9 @@ const { ErroPedido, nomeDaVariacao } = require('../pedidos/regras');
 const { aparenciaPublica } = require('../conta/aparencia');
 const { consultarPresente } = require('../services/campanhaPresente');
 const { cotarEntrega, cotaPeloEndereco } = require('../pedidos/frete');
+const { cotarTransportadoras, transportadoraDisponivel, opcaoPublica } = require('../frete/cotacao');
+const { logoDaTransportadora } = require('../frete/servicos');
+const { normalizarItens } = require('../pedidos/regras');
 
 const roteador = express.Router();
 
@@ -32,6 +35,13 @@ const limitadorLeitura = rateLimit({ windowMs: 60 * 1000, max: 60, standardHeade
 const limitadorEscrita = rateLimit({
   windowMs: 60 * 60 * 1000, max: 10, standardHeaders: true, legacyHeaders: false,
   message: { erro: 'Muitos pedidos seguidos. Tente de novo mais tarde.' },
+});
+
+// Cotacao de frete: o cliente troca de endereco e de sacola algumas vezes antes
+// de fechar. Limite proprio (a escrita de pedidos e bem mais apertada).
+const limitadorCotacao = rateLimit({
+  windowMs: 10 * 60 * 1000, max: 40, standardHeaders: true, legacyHeaders: false,
+  message: { erro: 'Muitas cotações seguidas. Tente de novo em alguns minutos.' },
 });
 
 const LIMITE_QTD_VITRINE = 20;
@@ -218,6 +228,14 @@ roteador.get('/pedido/:token', limitadorLeitura, async (req, res) => {
       pagamento.podeGerarPix = true;
     }
 
+    // Envio por transportadora: o cliente ve quem leva, o prazo e o rastreio.
+    const envio = pedido.entrega === 'ENTREGA'
+      ? await prisma.envio.findFirst({
+        where: { pedidoId: pedido.id, clienteId: pedido.clienteId },
+        select: { status: true, servicoNome: true, transportadora: true, transportadoraId: true, prazoDias: true, rastreio: true, postadoEm: true },
+      })
+      : null;
+
     // Botao "mandar no WhatsApp da loja" (mensagem pronta com o pedido).
     const numeroZap = pedido.status === 'CANCELADO' ? null : await whatsappDoNegocio(pedido.clienteId).catch(() => null);
     res.json({
@@ -243,6 +261,12 @@ roteador.get('/pedido/:token', limitadorLeitura, async (req, res) => {
         pagoEm: pedido.pagoEm,
         entregueEm: pedido.entregueEm,
         canceladoEm: pedido.canceladoEm,
+        envio: envio ? {
+          transportadora: envio.transportadora, servico: envio.servicoNome, prazoDias: envio.prazoDias,
+          logo: envio.transportadoraId ? `/publico/loja/logo-transportadora/${envio.transportadoraId}` : null,
+          postado: Boolean(envio.postadoEm), entregue: envio.status === 'ENTREGUE',
+          rastreio: envio.rastreio, linkRastreio: require('../frete/envioService').linkRastreio(envio.rastreio),
+        } : null,
       },
       pagamento,
       pagaNaLoja,
@@ -317,6 +341,8 @@ roteador.get('/:slug', limitadorLeitura, async (req, res) => {
         cotaPeloEndereco: Boolean(config.aceitaEntrega && cotaPeloEndereco(config)),
         cidadeLoja: config.aceitaEntrega && config.freteRegioes?.ativo ? { cidade: config.freteRegioes.cidade, uf: config.freteRegioes.uf } : null,
         freteGratisAcima: config.aceitaEntrega && Number(config.freteGratisAcima) > 0 ? Number(config.freteGratisAcima) : null,
+        // Transportadoras ligadas: o checkout cota pelo CEP e mostra as opcoes (com logo, preco e prazo).
+        transportadoras: await transportadoraDisponivel(cliente.id, config),
       },
       pedeCpf: exigeCpf(cliente),
       // Pix gerado na hora (com link de cartao, quando o banco tem): o checkout avisa que paga na proxima tela.
@@ -330,15 +356,59 @@ roteador.get('/:slug', limitadorLeitura, async (req, res) => {
   }
 });
 
-// Cota o frete por distancia pro endereco do cliente (a mesma conta vale no pedido).
-roteador.post('/:slug/frete', limitadorEscrita, async (req, res) => {
+// Logo da transportadora (PNG/JPEG do Melhor Envio), servida por aqui: o app
+// so aceita imagem do proprio dominio e o cliente final nao fala com terceiros.
+roteador.get('/logo-transportadora/:id', limitadorLeitura, async (req, res) => {
+  try {
+    const logo = await logoDaTransportadora(req.params.id);
+    if (!logo) return res.status(404).end();
+    res.set({ 'Content-Type': logo.tipo, 'Cache-Control': 'public, max-age=86400', 'X-Content-Type-Options': 'nosniff', 'Cross-Origin-Resource-Policy': 'cross-origin' });
+    return res.send(logo.buf);
+  } catch (e) {
+    return res.status(404).end();
+  }
+});
+
+// Formas de entrega pro endereco do cliente, com preco e prazo: a entrega da
+// loja (fixo, km ou regiao) e as transportadoras ligadas. A mesma conta vale
+// no pedido (o servidor recota ao fechar). `valor`/`km`/`zona` continuam na
+// raiz por compatibilidade: sao os da entrega da loja.
+roteador.post('/:slug/frete', limitadorCotacao, async (req, res) => {
   try {
     const loja = await lojaOnline(req.params.slug);
     if (!loja) return indisponivel(res);
-    if (!cotaPeloEndereco(loja.config)) return res.json({ valor: Number(loja.config.freteEntrega) || 0, km: null, zona: 'CIDADE' });
-    const r = await cotarEntrega(loja.config, req.body?.enderecoDados || {});
-    if (r.erro) return res.status(422).json(r);
-    return res.json(r);
+    const { config, cliente } = loja;
+    const endereco = req.body?.enderecoDados || {};
+    const opcoes = [];
+
+    // 1) Entrega da propria loja.
+    const propria = cotaPeloEndereco(config)
+      ? await cotarEntrega(config, endereco)
+      : { valor: Number(config.freteEntrega) || 0, km: null, zona: 'CIDADE' };
+
+    // 2) Transportadoras (so com a sacola: peso e medidas saem do banco).
+    let transportadoras = { opcoes: [] };
+    if (Array.isArray(req.body?.itens) && req.body.itens.length && await transportadoraDisponivel(cliente.id, config)) {
+      let itens = null;
+      try { itens = normalizarItens(req.body.itens); } catch { itens = null; }
+      if (itens) transportadoras = await cotarTransportadoras({ clienteId: cliente.id, config, cepDestino: endereco.cep, itens });
+    }
+    // Com transportadora ligada, a tabela manual "fora da cidade" vira reserva:
+    // so aparece se nenhuma transportadora atender.
+    const propriaVale = !propria.erro && !(transportadoras.opcoes.length && propria.zona && propria.zona !== 'CIDADE');
+    if (propriaVale) {
+      opcoes.push({
+        id: 'PROPRIA', tipo: 'PROPRIA', nome: propria.zona === 'CIDADE' ? 'Entrega da loja' : 'Envio pela loja', transportadora: null, logo: null,
+        valor: propria.valor, km: propria.km, prazoDe: propria.prazoDe ?? null, prazoAte: propria.prazoAte ?? null,
+      });
+    }
+    opcoes.push(...transportadoras.opcoes.map(opcaoPublica));
+
+    if (!opcoes.length) {
+      if (propria.erro) return res.status(422).json(propria);
+      return res.status(422).json({ erro: 'Não achamos uma forma de entrega pra esse endereço. Fale com a loja.', codigo: 'FORA_DA_AREA' });
+    }
+    return res.json({ ...(propriaVale ? propria : { valor: null, km: null, zona: null }), opcoes, estimado: transportadoras.estimado === true });
   } catch (e) {
     console.error('[publico/loja/frete]', e?.message);
     return res.status(500).json({ erro: 'Não deu pra calcular o frete agora. Tente de novo.' });
@@ -403,6 +473,7 @@ roteador.post('/:slug/pedidos', limitadorEscrita, async (req, res) => {
       origem: 'CATALOGO',
       entrada: {
         itens: corpo.itens, entrega: corpo.entrega, endereco: corpo.endereco, enderecoDados: corpo.enderecoDados,
+        envio: typeof corpo.envio === 'string' ? corpo.envio.slice(0, 20) : undefined,
         nome: corpo.nome, telefone: sessao.telefone, cpf: corpo.cpf, observacao: corpo.observacao,
         presente: corpo.presente,
         telefoneVerificado: sessao.telefone,

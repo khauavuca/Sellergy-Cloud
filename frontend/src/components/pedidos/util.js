@@ -52,6 +52,19 @@ export const STATUS_PEDIDO = {
   CANCELADO: { rotulo: 'Cancelado', variante: 'danger' },
 };
 
+// Caminho do pacote quando o pedido vai por transportadora.
+export const STATUS_ENVIO = {
+  A_ETIQUETAR: { rotulo: 'A etiquetar', variante: 'warning' },
+  COMPRANDO: { rotulo: 'Comprando etiqueta', variante: 'info' },
+  ERRO_COMPRA: { rotulo: 'Erro na etiqueta', variante: 'danger' },
+  ETIQUETA_PRONTA: { rotulo: 'Etiqueta pronta', variante: 'info' },
+  POSTADO: { rotulo: 'Postado', variante: 'info' },
+  EM_TRANSITO: { rotulo: 'Em trânsito', variante: 'info' },
+  PROBLEMA: { rotulo: 'Problema na entrega', variante: 'danger' },
+  ENTREGUE: { rotulo: 'Entregue', variante: 'success' },
+  CANCELADO: { rotulo: 'Etiqueta cancelada', variante: 'neutral' },
+};
+
 export const ORIGEM_PEDIDO = { CATALOGO: 'Loja online', WHATSAPP: 'WhatsApp', BALCAO: 'Balcão' };
 
 export function resumoItens(itens, max = 2) {

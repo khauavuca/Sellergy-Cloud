@@ -3,6 +3,7 @@ const { chaveDeUrl } = require('../storage/minio');
 const { calcularPreco } = require('../produto');
 const { paraNumero, lerDinheiro, lerInteiro } = require('../utils/numero');
 const { servicoBase } = require('../agenda/utilAgenda');
+const { normalizarMedidas } = require('../frete/envioConfig');
 
 // Limites sensatos do cadastro.
 const NOME_MAX = 120;
@@ -81,6 +82,17 @@ function lerVariacao(body, { parcial = false, atual = null, prefixo = '' } = {})
   if (b.localizacao !== undefined) {
     const r = lerTextoCampo(b.localizacao, { max: NOME_MAX });
     if (r.erro) falha('localizacao', 'Localização inválida.'); else data.localizacao = r.valor;
+  }
+  // Envio por transportadora: peso com embalagem (g) e medidas (cm).
+  if (['pesoGramas', 'alturaCm', 'larguraCm', 'comprimentoCm'].some((c) => b[c] !== undefined)) {
+    const m = normalizarMedidas({
+      pesoGramas: b.pesoGramas !== undefined ? b.pesoGramas : atual?.pesoGramas,
+      alturaCm: b.alturaCm !== undefined ? b.alturaCm : atual?.alturaCm,
+      larguraCm: b.larguraCm !== undefined ? b.larguraCm : atual?.larguraCm,
+      comprimentoCm: b.comprimentoCm !== undefined ? b.comprimentoCm : atual?.comprimentoCm,
+    });
+    if (m.erro) falha('pesoGramas', m.erro);
+    else for (const c of ['pesoGramas', 'alturaCm', 'larguraCm', 'comprimentoCm']) if (b[c] !== undefined) data[c] = m.dados[c];
   }
   if (b.duracaoMin !== undefined) {
     if (vazio(b.duracaoMin)) data.duracaoMin = null;

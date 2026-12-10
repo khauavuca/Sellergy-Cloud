@@ -30,6 +30,30 @@ roteador.post('/assinatura/asaas', async (req, res) => {
   }
 });
 
+// POST /webhooks/frete/melhor-envio — avisos de rastreio das etiquetas
+// compradas pelo aplicativo do Sellergy. Autenticidade: X-ME-Signature (HMAC
+// do corpo CRU com o secret do aplicativo), conferida em tempo constante;
+// sem assinatura valida nada e lido nem aplicado. O efeito e idempotente e o
+// envio so "anda pra frente" (frete/envioService.js).
+roteador.post('/frete/melhor-envio', async (req, res) => {
+  try {
+    const { ambiente } = require('../frete/ambiente');
+    const me = require('../adapters/frete/melhorEnvio');
+    const amb = ambiente();
+    if (!amb.configurado) return res.status(404).json({ erro: 'nao configurado' });
+    if (!me.assinaturaValida(req.rawBody, req.headers['x-me-signature'], amb.clientSecret)) {
+      console.warn('[webhook/frete] assinatura invalida de', req.ip);
+      return res.status(401).json({ erro: 'assinatura invalida' });
+    }
+    const r = await require('../frete/envioService').processarWebhook(req.body);
+    return res.status(200).json(r);
+  } catch (e) {
+    console.error('[webhook/frete]', e?.message);
+    // 500 faz o Melhor Envio reenviar depois (5 tentativas).
+    return res.status(500).json({ erro: 'falha ao processar' });
+  }
+});
+
 // POST /webhooks/pagamento/:provedor
 // Fluxo: parse "cego" do id -> acha a Cobranca (e o tenant dono) -> carrega a
 // credencial do tenant -> valida assinatura -> consulta status real -> aplica.

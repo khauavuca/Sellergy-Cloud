@@ -17,7 +17,7 @@ import { useAcaoTopo } from '../hooks/useAcaoTopo';
 import PedidoDetalhe from '../components/pedidos/PedidoDetalhe';
 import LojaOnlineConfig from '../components/pedidos/LojaOnlineConfig';
 import VenderWhatsappModal from '../components/pedidos/VenderWhatsappModal';
-import { fmtBRL, fmtQuando, resumoItens, ORIGEM_PEDIDO, erroDaApi } from '../components/pedidos/util';
+import { fmtBRL, fmtQuando, resumoItens, ORIGEM_PEDIDO, STATUS_ENVIO, erroDaApi } from '../components/pedidos/util';
 
 const COLUNAS = [
   { status: 'NOVO', titulo: 'Novos', dica: 'Aceite pra mandar o Pix', cor: 'var(--info)' },
@@ -157,7 +157,7 @@ export default function PedidosPage() {
   const entregaCurta = (p) => (
     <span className="inline-flex items-center gap-1.5">
       {p.entrega === 'ENTREGA' ? <Truck size={14} aria-hidden="true" /> : <Store size={14} aria-hidden="true" />}
-      {p.entrega === 'ENTREGA' ? 'Entrega' : 'Retirada'}
+      {p.entrega !== 'ENTREGA' ? 'Retirada' : p.envio ? `${p.envio.transportadora}${p.status === 'PAGO' && STATUS_ENVIO[p.envio.status] ? ` · ${STATUS_ENVIO[p.envio.status].rotulo}` : ''}` : 'Entrega'}
     </span>
   );
 

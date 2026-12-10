@@ -21,6 +21,9 @@ const porTelefone = require('../clientesFinais/porTelefone');
 const crypto = require('crypto');
 const prisma = require('../prisma');
 const { cotarEntrega, cotaPeloEndereco } = require('./frete');
+const { cotarTransportadoras } = require('../frete/cotacao');
+const { criarEnvioDoPedido } = require('../frete/envioService');
+const { lerIdOpcao } = require('../frete/envioConfig');
 const presentes = require('../services/campanhaPresente');
 const { lockClienteAdvisory } = require('../utils/locks');
 const { obterOuAbrirSessaoCaixa } = require('../services/caixaAutomatico');
@@ -97,10 +100,22 @@ async function leadDoContato(tx, clienteId, { nome, telefone, cpf }, origem) {
 async function criarPedido({ clienteId, origem, entrada, config, exigeCpf = false, freteManual = null }) {
   const itensPedidos = normalizarItens(entrada.itens);
   const entrega = entrada.entrega === 'ENTREGA' ? 'ENTREGA' : 'RETIRADA';
-  const contato = validarContato(entrada, { exigeCpf, entrega });
+  // Transportadora escolhida no checkout ("ME:<servico>"): exige CPF (declaracao de conteudo).
+  const servicoEnvio = origem === 'CATALOGO' && entrega === 'ENTREGA' ? lerIdOpcao(entrada.envio) : null;
+  const contato = validarContato(entrada, { exigeCpf: exigeCpf || servicoEnvio !== null, entrega });
   // Frete pelo endereco (loja online: km ou regiao): calculado aqui, nunca vem do navegador.
   let freteCalculado = null;
-  if (origem === 'CATALOGO' && entrega === 'ENTREGA' && cotaPeloEndereco(config)) {
+  let opcaoEnvio = null;
+  if (servicoEnvio !== null) {
+    // Recota no servidor: o valor que o navegador mostrou nao entra na conta.
+    if (!contato.enderecoDados) throw new ErroPedido('Informe o endereço de entrega.', { campos: ['endereco'] });
+    const cot = await cotarTransportadoras({ clienteId, config, cepDestino: contato.enderecoDados.cep, itens: itensPedidos });
+    opcaoEnvio = cot.opcoes.find((o) => o.servicoId === servicoEnvio) || null;
+    if (!opcaoEnvio) {
+      throw new ErroPedido('Essa forma de envio não está mais disponível pra esse endereço. Escolha outra.', { campos: ['envio'], codigo: 'ENVIO_INDISPONIVEL', status: 409 });
+    }
+    freteCalculado = opcaoEnvio.valor;
+  } else if (origem === 'CATALOGO' && entrega === 'ENTREGA' && cotaPeloEndereco(config)) {
     const cot = await cotarEntrega(config, contato.enderecoDados || {});
     if (cot.erro) throw new ErroPedido(cot.erro, { campos: ['endereco'], codigo: cot.codigo });
     freteCalculado = cot.valor;
@@ -112,7 +127,8 @@ async function criarPedido({ clienteId, origem, entrada, config, exigeCpf = fals
     freteEntrega: config.freteEntrega,
     pedidoMinimo: origem === 'CATALOGO' ? config.pedidoMinimo : null,
     freteManual: origem === 'CATALOGO' ? freteCalculado : freteManual,
-    freteGratisAcima: origem === 'CATALOGO' ? config.freteGratisAcima : null,
+    // Com transportadora o frete gratis ja foi aplicado na cotacao (so na opcao mais barata).
+    freteGratisAcima: origem === 'CATALOGO' && !opcaoEnvio ? config.freteGratisAcima : null,
   };
 
   for (let tentativa = 0; ; tentativa += 1) {
@@ -166,6 +182,7 @@ async function criarPedido({ clienteId, origem, entrada, config, exigeCpf = fals
           },
         });
         if (uso) await presentes.registrarResgate(tx, { clienteId, envio: uso.envio, origem: 'LOJA', pedidoId: criado.id, valorDesconto: desconto });
+        if (opcaoEnvio) await criarEnvioDoPedido(tx, criado, opcaoEnvio);
         return criado;
       });
     } catch (e) {
@@ -504,9 +521,9 @@ async function marcarComoPago(pedido, { metodoPagamento = 'DINHEIRO' } = {}) {
   return r;
 }
 
-async function entregar(pedido) {
+async function entregar(pedido, { texto = null } = {}) {
   const atualizado = await mudarStatus(pedido, STATUS.ENTREGUE, { entregueEm: new Date() });
-  await avisarCliente(atualizado, textos.entregue({ pedido: atualizado }));
+  await avisarCliente(atualizado, texto || textos.entregue({ pedido: atualizado }));
   return atualizado;
 }
 
@@ -557,4 +574,6 @@ module.exports = {
   carregarVariacoes,
   baseUrlPublica,
   nomeDoNegocio,
+  avisarCliente,
+  avisarNegocio,
 };

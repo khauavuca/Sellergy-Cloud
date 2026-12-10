@@ -1030,6 +1030,11 @@ function ModalEditarVariacao({ isOpen, onClose, variacao, onSucesso }) {
       estoqueAtual: variacao.estoqueAtual ?? 0,
       estoqueMinimo: variacao.estoqueMinimo ?? 0,
       estoqueIdeal: variacao.estoqueIdeal ?? 0,
+      // Peso e medidas do pacote (frete por transportadora na loja online).
+      pesoGramas: variacao.pesoGramas ?? '',
+      alturaCm: variacao.alturaCm ?? '',
+      larguraCm: variacao.larguraCm ?? '',
+      comprimentoCm: variacao.comprimentoCm ?? '',
       // Fallback visual pra imagem do produto quando a variacao nao tem
       // imagem propria (mesma logica da tabela). Upload novo sobrescreve
       // na variacao; o produto fica intacto.
@@ -1071,6 +1076,7 @@ function ModalEditarVariacao({ isOpen, onClose, variacao, onSucesso }) {
           estoqueAtual: parseInt(form.estoqueAtual, 10) || 0,
           estoqueMinimo: parseInt(form.estoqueMinimo, 10) || 0,
           estoqueIdeal: parseInt(form.estoqueIdeal, 10) || 0,
+          ...(variacao.produto?.tipo === 'FISICO' ? { pesoGramas: form.pesoGramas, alturaCm: form.alturaCm, larguraCm: form.larguraCm, comprimentoCm: form.comprimentoCm } : {}),
         }),
         // Aluguel/devolucao vive no produto (nao na variacao) — atualiza em
         // paralelo via a mesma rota do Catalogo.
@@ -1084,7 +1090,7 @@ function ModalEditarVariacao({ isOpen, onClose, variacao, onSucesso }) {
       toast.success?.('Produto atualizado.');
       onSucesso?.();
     } catch (err) {
-      toast.error?.(err?.response?.data?.error || 'Erro ao salvar.');
+      toast.error?.(err?.response?.data?.error || err?.response?.data?.erro || 'Erro ao salvar.');
     } finally {
       setSalvando(false);
     }
@@ -1147,6 +1153,19 @@ function ModalEditarVariacao({ isOpen, onClose, variacao, onSucesso }) {
             onChange={(e) => setForm({ ...form, estoqueIdeal: e.target.value })}
           />
         </div>
+
+        {variacao.produto?.tipo === 'FISICO' && (
+          <fieldset className="border-0 p-0 m-0">
+            <legend className="text-sm font-semibold text-[var(--text-main)]">Pacote pra envio</legend>
+            <p className="text-xs text-[var(--text-muted)] mt-0.5 mb-2">Peso e medidas do produto já embalado. A loja online usa pra cotar o frete das transportadoras. Em branco, vale o pacote padrão da loja.</p>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+              <Input label="Peso (g)" type="number" min="1" step="1" value={form.pesoGramas} onChange={(e) => setForm({ ...form, pesoGramas: e.target.value })} />
+              <Input label="Altura (cm)" type="number" min="0.1" step="0.1" value={form.alturaCm} onChange={(e) => setForm({ ...form, alturaCm: e.target.value })} />
+              <Input label="Largura (cm)" type="number" min="0.1" step="0.1" value={form.larguraCm} onChange={(e) => setForm({ ...form, larguraCm: e.target.value })} />
+              <Input label="Comprimento (cm)" type="number" min="0.1" step="0.1" value={form.comprimentoCm} onChange={(e) => setForm({ ...form, comprimentoCm: e.target.value })} />
+            </div>
+          </fieldset>
+        )}
 
         <BlocoDevolucao form={form} setForm={setForm} />
 

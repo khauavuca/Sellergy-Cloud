@@ -3,12 +3,13 @@
 // sozinho a cada 15 s ate o pagamento cair.
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { CheckCircle2, Clock, Package, XCircle, Loader2, Store, Bike, MessageCircle } from 'lucide-react';
+import { CheckCircle2, Clock, Package, XCircle, Loader2, Store, Bike, MessageCircle, ExternalLink } from 'lucide-react';
 import clsx from 'clsx';
 import api from '../services/api';
 import { Button } from '../components/ui';
 import { fmtBRL, fmtQuando } from '../components/pedidos/util';
 import TelaPagamento from '../components/pagamento/TelaPagamento';
+import LogoTransportadora from '../components/pedidos/LogoTransportadora';
 import VisualPublico from '../components/visual/VisualPublico';
 
 const INTERVALO_MS = 15000;
@@ -170,6 +171,20 @@ export default function PedidoPublicoPage() {
               <span className="flex-1">{pedido.entrega === 'ENTREGA' ? `Entrega${pedido.endereco ? ` · ${pedido.endereco}` : ''}` : 'Retirar no local'}</span>
               <span className="tabular-nums">{fmtBRL(pedido.frete)}</span>
             </div>
+            {pedido.envio && (
+              <div className="flex items-center gap-3 py-2">
+                <LogoTransportadora logo={pedido.envio.logo} nome={pedido.envio.transportadora} />
+                <div className="flex-1 min-w-0 text-[var(--text-secondary)]">
+                  <span className="block font-semibold text-[var(--text-main)]">{pedido.envio.transportadora} · {pedido.envio.servico}</span>
+                  <span className="block text-xs">
+                    {pedido.envio.entregue ? 'Entregue' : pedido.envio.rastreio ? `Rastreio ${pedido.envio.rastreio}` : pedido.envio.prazoDias ? `Chega em até ${pedido.envio.prazoDias} ${pedido.envio.prazoDias === 1 ? 'dia útil' : 'dias úteis'} depois de postado` : 'Avisamos quando for postado'}
+                  </span>
+                </div>
+                {pedido.envio.linkRastreio && /^https:\/\//.test(pedido.envio.linkRastreio) && (
+                  <a href={pedido.envio.linkRastreio} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 min-h-11 px-2 text-xs font-semibold text-[var(--text-main)]"><ExternalLink size={13} aria-hidden="true" />Acompanhar</a>
+                )}
+              </div>
+            )}
             <div className="flex justify-between font-semibold text-base text-[var(--text-main)] pt-1"><span>Total</span><span className="tabular-nums">{fmtBRL(pedido.total)}</span></div>
           </div>
         </section>

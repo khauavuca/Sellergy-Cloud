@@ -31,6 +31,9 @@ const {
   criarPedido, aceitarECobrar, marcarComoPago, entregar, cancelar, pedidoDoTenant, baseUrlPublica,
 } = require('../pedidos/pedidoService');
 const { ErroPedido, nomeDaVariacao, STATUS, linkPedido } = require('../pedidos/regras');
+const rateLimit = require('express-rate-limit');
+const { ErroFrete } = require('../frete/integracao');
+const { envioDoPedido, envioParaTela, comprarEtiqueta, pdfDaEtiqueta, cancelarEtiqueta } = require('../frete/envioService');
 
 const roteador = express.Router();
 roteador.use(middlewareAutenticacao);
@@ -84,7 +87,15 @@ roteador.get('/', requerPermissao('VENDAS', 'visualizar'), async (req, res) => {
       orderBy: { criadoEm: 'desc' },
       take: 300,
     });
-    res.json({ pedidos, diasHistorico: DIAS_HISTORICO });
+    // Envio por transportadora de cada pedido (pro card: quem leva e em que pe esta).
+    const envios = pedidos.length
+      ? await prisma.envio.findMany({
+        where: { clienteId: req.usuario.clienteId, pedidoId: { in: pedidos.map((p) => p.id) } },
+        select: { pedidoId: true, status: true, transportadora: true, servicoNome: true },
+      })
+      : [];
+    const porPedido = new Map(envios.map((e) => [e.pedidoId, { status: e.status, transportadora: e.transportadora, servicoNome: e.servicoNome }]));
+    res.json({ pedidos: pedidos.map((p) => ({ ...p, envio: porPedido.get(p.id) || null })), diasHistorico: DIAS_HISTORICO });
   } catch (e) {
     responderErro(res, e, 'listar');
   }
@@ -350,7 +361,8 @@ roteador.get('/:id', requerPermissao('VENDAS', 'visualizar'), async (req, res) =
   try {
     const pedido = await carregar(req, res);
     if (!pedido) return;
-    const [cobranca, venda] = await Promise.all([
+    const [envio, cobranca, venda] = await Promise.all([
+      envioDoPedido(pedido),
       pedido.cobrancaId
         ? prisma.cobranca.findFirst({
           where: { id: pedido.cobrancaId, clienteId: pedido.clienteId },
@@ -363,7 +375,7 @@ roteador.get('/:id', requerPermissao('VENDAS', 'visualizar'), async (req, res) =
     ]);
     // eslint-disable-next-line no-unused-vars
     const { tokenPublico, ...resto } = pedido;
-    res.json({ ...resto, linkPublico: linkPedido(baseUrlPublica(), tokenPublico), cobranca, venda });
+    res.json({ ...resto, linkPublico: linkPedido(baseUrlPublica(), tokenPublico), cobranca, venda, envio: envioParaTela(envio) });
   } catch (e) {
     responderErro(res, e, 'detalhe');
   }
@@ -408,7 +420,9 @@ roteador.post('/:id/entregar', requerPermissao('VENDAS', 'editar'), async (req, 
   try {
     const pedido = await carregar(req, res);
     if (!pedido) return;
-    res.json({ pedido: await entregar(pedido) });
+    // Com transportadora, "entregue" e a confirmacao manual do lojista (o normal e o aviso da transportadora).
+    const envio = await envioDoPedido(pedido);
+    res.json({ pedido: await entregar(pedido, envio ? { texto: `Seu pedido #${pedido.numero} foi entregue. Obrigado pela compra!` } : {}) });
   } catch (e) {
     responderErro(res, e, 'entregar');
   }
@@ -422,6 +436,63 @@ roteador.post('/:id/cancelar', requerPermissao('VENDAS', 'editar'), async (req, 
     res.json({ pedido: await cancelar(pedido, { motivo: motivo || null }) });
   } catch (e) {
     responderErro(res, e, 'cancelar');
+  }
+});
+
+// ---------------------------------------------------------------------
+// Envio por transportadora (etiqueta)
+// ---------------------------------------------------------------------
+function responderErroFrete(res, e, contexto) {
+  if (e instanceof ErroFrete) return res.status(e.status).json({ erro: e.message, codigo: e.codigo, ...(e.extra || {}) });
+  return responderErro(res, e, contexto);
+}
+
+// Compra e gera a etiqueta com o saldo do lojista no Melhor Envio. Gasta
+// dinheiro: so quem edita pedidos, e com freio contra clique repetido.
+const limitadorEtiqueta = rateLimit({ windowMs: 60 * 1000, max: 20, standardHeaders: true, legacyHeaders: false, message: { erro: 'Muitas tentativas seguidas. Aguarde um minuto.' } });
+
+roteador.post('/:id/envio/comprar', requerPermissao('VENDAS', 'editar'), limitadorEtiqueta, async (req, res) => {
+  try {
+    const pedido = await carregar(req, res);
+    if (!pedido) return;
+    const visto = Number(req.body?.custoConfirmado);
+    const envio = await comprarEtiqueta(pedido, { custoConfirmado: Number.isFinite(visto) && visto > 0 && visto < 100000 ? visto : null });
+    res.json({ envio: envioParaTela(envio) });
+  } catch (e) {
+    responderErroFrete(res, e, 'envio-comprar');
+  }
+});
+
+// PDF da etiqueta (ou ?doc=dace: a declaracao de conteudo). Passa pelo
+// servidor: o arquivo tem nome e endereco do cliente final, entao so sai pra
+// usuario logado do proprio negocio, sem cache e sem link publico.
+roteador.get('/:id/envio/etiqueta', requerPermissao('VENDAS', 'visualizar'), limitadorEtiqueta, async (req, res) => {
+  try {
+    const pedido = await carregar(req, res);
+    if (!pedido) return;
+    const dace = req.query.doc === 'dace';
+    const r = await pdfDaEtiqueta(pedido, { dace });
+    if (r.link) return res.json({ link: r.link });
+    res.set({
+      'Content-Type': 'application/pdf',
+      'Content-Disposition': `inline; filename="${dace ? 'declaracao' : 'etiqueta'}-pedido-${pedido.numero}.pdf"`,
+      'Cache-Control': 'private, no-store',
+      'X-Content-Type-Options': 'nosniff',
+    });
+    return res.send(r.pdf);
+  } catch (e) {
+    responderErroFrete(res, e, 'envio-etiqueta');
+  }
+});
+
+roteador.post('/:id/envio/cancelar', requerPermissao('VENDAS', 'editar'), limitadorEtiqueta, async (req, res) => {
+  try {
+    const pedido = await carregar(req, res);
+    if (!pedido) return;
+    const motivo = typeof req.body?.motivo === 'string' ? req.body.motivo.trim().slice(0, 200) : '';
+    res.json({ envio: envioParaTela(await cancelarEtiqueta(pedido, { motivo: motivo || null })) });
+  } catch (e) {
+    responderErroFrete(res, e, 'envio-cancelar');
   }
 });
 
