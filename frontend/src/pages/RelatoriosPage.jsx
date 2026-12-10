@@ -547,7 +547,7 @@ function AbaVisaoExecutiva({ intervalo }) {
               )}
             </Painel>
 
-            <Painel titulo="Como pagaram" subtitulo="Recebimentos pagos no período" semPadding>
+            <Painel titulo="Como pagaram" subtitulo="Recebimentos pagos no período" semPadding className="flex-1">
               <ListaBarras itens={itensPagamento(fin?.porMetodo)} carregando={!fin && carregando} vazio="Sem recebimentos no período." />
             </Painel>
 
