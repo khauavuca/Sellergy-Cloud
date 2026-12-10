@@ -7,6 +7,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, Calendar, ChevronRight, Gift, Home, Loader2, LogOut, MapPin, Receipt, User } from 'lucide-react';
 import EntrarCliente from '../components/conta/EntrarCliente';
 import { contaApi, sair, useContaCliente, atualizarConta } from '../services/contaCliente';
+import api from '../services/api';
 
 const fmtBRL = (v) => Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 const fmtDia = (d) => new Date(d).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', timeZone: 'America/Sao_Paulo' });
@@ -93,10 +94,12 @@ function Presente({ p }) {
 }
 
 function Lugar({ l }) {
+  const [falhou, setFalhou] = useState(false);
+  const logo = l.logo || (l.logoCaminho ? `${api.defaults.baseURL}${l.logoCaminho}` : null);
   return (
     <div className={`${cartao} flex items-center gap-3`}>
-      {l.logo
-        ? <img src={l.logo} alt="" className="w-10 h-10 flex-none rounded-full object-cover" />
+      {logo && !falhou
+        ? <img src={logo} alt="" className="w-10 h-10 flex-none rounded-full object-cover" onError={() => setFalhou(true)} />
         : <span className="w-10 h-10 flex-none rounded-full grid place-items-center bg-[var(--primary-soft,var(--bg-subtle))] text-[var(--primary)] text-sm font-semibold" aria-hidden="true">{(l.nome || '?').trim()[0]?.toUpperCase()}</span>}
       <strong className="flex-1 min-w-0 truncate text-sm text-[var(--text-main)]">{l.nome}</strong>
       {l.loja && <a href={l.loja} className="min-h-11 inline-flex items-center px-3 rounded-xl border border-[var(--border-main)] text-xs font-semibold text-[var(--text-main)]">Loja</a>}

@@ -349,6 +349,9 @@ async function resumo(sessao) {
   const lugares = negocios.map((n) => ({
     nome: nomeDe(n.id),
     logo: n.brandLogo && !String(n.brandLogo).startsWith('data:') ? n.brandLogo : null,
+    // A logo enviada pelo painel fica no banco como data-URL (pesada demais pra
+    // vir no resumo): a tela busca pela rota publica /og/logo/:clienteId.
+    logoCaminho: n.brandLogo && String(n.brandLogo).startsWith('data:image/') ? `/og/logo/${n.id}` : null,
     loja: n.slugPublico && n.configuracaoCatalogo?.online ? `${base}/loja/${n.slugPublico}` : null,
     agenda: n.slugPublico && n.modulosLiberados?.AGENDA ? `${base}/agendar/${n.slugPublico}` : null,
   })).filter((l) => l.loja || l.agenda);
