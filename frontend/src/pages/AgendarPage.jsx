@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useParams } from 'react-router-dom';
-import { Calendar, Clock, User, CheckCircle2, AlertCircle, Loader2, Bell, Copy, X, ChevronRight, ChevronLeft } from 'lucide-react';
+import { Calendar, Clock, User, UserRound, CheckCircle2, AlertCircle, Loader2, Bell, Copy, X, ChevronRight, ChevronLeft } from 'lucide-react';
 import clsx from 'clsx';
 import api from '../services/api';
 import { Button, Input } from '../components/ui';
@@ -460,25 +460,26 @@ export default function AgendarPage() {
         <Abertura negocio={{ ...dados.negocio, nome: ap.titulo || dados.negocio.nome }} ap={{ ...ap, textoEntrar: ap.textoEntrar || 'Agendar horário' }} onEntrar={entrarNaAgenda} />
       )}
       <div className="max-w-xl mx-auto px-4 py-8 space-y-8">
-        <header className="flex items-center gap-3">
-          {dados.negocio.logo && <img src={dados.negocio.logo} alt="" className="w-11 h-11 rounded-xl object-cover" />}
-          <div>
-            <h1 className="text-xl font-semibold tracking-tight text-[var(--text-main)]">{ap.titulo || dados.negocio.nome}</h1>
-            <p className="text-sm text-[var(--text-muted)]">Agende seu horário</p>
-          </div>
-        </header>
-        <Apresentacao aparencia={ap} />
+        <div>
+          <header className="flex items-center gap-3">
+            {dados.negocio.logo && <img src={dados.negocio.logo} alt="" className="w-11 h-11 rounded-xl object-cover" />}
+            <div className="flex-1 min-w-0">
+              <h1 className="text-xl font-semibold tracking-tight text-[var(--text-main)]">{ap.titulo || dados.negocio.nome}</h1>
+              <p className="text-sm text-[var(--text-muted)]">Agende seu horário</p>
+            </div>
+            <a href={`/conta?de=${slug}`} aria-label="Minha conta" title={sessaoCliente?.conta?.nome || 'Minha conta'}
+              className="flex-none w-11 h-11 grid place-items-center rounded-full hover:bg-[var(--bg-subtle)] text-[var(--text-main)]">
+              <UserRound size={21} strokeWidth={1.8} />
+            </a>
+          </header>
+          <div className="-mt-2"><Apresentacao aparencia={ap} /></div>
+        </div>
 
         {dados.servicos.length === 0 && (
           <p className="text-sm text-[var(--text-muted)]">Nenhum serviço disponível para agendamento online no momento.</p>
         )}
 
-        <div className="flex justify-end -mt-1 mb-2">
-          <a href={`/conta?de=${slug}`} className="inline-flex items-center gap-1.5 min-h-11 px-2 text-sm font-semibold text-[var(--text-secondary)]">
-            <User size={16} aria-hidden="true" /> {sessaoCliente?.conta?.nome ? sessaoCliente.conta.nome.split(' ')[0] : 'Minha conta'}
-          </a>
-        </div>
-        {presente && <div className="mb-4"><SeloPresente presente={presente} resgatado={presenteValeAqui && presente.tipo === 'BRINDE'} onResgatar={presente.tipo === 'BRINDE' ? resgatarPresente : undefined} /></div>}
+        {presente && <div><SeloPresente presente={presente} resgatado={presenteValeAqui && presente.tipo === 'BRINDE'} onResgatar={presente.tipo === 'BRINDE' ? resgatarPresente : undefined} /></div>}
         {dados.servicos.length > 0 && (
           <Etapa numero={1} titulo="Escolha o serviço">
             <div className="space-y-4">
