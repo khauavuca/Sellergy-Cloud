@@ -92,6 +92,7 @@ const USO_CURTO = {
 };
 
 const LANC_POR_PAGINA = 5;
+const CAT_POR_PAGINA = 10;
 
 export default function FinanceiroPage() {
   const toast = useToast();
@@ -107,6 +108,7 @@ export default function FinanceiroPage() {
   const [lancamentos, setLancamentos] = useState([]);
   // Lancamentos de 5 em 5 (a lista nao estica a tela).
   const [paginaLanc, setPaginaLanc] = useState(1);
+  const [paginaCat, setPaginaCat] = useState(1);
   const [categorias, setCategorias] = useState([]);
   // Catalogo flat (produto + variacoes) — usado no modal de lancamento pra
   // selecionar item em vez de digitar nome livre. Carregado 1x ao montar.
@@ -871,7 +873,7 @@ export default function FinanceiroPage() {
                     </tr>
                   </thead>
                   <tbody>
-                    {categorias.map((c) => (
+                    {categorias.slice((Math.min(paginaCat, Math.ceil(categorias.length / CAT_POR_PAGINA) || 1) - 1) * CAT_POR_PAGINA, Math.min(paginaCat, Math.ceil(categorias.length / CAT_POR_PAGINA) || 1) * CAT_POR_PAGINA).map((c) => (
                       <tr key={c.id} className="hover:bg-[var(--bg-subtle)] transition-colors">
                         <td className={`${TD} font-semibold text-[var(--text-main)]`}>{c.nome}</td>
                         <td className={TD}>
@@ -901,6 +903,20 @@ export default function FinanceiroPage() {
                     ))}
                   </tbody>
                 </table>
+                {categorias.length > CAT_POR_PAGINA && (() => {
+                  const paginas = Math.ceil(categorias.length / CAT_POR_PAGINA);
+                  const atual = Math.min(paginaCat, paginas);
+                  return (
+                    <nav aria-label="Páginas das categorias" className="flex items-center justify-between gap-2 px-4 py-2.5 border-t border-[var(--border-subtle)] text-xs text-[var(--text-muted)]">
+                      <span>{(atual - 1) * CAT_POR_PAGINA + 1}–{Math.min(atual * CAT_POR_PAGINA, categorias.length)} de {categorias.length}</span>
+                      <div className="flex items-center gap-1">
+                        <button type="button" disabled={atual <= 1} onClick={() => setPaginaCat(atual - 1)} className="h-8 px-3 rounded-lg border border-[var(--border-main)] font-semibold text-[var(--text-main)] disabled:opacity-40">Anterior</button>
+                        <span className="px-2 tabular-nums">{atual} / {paginas}</span>
+                        <button type="button" disabled={atual >= paginas} onClick={() => setPaginaCat(atual + 1)} className="h-8 px-3 rounded-lg border border-[var(--border-main)] font-semibold text-[var(--text-main)] disabled:opacity-40">Próxima</button>
+                      </div>
+                    </nav>
+                  );
+                })()}
               </div>
             )}
           </Painel>
