@@ -8,6 +8,7 @@ import VisualPublico, { Apresentacao } from '../components/visual/VisualPublico'
 import { SeloPresente, CampoPresente } from '../components/visual/PresenteCampanha';
 import { usePresente, descontoDoPresente } from '../components/visual/usePresente';
 import EntrarCliente from '../components/conta/EntrarCliente';
+import { Abertura } from '../components/loja/Vitrine';
 import { cabecalhoCliente, useContaCliente, sair as sairDaConta } from '../services/contaCliente';
 
 // Pagina PUBLICA (sem login): o cliente final escolhe servico, profissional,
@@ -296,6 +297,9 @@ export default function AgendarPage() {
   const [confirmado, setConfirmado] = useState(null);
   const presenteHook = usePresente(`/publico/agenda/${slug}`);
   const sessaoCliente = useContaCliente();
+  // Capa de abertura (como a da loja): aparece uma vez por visita, até tocar em Agendar.
+  const [abertura, setAbertura] = useState(() => { try { return !sessionStorage.getItem(`agenda:${slug}:entrou`); } catch { return true; } });
+  const entrarNaAgenda = () => { try { sessionStorage.setItem(`agenda:${slug}:entrou`, '1'); } catch { /* sem storage: segue */ } setAbertura(false); };
   // Brinde de produto se resgata na loja, nao aqui.
   const presente = presenteHook.presente?.brinde && presenteHook.presente.brinde.tipoProduto !== 'SERVICO' ? null : presenteHook.presente;
   const [statusDias, setStatusDias] = useState({}); // { 'AAAA-MM-DD': 'livre'|'poucos'|'lotado'|'fechado' }
@@ -436,6 +440,9 @@ export default function AgendarPage() {
 
   return (
     <VisualPublico aparencia={ap}>
+      {abertura && ap.capa && (
+        <Abertura negocio={{ ...dados.negocio, nome: ap.titulo || dados.negocio.nome }} ap={{ ...ap, textoEntrar: ap.textoEntrar || 'Agendar horário' }} onEntrar={entrarNaAgenda} />
+      )}
       <div className="max-w-xl mx-auto px-4 py-8 space-y-8">
         <header className="flex items-center gap-3">
           {dados.negocio.logo && <img src={dados.negocio.logo} alt="" className="w-11 h-11 rounded-xl object-cover" />}
