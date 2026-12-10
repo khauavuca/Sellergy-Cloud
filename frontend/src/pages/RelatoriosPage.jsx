@@ -1828,31 +1828,53 @@ function AbaVendas({ intervalo }) {
 }
 
 // ====== Componentes da aba Vendas ======
+const NOMES_CANAL = { WHATSAPP: 'WhatsApp', INSTAGRAM: 'Instagram', CATALOGO_ONLINE: 'Catálogo online', LOJA: 'Loja', MANUAL: 'Manual', INDICACAO: 'Indicação', AGENDA: 'Link da agenda' };
+
+function nomeCanal(origem) {
+  const txt = String(origem || 'Não informado').trim();
+  if (NOMES_CANAL[txt.toUpperCase()]) return NOMES_CANAL[txt.toUpperCase()];
+  if (txt === txt.toUpperCase()) return txt.toLowerCase().replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase());
+  return txt;
+}
+
+// Junta canais iguais escritos de jeitos diferentes (WHATSAPP e WhatsApp).
+function juntarCanais(porCanal) {
+  const mapa = new Map();
+  for (const c of porCanal) {
+    const nome = nomeCanal(c.origem);
+    const chave = nome.toLowerCase();
+    const atual = mapa.get(chave) || { origem: nome, qtd: 0, valor: 0, lucro: 0 };
+    atual.qtd += Number(c.qtd) || 0;
+    atual.valor += Number(c.valor) || 0;
+    atual.lucro += Number(c.lucro) || 0;
+    mapa.set(chave, atual);
+  }
+  return [...mapa.values()].sort((x, y) => y.valor - x.valor);
+}
+
 function TabelaPorCanal({ porCanal, carregando }) {
   if (carregando && !porCanal) return <div className="px-4 py-6 text-center text-sm text-[var(--text-muted)]">Calculando…</div>;
   if (!porCanal || porCanal.length === 0) {
     return <div className="px-4 py-12 text-center text-sm text-[var(--text-muted)]">Nenhuma venda no período.</div>;
   }
-  const totalValor = porCanal.reduce((acc, c) => acc + c.valor, 0);
+  const canais = juntarCanais(porCanal);
+  const totalValor = canais.reduce((acc, c) => acc + c.valor, 0);
   return (
     <div className="px-4 py-4 space-y-3">
-      {porCanal.map((c) => {
+      {canais.map((c) => {
         const pct = totalValor > 0 ? (c.valor / totalValor) * 100 : 0;
         return (
           <div key={c.origem} className="space-y-1">
-            <div className="flex items-baseline justify-between gap-2 text-xs">
-              <div className="flex items-baseline gap-2">
-                <span className="font-semibold text-[var(--text-main)]">{c.origem}</span>
-                <span className="text-[var(--text-muted)]">{c.qtd} venda{c.qtd === 1 ? '' : 's'}</span>
-              </div>
-              <div className="flex items-baseline gap-3">
-                <span className="text-[var(--text-muted)] tabular-nums">{fmtPct(pct)}</span>
-                <span className="font-bold tabular-nums text-[var(--text-main)]">{fmtBRL(c.valor)}</span>
-                <span className="text-[var(--success-text)] tabular-nums text-[11px]">+{fmtBRL(c.lucro)}</span>
-              </div>
+            <div className="flex items-baseline justify-between gap-3 text-xs">
+              <span className="font-semibold text-[var(--text-main)] min-w-0 truncate" title={c.origem}>{c.origem}</span>
+              <span className="font-bold tabular-nums text-[var(--text-main)] whitespace-nowrap">{fmtBRL(c.valor)}</span>
             </div>
             <div className="h-1.5 bg-[var(--bg-subtle)] rounded-full overflow-hidden">
               <div className="h-full rounded-full bg-[var(--accent)]" style={{ width: `${pct}%` }} />
+            </div>
+            <div className="flex items-baseline justify-between gap-3 text-[11px] text-[var(--text-muted)] tabular-nums">
+              <span className="whitespace-nowrap">{c.qtd} venda{c.qtd === 1 ? '' : 's'} · {fmtPct(pct)}</span>
+              <span className="text-[var(--success-text)] whitespace-nowrap">lucro {fmtBRL(c.lucro)}</span>
             </div>
           </div>
         );
