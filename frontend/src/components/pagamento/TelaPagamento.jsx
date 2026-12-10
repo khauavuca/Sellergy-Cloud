@@ -202,6 +202,14 @@ export default function TelaPagamento({ valor, rotulo, detalhe, pix, cartao, rot
   const [ocupado, setOcupado] = useState(false);
   const [aviso, setAviso] = useState(null);
 
+  // Voltou da pagina do banco sem pagar (botao Voltar): o navegador devolve a
+  // tela como estava, com o botao ainda "carregando". Destrava.
+  useEffect(() => {
+    const destravar = () => setOcupado(false);
+    window.addEventListener('pageshow', destravar);
+    return () => window.removeEventListener('pageshow', destravar);
+  }, []);
+
   const cobrarToken = async (dados) => {
     setAviso(null);
     setOcupado(true);
@@ -223,6 +231,8 @@ export default function TelaPagamento({ valor, rotulo, detalhe, pix, cartao, rot
     try {
       const r = await api.post(`${rotaCartao}/cartao-link`);
       window.location.assign(r.data.url);
+      // Se a pagina do banco nao abrir (ou o cliente voltar), o botao nao fica preso.
+      setTimeout(() => setOcupado(false), 4000);
     } catch (e) {
       setAviso({ tipo: 'erro', texto: e.response?.data?.erro || 'Não deu pra abrir a página do cartão.' });
       setOcupado(false);
