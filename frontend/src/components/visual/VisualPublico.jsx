@@ -15,9 +15,12 @@ export default function VisualPublico({ aparencia = {}, className, children }) {
       {t.raio && (
         <style>{`[data-visual] .rounded-2xl,[data-visual] .rounded-xl,[data-visual] .rounded-lg,[data-visual] .rounded-md{border-radius:${t.raio}}[data-visual] img.rounded-xl{border-radius:${t.raio === '4px' ? '4px' : '16px'}}`}</style>
       )}
+      {/* Aviso fixo no topo durante o scroll; o fundo da pagina por baixo evita transparencia nas cores com opacidade. */}
       {aparencia.aviso && (
-        <div role="note" className={clsx('px-4 py-2 text-center text-sm font-semibold', COR_AVISO[aparencia.corAviso] || COR_AVISO.destaque)}>
-          {aparencia.aviso}
+        <div className="sticky top-0 z-30 bg-[var(--bg-app)]">
+          <div role="note" className={clsx('px-4 py-2 text-center text-sm font-semibold', COR_AVISO[aparencia.corAviso] || COR_AVISO.destaque)}>
+            {aparencia.aviso}
+          </div>
         </div>
       )}
       {/* Banner da unidade: faixa larga no topo (a capa de abertura e outra, em tela cheia). */}
