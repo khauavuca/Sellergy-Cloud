@@ -1,10 +1,10 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import LandingHeader from '../components/landing/LandingHeader';
-import MockProduto from '../components/landing/MockProduto';
+import MolduraTela from '../components/landing/MolduraTela';
 import FaixaRecursos from '../components/landing/FaixaRecursos';
-import AntesDepois from '../components/landing/AntesDepois';
-import UmDia from '../components/landing/UmDia';
+import Dores from '../components/landing/Dores';
+import TelasReais from '../components/landing/TelasReais';
 import AbasSegmento from '../components/landing/AbasSegmento';
 import Vantagens from '../components/landing/Vantagens';
 import ComoFunciona from '../components/landing/ComoFunciona';
@@ -19,9 +19,9 @@ import '../components/landing/animacoes.css';
 const GARANTIAS = ['14 dias com tudo liberado', 'Sem cartão de crédito', 'Cancele quando quiser'];
 const atraso = (ms) => ({ '--ld-atraso': `${ms}ms` });
 
-// A pagina conta uma historia: a rotina de hoje (AntesDepois), um dia com o
-// sistema (UmDia), pra quem e (AbasSegmento), por que vale (Vantagens) e
-// como comecar (ComoFunciona, Precos, CTA final).
+// Tres pilares: a dor do cliente (Dores), a solucao com telas reais do
+// sistema (TelasReais) e a proposta e os valores (Vantagens). Depois: pra
+// quem e (AbasSegmento) e como comecar (ComoFunciona, Precos, Faq).
 export default function LandingPage() {
   // Aba aberta em "Feito para quem atende..."; o menu "Para lojas/clinicas" troca.
   const [segmento, setSegmento] = useState('clinicas');
@@ -75,8 +75,8 @@ export default function LandingPage() {
                   Começar teste grátis
                   <IconeSeta className="transition-transform group-hover:translate-x-1" />
                 </Link>
-                <a href="#um-dia" className={`${botaoSecundario} min-h-[54px] px-6 text-[16px]`}>
-                  Ver um dia com o Sellergy
+                <a href="#sistema" className={`${botaoSecundario} min-h-[54px] px-6 text-[16px]`}>
+                  Ver o sistema por dentro
                 </a>
               </div>
               <ul className="ld-entrar list-none p-0 mt-[26px] mb-0 flex flex-wrap gap-x-[22px] gap-y-2 text-[#4A5059] text-[14px]" style={atraso(460)}>
@@ -89,13 +89,20 @@ export default function LandingPage() {
               </ul>
             </div>
 
-            <MockProduto />
+            <div className="ld-entrar min-w-0" style={atraso(300)}>
+              <MolduraTela
+                src="/landing/telas/relatorios.webp"
+                alt="Relatório do Sellergy com faturamento do mês, lucro líquido, gráfico por semana e oportunidades de venda"
+                endereco="sellergycloud.com/app/relatorios"
+                prioridade
+              />
+            </div>
           </div>
         </section>
 
         <FaixaRecursos />
-        <AntesDepois />
-        <UmDia />
+        <Dores />
+        <TelasReais />
         <AbasSegmento ativo={segmento} aoTrocar={setSegmento} />
         <Vantagens />
         <ComoFunciona />

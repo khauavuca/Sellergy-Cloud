@@ -55,10 +55,13 @@ export default function Vantagens() {
   return (
     <section id="vantagens" aria-labelledby="titulo-vantagens" className={`${container} py-20 sm:py-28`}>
       <Revelar className="max-w-[680px]">
-        <p className="m-0 text-[13px] font-semibold text-[#136F4D] uppercase tracking-[0.08em]">Por que o Sellergy</p>
+        <p className="m-0 text-[13px] font-semibold text-[#136F4D] uppercase tracking-[0.08em]">Proposta e valores</p>
         <h2 id="titulo-vantagens" className={`${tituloSecao} mt-3 mb-0`}>
           Simples pra começar, <span className="ld-texto-vivo">sólido pra crescer.</span>
         </h2>
+        <p className="mt-4 mb-0 text-[18px] leading-[1.6] text-[#4A5059]">
+          Um sistema só, por um preço fixo, sem amarra. Você usa o WhatsApp que já tem, seus dados continuam seus e tem gente pra ajudar quando precisar.
+        </p>
       </Revelar>
 
       <ul className="list-none p-0 mt-12 mb-0 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">

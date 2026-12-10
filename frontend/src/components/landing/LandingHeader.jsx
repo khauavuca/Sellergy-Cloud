@@ -10,6 +10,7 @@ import { URL_AJUDA } from '../../utils/ajuda';
 const NAV = [
   { href: '#negocios', rotulo: 'Para lojas', segmento: 'lojas' },
   { href: '#negocios', rotulo: 'Para clínicas', segmento: 'clinicas' },
+  { href: '#sistema', rotulo: 'O sistema' },
   { href: '#precos', rotulo: 'Preços' },
   { href: '#duvidas', rotulo: 'Dúvidas' },
   { href: URL_AJUDA, rotulo: 'Central de ajuda', externo: true },
