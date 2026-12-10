@@ -10,6 +10,7 @@
 
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
+import { createPortal } from 'react-dom';
 import { useAuthStore } from '../store/auth.store';
 import { useAcaoTopo } from '../hooks/useAcaoTopo';
 import relatorioMensalService from '../services/relatorioMensalService';
@@ -152,6 +153,9 @@ export default function RelatoriosPage() {
   );
 
   const Componente = config.Componente;
+  // A aba pode pôr os filtros dela dentro desta barra (createPortal), em vez
+  // de um segundo painel de filtros embaixo.
+  const [slotFiltros, setSlotFiltros] = useState(null);
 
   return (
     <Pagina>
@@ -201,7 +205,8 @@ export default function RelatoriosPage() {
               {intervalo.inicio.toLocaleDateString('pt-BR')} até {intervalo.fim.toLocaleDateString('pt-BR')}
             </span>
           )}
-          <span>{config.descricao}</span>
+          <span className="truncate">{config.descricao}</span>
+          <div ref={setSlotFiltros} className="ml-auto flex flex-wrap items-center gap-1.5 empty:hidden" />
         </div>
         {periodoInvertido && (
           <p role="alert" className="m-0 px-1 pt-1.5 text-xs font-medium text-[var(--warning-text)]">
@@ -210,7 +215,7 @@ export default function RelatoriosPage() {
         )}
       </div>
 
-      <Componente intervalo={intervalo} />
+      <Componente intervalo={intervalo} slotFiltros={slotFiltros} />
     </Pagina>
   );
 }
@@ -2634,7 +2639,7 @@ function GraficoMensagensPorDia({ mensagens, carregando }) {
 // ============================================================
 // ABA: Caixa — sessoes, retiradas, entradas, divergencias
 // ============================================================
-function AbaCaixa({ intervalo }) {
+function AbaCaixa({ intervalo, slotFiltros }) {
   const [carregando, setCarregando] = useState(false);
   const [dados, setDados] = useState(null);
   const [erro, setErro] = useState(null);
@@ -2690,8 +2695,6 @@ function AbaCaixa({ intervalo }) {
     setFiltros({ ...presets[chave], filtroRapido: chave });
   };
 
-  const limparTudo = () => setFiltros({ origem: '', comDivergencia: '', filtroRapido: '' });
-
   const filtrosAtivos = [
     filtros.filtroRapido && {
       rotulo: {
@@ -2702,10 +2705,6 @@ function AbaCaixa({ intervalo }) {
       onRemover: () => aplicarRapido(null),
     },
   ].filter(Boolean);
-
-  const contador = dados?.kpis?.totalSessoes !== undefined
-    ? `${dados.kpis.totalSessoes} sessão(ões) fechada(s)`
-    : null;
 
   const montarDados = () => ({
     nome: 'relatorio-caixa',
@@ -2765,85 +2764,139 @@ function AbaCaixa({ intervalo }) {
     <>
       {erro && <ErroBox mensagem={erro} />}
 
-      <PainelFiltros
-        contador={contador}
-        filtrosAtivos={filtrosAtivos}
-        onLimparTudo={limparTudo}
-      >
-        <FiltroRapido
-          ativo={filtros.filtroRapido}
-          onChange={aplicarRapido}
-          opcoes={[
-            { chave: 'apenas-bot', label: 'Apenas automáticas (bot)' },
-            { chave: 'apenas-manuais', label: 'Apenas manuais' },
-            { chave: 'com-divergencia', label: 'Com diferença de saldo' },
-          ]}
-        />
-      </PainelFiltros>
+      {slotFiltros && createPortal(
+        <div role="radiogroup" aria-label="Filtrar sessões" className="flex items-center gap-1 p-0.5 rounded-lg bg-[var(--bg-subtle)]">
+          {[['', 'Todas'], ['apenas-bot', 'Automáticas'], ['apenas-manuais', 'Manuais'], ['com-divergencia', 'Com diferença']].map(([chave, nome]) => {
+            const ativo = (filtros.filtroRapido || '') === chave;
+            return (
+              <button key={chave || 'todas'} type="button" role="radio" aria-checked={ativo} onClick={() => aplicarRapido(chave || null)}
+                className={`h-7 px-2.5 rounded-md text-xs font-semibold transition-colors ${ativo ? 'bg-[var(--bg-card)] text-[var(--text-main)] shadow-sm' : 'text-[var(--text-secondary)] hover:text-[var(--text-main)]'}`}>
+                {nome}
+              </button>
+            );
+          })}
+        </div>,
+        slotFiltros,
+      )}
 
-      <FaixaNumeros min={200}>
-        <Numero destaque rotulo={rotuloInfo('Vendas em dinheiro', 'Soma das vendas pagas em dinheiro vivo no período (não inclui PIX, cartão, etc.).')}
-          valor={fmtBRL(dados?.kpis.vendasDinheiro.valor)}
-          detalhe={dados ? `${dados.kpis.vendasDinheiro.qtd} venda(s)` : null}
-          carregando={carregando} />
-        <Numero rotulo={rotuloInfo('Sessões fechadas', 'Quantas vezes o caixa foi fechado no período (manual ou pelo cron automático às 00:01).')}
-          valor={fmtNum(dados?.kpis.totalSessoes)}
-          detalhe={dados?.kpis.sessoesComDivergencia > 0 ? `${dados.kpis.sessoesComDivergencia} com divergência` : 'Tudo bate'}
-          tomDetalhe={dados?.kpis.sessoesComDivergencia > 0 ? 'alerta' : 'sucesso'}
-          carregando={carregando} />
-        <Numero rotulo={rotuloInfo('Saldo médio ao fechar', 'Em média, quanto sobrava no caixa físico em cada fechamento.')}
-          valor={fmtBRL(dados?.kpis.saldoMedioDiario)}
-          carregando={carregando} />
-        <Numero rotulo={rotuloInfo('Diferença acumulada', 'Soma de todas as diferenças (real − esperado). Positivo = sobrou dinheiro no caixa; negativo = faltou.')}
-          valor={fmtBRL(dados?.kpis.diferencaAcumulada)}
-          tom={dif > 0 ? 'sucesso' : dif < 0 ? 'perigo' : 'neutro'}
-          detalhe={dados ? (dif >= 0 ? 'Sobra (dinheiro a mais)' : 'Falta (dinheiro a menos)') : null}
-          carregando={carregando} />
-      </FaixaNumeros>
+      {/* Números do período num cartão só, sem espaço sobrando. */}
+      <section aria-label="Resumo do caixa" className="grid grid-cols-2 lg:grid-cols-4 rounded-[10px] border border-[var(--border-main)] bg-[var(--bg-card)] overflow-hidden">
+        {[
+          { rotulo: 'Vendas em dinheiro', info: 'Soma das vendas pagas em dinheiro vivo no período (não inclui PIX, cartão, etc.).', valor: fmtBRL(dados?.kpis.vendasDinheiro.valor), detalhe: dados ? `${dados.kpis.vendasDinheiro.qtd} venda(s)` : null, destaque: true },
+          { rotulo: 'Sessões fechadas', info: 'Quantas vezes o caixa foi fechado no período (manual ou automático às 00:01).', valor: fmtNum(dados?.kpis.totalSessoes), detalhe: dados ? (dados.kpis.sessoesComDivergencia > 0 ? `${dados.kpis.sessoesComDivergencia} com divergência` : 'Tudo bate') : null, tomDetalhe: dados?.kpis.sessoesComDivergencia > 0 ? 'text-[var(--warning-text)]' : 'text-[var(--success-text)]' },
+          { rotulo: 'Saldo médio ao fechar', info: 'Em média, quanto sobrava no caixa físico em cada fechamento.', valor: fmtBRL(dados?.kpis.saldoMedioDiario), detalhe: 'por fechamento' },
+          { rotulo: 'Diferença acumulada', info: 'Soma de todas as diferenças (real − esperado). Positivo = sobrou; negativo = faltou.', valor: fmtBRL(dados?.kpis.diferencaAcumulada), detalhe: dados ? (dif >= 0 ? 'Sobra (dinheiro a mais)' : 'Falta (dinheiro a menos)') : null, tomValor: dif > 0 ? 'text-[var(--success-text)]' : dif < 0 ? 'text-[var(--danger-text)]' : '' },
+        ].map((n, i) => (
+          <div key={n.rotulo} className={`px-4 py-3 min-w-0 ${i > 0 ? 'border-l border-[var(--border-subtle)]' : ''} ${i === 2 ? 'max-lg:border-l-0 max-lg:border-t' : ''} ${i === 3 ? 'max-lg:border-t' : ''}`}>
+            <p className="m-0 text-xs font-medium text-[var(--text-muted)] truncate" title={n.info}>{n.rotulo}</p>
+            {carregando && !dados ? (
+              <div className="h-6 w-24 mt-1 rounded bg-[var(--bg-subtle)] animate-pulse" />
+            ) : (
+              <p className={`m-0 mt-0.5 text-xl font-semibold tabular-nums tracking-tight ${n.tomValor || (n.destaque ? 'text-[var(--primary)]' : 'text-[var(--text-main)]')}`}>{n.valor}</p>
+            )}
+            {n.detalhe && <p className={`m-0 text-xs ${n.tomDetalhe || 'text-[var(--text-muted)]'}`}>{n.detalhe}</p>}
+          </div>
+        ))}
+      </section>
 
       <ColunasPagina
         lateral={(
           <>
+            {/* Movimento + motivos num painel só. */}
             <Painel titulo="Movimento do caixa" semPadding>
-              <LinhaInfo
-                rotulo={<span title="Total tirado do caixa físico no período (ex.: depósito no banco).">Retiradas{dados ? ` · ${dados.kpis.qtdSangrias}` : ''}</span>}
-                valor={dados ? fmtBRL(dados.kpis.totalSangrias) : '—'}
-              />
-              <LinhaInfo
-                rotulo={<span title="Total colocado no caixa físico manualmente no período (ex.: troco extra).">Entradas{dados ? ` · ${dados.kpis.qtdSuprimentos}` : ''}</span>}
-                valor={dados ? fmtBRL(dados.kpis.totalSuprimentos) : '—'}
-              />
-              <LinhaInfo
-                rotulo={<span title="Quanto tempo, em média, cada sessão ficou aberta entre abertura e fechamento.">Tempo médio aberto</span>}
-                valor={dados ? fmtTempo(dados.kpis.tempoMedioMs) : '—'}
-              />
+              <div className="grid grid-cols-3 text-center border-b border-[var(--border-subtle)]">
+                {[
+                  ['Retiradas', dados ? fmtBRL(dados.kpis.totalSangrias) : '—', dados ? `${dados.kpis.qtdSangrias}×` : '', 'text-[var(--danger-text)]'],
+                  ['Entradas', dados ? fmtBRL(dados.kpis.totalSuprimentos) : '—', dados ? `${dados.kpis.qtdSuprimentos}×` : '', 'text-[var(--success-text)]'],
+                  ['Tempo aberto', dados ? fmtTempo(dados.kpis.tempoMedioMs) : '—', 'em média', 'text-[var(--text-main)]'],
+                ].map(([rot, val, det, cor], i) => (
+                  <div key={rot} className={`px-2 py-2.5 min-w-0 ${i > 0 ? 'border-l border-[var(--border-subtle)]' : ''}`}>
+                    <p className="m-0 text-[11px] text-[var(--text-muted)]">{rot}</p>
+                    <p className={`m-0 text-[13px] font-semibold tabular-nums truncate ${cor}`}>{val}</p>
+                    <p className="m-0 text-[11px] text-[var(--text-muted)]">{det}</p>
+                  </div>
+                ))}
+              </div>
+              <MotivosCompactos titulo="Por que tiraram" itens={dados?.topMotivosSangria} cor="danger" carregando={carregando} />
+              <MotivosCompactos titulo="Por que colocaram" itens={dados?.topMotivosSuprimento} cor="success" carregando={carregando} />
             </Painel>
-            <Painel titulo="Principais motivos de retirada" subtitulo="Onde o dinheiro saiu do caixa" semPadding corpoClassName="overflow-auto max-h-[360px] custom-scrollbar">
-              <TabelaMotivosCaixa itens={dados?.topMotivosSangria} carregando={carregando} cor="danger" />
-            </Painel>
-            <Painel titulo="Principais motivos de entrada" subtitulo="Por que o dinheiro foi reforçado" semPadding corpoClassName="overflow-auto max-h-[360px] custom-scrollbar">
-              <TabelaMotivosCaixa itens={dados?.topMotivosSuprimento} carregando={carregando} cor="success" />
-            </Painel>
+
+            {dados?.divergencias?.length > 0 && (
+              <Painel
+                titulo={<TituloSecao titulo="Sessões com divergência" info="Fecharam com diferença entre o saldo esperado (calculado pelo sistema) e o contado. Vale investigar." />}
+                acoes={<Badge variant="warning">{dados.divergencias.length}</Badge>}
+                semPadding
+                corpoClassName="max-h-[260px] overflow-y-auto custom-scrollbar"
+              >
+                <TabelaDivergencias divergencias={dados.divergencias} />
+              </Painel>
+            )}
           </>
         )}
       >
-        <Painel titulo="Sessões fechadas" subtitulo="Histórico do período (mais recentes primeiro)" semPadding corpoClassName="overflow-auto max-h-[480px] custom-scrollbar">
-          <TabelaSessoesCaixa sessoes={dados?.sessoes} carregando={carregando} />
-        </Painel>
-
-        {dados?.divergencias?.length > 0 && (
-          <Painel
-            titulo={<TituloSecao titulo="Sessões com divergência" info="Sessões que fecharam com diferença entre o saldo esperado (calculado pelo sistema) e o saldo real (contado fisicamente). Vale investigar." />}
-            subtitulo="Saldo contado diferente do esperado"
-            acoes={<Badge variant="warning">{dados.divergencias.length} sessão(ões)</Badge>}
-            semPadding
-            corpoClassName="overflow-auto max-h-[420px] custom-scrollbar"
-          >
-            <TabelaDivergencias divergencias={dados.divergencias} />
-          </Painel>
-        )}
+        <SessoesPaginadas sessoes={dados?.sessoes} carregando={carregando} />
       </ColunasPagina>
     </>
+  );
+}
+
+const SESSOES_POR_PAGINA = 15;
+
+// 15 sessões por vez, com páginas embaixo (a tabela não estica a tela).
+function SessoesPaginadas({ sessoes, carregando }) {
+  const [pagina, setPagina] = useState(1);
+  const total = sessoes?.length || 0;
+  const paginas = Math.max(1, Math.ceil(total / SESSOES_POR_PAGINA));
+  const atual = Math.min(pagina, paginas);
+  const fatia = sessoes ? sessoes.slice((atual - 1) * SESSOES_POR_PAGINA, atual * SESSOES_POR_PAGINA) : sessoes;
+  return (
+    <Painel titulo="Sessões fechadas" subtitulo="Mais recentes primeiro" semPadding corpoClassName="overflow-x-auto"
+      acoes={total > 0 ? <span className="text-xs text-[var(--text-muted)]">{total} no período</span> : null}>
+      <TabelaSessoesCaixa sessoes={fatia} carregando={carregando} />
+      {paginas > 1 && (
+        <nav aria-label="Páginas das sessões" className="flex items-center justify-between gap-2 px-4 py-2.5 border-t border-[var(--border-subtle)] text-xs text-[var(--text-muted)]">
+          <span>{(atual - 1) * SESSOES_POR_PAGINA + 1}–{Math.min(atual * SESSOES_POR_PAGINA, total)} de {total}</span>
+          <div className="flex items-center gap-1">
+            <button type="button" disabled={atual <= 1} onClick={() => setPagina(atual - 1)} className="h-8 px-3 rounded-lg border border-[var(--border-main)] font-semibold text-[var(--text-main)] disabled:opacity-40">Anterior</button>
+            {Array.from({ length: paginas }, (_, i) => i + 1).map((n) => (
+              <button key={n} type="button" aria-current={n === atual ? 'page' : undefined} onClick={() => setPagina(n)}
+                className={`h-8 min-w-8 px-2 rounded-lg font-semibold ${n === atual ? 'bg-[var(--primary)] text-[var(--text-on-primary)]' : 'text-[var(--text-main)] hover:bg-[var(--bg-subtle)]'}`}>{n}</button>
+            ))}
+            <button type="button" disabled={atual >= paginas} onClick={() => setPagina(atual + 1)} className="h-8 px-3 rounded-lg border border-[var(--border-main)] font-semibold text-[var(--text-main)] disabled:opacity-40">Próxima</button>
+          </div>
+        </nav>
+      )}
+    </Painel>
+  );
+}
+
+// Top 3 motivos em linhas finas (o resto soma em "outros").
+function MotivosCompactos({ titulo, itens, cor, carregando }) {
+  if (carregando && !itens) return null;
+  const lista = itens || [];
+  const total = lista.reduce((a, i) => a + i.valor, 0);
+  const top = lista.slice(0, 3);
+  const outros = lista.slice(3).reduce((a, i) => a + i.valor, 0);
+  const corBarra = cor === 'danger' ? 'var(--danger)' : 'var(--success)';
+  return (
+    <div className="px-4 py-2.5 border-b border-[var(--border-subtle)] last:border-b-0">
+      <p className="m-0 mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">{titulo}</p>
+      {top.length === 0 ? (
+        <p className="m-0 text-xs text-[var(--text-muted)]">Nenhum no período.</p>
+      ) : (
+        <div className="space-y-1.5">
+          {[...top, ...(outros > 0 ? [{ motivo: 'Outros', valor: outros }] : [])].map((i) => (
+            <div key={i.motivo}>
+              <div className="flex items-baseline justify-between gap-2 text-xs">
+                <span className="truncate text-[var(--text-secondary)]">{i.motivo}</span>
+                <span className="font-semibold tabular-nums text-[var(--text-main)]">{fmtBRL(i.valor)}</span>
+              </div>
+              <div className="h-1 rounded-full bg-[var(--bg-subtle)] mt-0.5"><div className="h-1 rounded-full" style={{ width: `${total > 0 ? (i.valor / total) * 100 : 0}%`, backgroundColor: corBarra }} /></div>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
   );
 }
 
