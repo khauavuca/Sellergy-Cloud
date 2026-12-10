@@ -55,6 +55,6 @@ export const contaApi = {
   salvarEnderecos: (enderecos) => api.put('/publico/conta/enderecos', { enderecos }, { headers: cabecalhoCliente() }),
   renovar: (slug) => api.post('/publico/conta/renovar', { slug }, { headers: cabecalhoCliente() }),
   eu: () => api.get('/publico/conta/eu', { headers: cabecalhoCliente() }),
-  salvar: (dados) => api.put('/publico/conta/eu', dados, { headers: cabecalhoCliente() }),
+  salvar: (dados, token) => api.put('/publico/conta/eu', dados, { headers: token ? { Authorization: `Cliente ${token}` } : cabecalhoCliente() }),
   resumo: () => api.get('/publico/conta/resumo', { headers: cabecalhoCliente() }),
 };

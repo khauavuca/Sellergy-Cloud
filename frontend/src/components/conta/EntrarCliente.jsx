@@ -5,7 +5,7 @@
 // inline: tela da propria pagina (checkout); senao, janela por cima.
 import { useEffect, useRef, useState } from 'react';
 import { X, MessageCircle, Loader2, Eye, EyeOff } from 'lucide-react';
-import { contaApi, salvarSessao, atualizarConta } from '../../services/contaCliente';
+import { contaApi, salvarSessao } from '../../services/contaCliente';
 
 const mascara = (v) => {
   const d = String(v || '').replace(/\D/g, '').replace(/^55(?=\d{10,11}$)/, '').slice(0, 11);
@@ -44,6 +44,7 @@ function CampoSenha({ id, valor, onChange, erro, autoComplete }) {
  */
 export default function EntrarCliente({ slug, motivo, aberto = true, inline = false, onFechar, onPronto, telefoneInicial = '' }) {
   const [passo, setPasso] = useState('telefone');
+  const [tokenTroca, setTokenTroca] = useState(null);
   const [telefone, setTelefone] = useState(mascara(telefoneInicial));
   const [senha, setSenha] = useState('');
   const [codigo, setCodigo] = useState('');
@@ -129,7 +130,9 @@ export default function EntrarCliente({ slug, motivo, aberto = true, inline = fa
     e.preventDefault();
     rodar(async () => {
       const r = await contaApi.entrar(telefone, codigo, slug);
-      salvarSessao(r.data.token, r.data.conta);
+      // Guarda o token so aqui: salvar a sessao agora faria a tela de fora
+      // (loja/agenda) ver o cliente logado e fechar antes da senha nova.
+      setTokenTroca(r.data.token);
       setSenha('');
       setPasso('novaSenha');
     });
@@ -139,10 +142,8 @@ export default function EntrarCliente({ slug, motivo, aberto = true, inline = fa
     e.preventDefault();
     if (senha.length < 6) { setErro('A senha precisa de pelo menos 6 caracteres.'); setCampos(['senha']); return; }
     rodar(async () => {
-      const r = await contaApi.salvar({ senha });
-      atualizarConta(r.data);
-      onPronto?.(r.data);
-      onFechar?.();
+      const r = await contaApi.salvar({ senha }, tokenTroca);
+      pronto(tokenTroca, r.data);
     });
   };
 
