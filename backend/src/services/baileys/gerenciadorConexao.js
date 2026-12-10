@@ -315,7 +315,7 @@ async function tratarMensagemRecebida(botInicial, upsert) {
       const envio = await adapter.enviarTexto({ para: de, texto: textoSaida });
       // Caixa de entrada: o pedido e a resposta ficam na conversa.
       const base = { clienteId: bot.clienteId, telefone: de, botId: bot.id, canal: 'BAILEYS' };
-      await conversas.registrarSeguro({ ...base, texto, direcao: 'ENTRADA', origem: 'CONTATO', nomeContato: msg.pushName || null });
+      await conversas.registrarSeguro({ ...base, texto, direcao: 'ENTRADA', origem: 'CONTATO', nomeContato: msg.pushName || null, idExterno: msg.key?.id || null });
       await conversas.registrarSeguro({ ...base, texto: textoSaida, direcao: 'SAIDA', origem: 'BOT', status: statusDoEnvio(envio), erro: envio?.ok ? null : envio?.erro });
       continue;
     }
@@ -325,7 +325,7 @@ async function tratarMensagemRecebida(botInicial, upsert) {
     }
     await sock.readMessages([msg.key]).catch(() => {});
     await processarMensagemRecebida({
-      bot, texto, de, faqs, adapter, nomeContato: msg.pushName || null,
+      bot, texto, de, faqs, adapter, nomeContato: msg.pushName || null, idExterno: msg.key?.id || null,
       canalContexto: { phoneNumberId: null, token: null, telefoneCliente: de },
     }).catch((e) => console.error(`[baileys/mensagem] falha ao processar (bot ${bot.id}):`, e?.message));
   }

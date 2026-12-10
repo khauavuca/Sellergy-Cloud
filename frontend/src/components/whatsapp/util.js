@@ -92,3 +92,26 @@ export const FILTROS = [
 export function erroDaApi(e, padrao) {
   return e?.response?.data?.erro || padrao;
 }
+
+/**
+ * Reacoes vao pra bolha da mensagem reagida (como no WhatsApp), em vez de
+ * linha solta na conversa. Vale a ultima de cada lado (cliente / equipe);
+ * emoji vazio = tirou a reacao. Reacao cuja mensagem nao esta carregada
+ * (pagina antiga) continua como linha. PURA.
+ * @returns {{ mensagens: Array, reacoes: Map<string, { cliente?: string, voce?: string }> }}
+ */
+export function agruparReacoes(mensagens) {
+  const alvos = new Set(mensagens.filter((m) => m.tipo !== 'REACAO' && m.idExterno).map((m) => m.idExterno));
+  const reacoes = new Map();
+  const visiveis = [];
+  for (const m of mensagens) {
+    const alvo = m.tipo === 'REACAO' ? m.extra?.alvo : null;
+    if (!alvo || !alvos.has(alvo)) { visiveis.push(m); continue; }
+    const lado = m.direcao === 'ENTRADA' ? 'cliente' : 'voce';
+    const atual = { ...(reacoes.get(alvo) || {}) };
+    const emoji = m.extra?.emoji ?? m.texto ?? '';
+    if (emoji) atual[lado] = emoji; else delete atual[lado];
+    reacoes.set(alvo, atual);
+  }
+  return { mensagens: visiveis, reacoes };
+}

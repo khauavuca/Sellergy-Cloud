@@ -8,14 +8,14 @@ import AtalhosResposta from './AtalhosResposta';
 import SeletorEmoji from './SeletorEmoji';
 import FotoContato from './FotoContato';
 import {
-  ROTULO_ORIGEM, ROTULO_STATUS, NOME_CANAL, chaveDia, formatarTelefone, hora, nomeDaConversa, rotuloDia,
+  ROTULO_ORIGEM, ROTULO_STATUS, NOME_CANAL, agruparReacoes, chaveDia, formatarTelefone, hora, nomeDaConversa, rotuloDia,
 } from './util';
 
 const LIMITE = 4096;
 
 const EMOJIS_RAPIDOS = ['👍', '❤️', '😂', '😮', '😢', '🙏'];
 
-function Bolha({ m, conversaId, onReagir, podeReagir, onSalvarFigurinha }) {
+function Bolha({ m, conversaId, onReagir, podeReagir, onSalvarFigurinha, reacao }) {
   // Nota interna: so a equipe ve, nao foi pro WhatsApp.
   if (m.tipo === 'NOTA') {
     return (
@@ -37,13 +37,19 @@ function Bolha({ m, conversaId, onReagir, podeReagir, onSalvarFigurinha }) {
   }
   const entrada = m.direcao === 'ENTRADA';
   const automatica = !entrada && m.origem !== 'EQUIPE';
+  const reage = podeReagir && Boolean(m.idExterno);
+  const minha = reacao?.voce || '';
+  const chips = [reacao?.cliente && { quem: 'Cliente', emoji: reacao.cliente }, reacao?.voce && { quem: 'Você', emoji: reacao.voce, minha: true }].filter(Boolean);
+  // Escolher o mesmo emoji de novo tira a reacao.
+  const escolher = (e) => onReagir(m, e === minha ? '' : e);
   return (
+    <div className={clsx('group relative flex items-center gap-1 max-w-[85%] sm:max-w-[72%] min-w-0', entrada ? 'self-start' : 'self-end flex-row-reverse', chips.length > 0 && 'mb-3')}>
     <div
       className={clsx(
-        'max-w-[85%] sm:max-w-[72%] px-3 pt-2 pb-1.5 rounded-[10px] text-[13px] leading-relaxed text-[var(--text-main)] min-w-0',
-        entrada && 'self-start bg-[var(--bg-card)] border border-[var(--border-main)] rounded-tl-sm',
-        !entrada && !automatica && 'self-end bg-[var(--success-soft)] rounded-tr-sm',
-        automatica && 'self-end bg-[var(--info-soft)] border border-dashed border-[var(--info)] rounded-tr-sm',
+        'relative min-w-0 px-3 pt-2 pb-1.5 rounded-[10px] text-[13px] leading-relaxed text-[var(--text-main)]',
+        entrada && 'bg-[var(--bg-card)] border border-[var(--border-main)] rounded-tl-sm',
+        !entrada && !automatica && 'bg-[var(--success-soft)] rounded-tr-sm',
+        automatica && 'bg-[var(--info-soft)] border border-dashed border-[var(--info)] rounded-tr-sm',
         m.status === 'FALHOU' && 'ring-1 ring-[var(--danger)]'
       )}
     >
@@ -64,17 +70,6 @@ function Bolha({ m, conversaId, onReagir, podeReagir, onSalvarFigurinha }) {
             <BookmarkPlus size={12} aria-hidden="true" />Salvar
           </button>
         )}
-        {podeReagir && m.idExterno && (
-          <Dropdown align={entrada ? 'left' : 'right'} trigger={
-            <button type="button" aria-label="Reagir" className="mr-auto opacity-60 hover:opacity-100 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]"><SmilePlus size={13} /></button>
-          }>
-            <div className="flex gap-1 px-2 py-1">
-              {EMOJIS_RAPIDOS.map((e) => (
-                <button key={e} type="button" onClick={() => onReagir(m, e)} className="text-lg leading-none p-1 rounded hover:bg-[var(--bg-subtle)]" aria-label={`Reagir com ${e}`}>{e}</button>
-              ))}
-            </div>
-          </Dropdown>
-        )}
         {ROTULO_STATUS[m.status] && (
           <span className={clsx(m.status === 'FALHOU' && 'text-[var(--danger-text)] font-semibold')} title={m.erro || undefined}>
             {ROTULO_STATUS[m.status]}
@@ -82,6 +77,35 @@ function Bolha({ m, conversaId, onReagir, podeReagir, onSalvarFigurinha }) {
         )}
         <time dateTime={m.criadoEm}>{hora(m.criadoEm)}</time>
       </span>
+      {/* Reacoes ficam presas na bolha reagida, como no WhatsApp. */}
+      {chips.length > 0 && (
+        <span className={clsx('absolute -bottom-3 flex gap-1', entrada ? 'left-2' : 'right-2')}>
+          {chips.map((c) => (
+            <button key={c.quem} type="button" disabled={!c.minha || !reage} onClick={() => onReagir(m, '')}
+              title={c.minha && reage ? 'Você reagiu. Clique para tirar.' : `${c.quem} reagiu`} aria-label={c.minha && reage ? `Tirar sua reação ${c.emoji}` : `${c.quem} reagiu com ${c.emoji}`}
+              className={clsx('h-6 min-w-6 px-1.5 rounded-full border bg-[var(--bg-card)] text-[13px] leading-none shadow-sm disabled:cursor-default', c.minha ? 'border-[var(--primary)] enabled:hover:bg-[var(--bg-subtle)]' : 'border-[var(--border-main)]')}>
+              {c.emoji}
+            </button>
+          ))}
+        </span>
+      )}
+    </div>
+      {/* Reagir: botao ao lado da bolha (aparece ao passar o mouse; no celular fica sempre a mostra). */}
+      {reage && (
+        <Dropdown align={entrada ? 'left' : 'right'} trigger={
+          <button type="button" aria-label="Reagir à mensagem" title="Reagir"
+            className="flex-none grid place-items-center w-8 h-8 rounded-full text-[var(--text-muted)] hover:text-[var(--text-main)] hover:bg-[var(--bg-subtle)] sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100 focus-visible:opacity-100 transition-opacity focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]">
+            <SmilePlus size={16} aria-hidden="true" />
+          </button>
+        }>
+          <div className="flex gap-1 px-2 py-1">
+            {EMOJIS_RAPIDOS.map((e) => (
+              <button key={e} type="button" onClick={() => escolher(e)} aria-pressed={e === minha}
+                className={clsx('text-lg leading-none p-1.5 rounded-full hover:bg-[var(--bg-subtle)]', e === minha && 'bg-[var(--primary-soft)]')} aria-label={e === minha ? `Tirar a reação ${e}` : `Reagir com ${e}`}>{e}</button>
+            ))}
+          </div>
+        </Dropdown>
+      )}
     </div>
   );
 }
@@ -292,9 +316,10 @@ export default function ConversaAberta({
   const pausada = conversa.pausaAtiva;
 
   // Separadores de dia entre as mensagens.
+  const { mensagens: visiveis, reacoes } = agruparReacoes(mensagens);
   const itens = [];
   let diaAnterior = null;
-  for (const m of mensagens) {
+  for (const m of visiveis) {
     const d = chaveDia(m.criadoEm);
     if (d !== diaAnterior) itens.push({ dia: rotuloDia(m.criadoEm), chave: `dia-${d}` });
     itens.push({ m });
@@ -365,7 +390,7 @@ export default function ConversaAberta({
           <div key={it.chave} className="self-center text-[11px] font-semibold text-[var(--text-secondary)] bg-[var(--bg-card)] border border-[var(--border-main)] rounded-[10px] px-2.5 py-0.5">
             {it.dia}
           </div>
-        ) : <Bolha key={it.m.id} m={it.m} conversaId={conversa.id} podeReagir={podeResponder && !bloqueado} onReagir={reagir} onSalvarFigurinha={podeResponder ? salvarFigurinha : null} />))}
+        ) : <Bolha key={it.m.id} m={it.m} conversaId={conversa.id} podeReagir={podeResponder && !bloqueado} onReagir={reagir} reacao={it.m.idExterno ? reacoes.get(it.m.idExterno) : undefined} onSalvarFigurinha={podeResponder ? salvarFigurinha : null} />))}
       </div>
 
       <div className="border-t border-[var(--border-subtle)] px-2 sm:px-4 pt-2 pb-2.5 flex flex-col gap-2">

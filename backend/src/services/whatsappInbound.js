@@ -77,9 +77,10 @@ function botPodeResponder(bot) {
  * }} p
  * @returns {Promise<{texto?:string, origem?:string}|null>} resposta montada (pra log/depuracao de quem chama)
  */
-async function processarMensagemRecebida({ bot, texto, de, faqs, canalContexto, adapter, payload = null, nomeContato = null }) {
+async function processarMensagemRecebida({ bot, texto, de, faqs, canalContexto, adapter, payload = null, nomeContato = null, idExterno = null }) {
   const base = { clienteId: bot.clienteId, telefone: de, botId: bot.id, canal: bot.provedorCanal };
-  const registro = await conversas.registrarSeguro({ ...base, texto, direcao: 'ENTRADA', origem: 'CONTATO', nomeContato });
+  // idExterno: id da mensagem no WhatsApp (a equipe so reage a mensagem que tem).
+  const registro = await conversas.registrarSeguro({ ...base, texto, direcao: 'ENTRADA', origem: 'CONTATO', nomeContato, idExterno });
 
   // Envia pelo adapter e guarda o que saiu (com o status do envio).
   const responder = async (textoResposta, origem = 'BOT') => {

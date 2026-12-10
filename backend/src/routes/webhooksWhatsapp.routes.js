@@ -206,7 +206,7 @@ roteador.post('/whatsapp', async (req, res) => {
             await registrarOptOut(bot.clienteId, de).catch((e) => console.error('[webhook/whatsapp optout]', e?.message));
             const envio = await adapter.enviarTexto({ para: de, texto: TEXTO_OPT_OUT }).catch(() => null);
             const base = { clienteId: bot.clienteId, telefone: de, botId: bot.id, canal: 'META_CLOUD' };
-            await conversas.registrarSeguro({ ...base, texto, direcao: 'ENTRADA', origem: 'CONTATO', nomeContato });
+            await conversas.registrarSeguro({ ...base, texto, direcao: 'ENTRADA', origem: 'CONTATO', nomeContato, idExterno: msg.id || null });
             await conversas.registrarSeguro({ ...base, texto: TEXTO_OPT_OUT, direcao: 'SAIDA', origem: 'BOT', status: statusDoEnvio(envio), erro: envio?.ok ? null : envio?.erro });
             continue;
           }
@@ -216,7 +216,7 @@ roteador.post('/whatsapp', async (req, res) => {
           // Botao de resposta rapida (template de lembrete) chega com payload.
           const payload = msg.button?.payload || msg.interactive?.button_reply?.id || null;
           await processarMensagemRecebida({
-            bot, texto, de, faqs, adapter, payload, nomeContato,
+            bot, texto, de, faqs, adapter, payload, nomeContato, idExterno: msg.id || null,
             canalContexto: { phoneNumberId, token, telefoneCliente: de },
           });
           // TODO(seam): resposta.encaminhar -> notificar a equipe (fila/atendimento).
