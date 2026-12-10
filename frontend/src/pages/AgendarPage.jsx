@@ -9,6 +9,7 @@ import { SeloPresente, CampoPresente } from '../components/visual/PresenteCampan
 import { usePresente, descontoDoPresente } from '../components/visual/usePresente';
 import TelaPagamento from '../components/pagamento/TelaPagamento';
 import EntrarCliente from '../components/conta/EntrarCliente';
+import PortaoConta from '../components/loja/PortaoConta';
 import { Abertura } from '../components/loja/Vitrine';
 import { cabecalhoCliente, useContaCliente, sair as sairDaConta } from '../services/contaCliente';
 
@@ -433,6 +434,16 @@ export default function AgendarPage() {
   }
 
   const servico = servicoDaVariacao;
+
+  // Agenda com "Pedir conta ao entrar": depois da capa (ou direto, sem capa),
+  // quem nao entrou ainda faz login ou cadastro antes dos horarios.
+  if (ap.exigirConta && !sessaoCliente?.conta && !(abertura && ap.capa)) {
+    return (
+      <VisualPublico aparencia={apSemCapa}>
+        <PortaoConta tipo="agenda" slug={slug} negocio={{ ...dados.negocio, nome: ap.titulo || dados.negocio.nome }} />
+      </VisualPublico>
+    );
+  }
 
   return (
     <VisualPublico aparencia={ap}>

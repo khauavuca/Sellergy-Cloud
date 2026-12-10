@@ -424,6 +424,9 @@ export default function BlocoVisual({ temLoja, temAgenda, slug, nome, logo, pode
                   <div><p className="text-sm font-semibold text-[var(--text-main)]">Mostrar a duração</p><p className="text-xs text-[var(--text-muted)]">Ex.: “45 min” embaixo do serviço.</p></div>
                   <Switch checked={ap.mostrarDuracao !== false} onChange={(v) => set({ mostrarDuracao: v })} ariaLabel="Mostrar duração" />
                 </div>
+                <Campo titulo="Quando pedir a conta do cliente" dica={ap.exigirConta ? 'Ele entra ou cria a conta antes de ver os horários, e já passa a receber as campanhas no WhatsApp.' : 'Ele vê os serviços e os horários à vontade e entra ou cria a conta só ao confirmar.'}>
+                  <Opcoes rotulo="Quando pedir a conta" valor={ap.exigirConta ? 'entrada' : 'compra'} onChange={(v) => set({ exigirConta: v === 'entrada' })} opcoes={[{ v: 'entrada', r: 'Ao entrar na agenda' }, { v: 'compra', r: 'Na hora de agendar' }]} />
+                </Campo>
               </section>
             )}
 

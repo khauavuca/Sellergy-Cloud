@@ -2,7 +2,7 @@
 // vitrine. A conta e o que liga o cliente a loja: campanhas e presentes do
 // WhatsApp, pedidos e enderecos salvos. Quem ja entrou uma vez nao ve isto
 // (a sessao se renova a cada visita).
-import { Gift, Truck, ReceiptText } from 'lucide-react';
+import { Gift, Truck, ReceiptText, CalendarCheck, Clock } from 'lucide-react';
 import EntrarCliente from '../conta/EntrarCliente';
 
 const VANTAGENS = [
@@ -11,17 +11,24 @@ const VANTAGENS = [
   { icone: ReceiptText, texto: 'Acompanha seus pedidos num lugar só' },
 ];
 
-export default function PortaoConta({ slug, negocio, onPronto }) {
+const VANTAGENS_AGENDA = [
+  { icone: Gift, texto: 'Recebe as ofertas e os presentes no seu WhatsApp' },
+  { icone: CalendarCheck, texto: 'Vê, remarca e cancela seus horários num lugar só' },
+  { icone: Clock, texto: 'Agendar de novo é rapidinho: seus dados já ficam salvos' },
+];
+
+export default function PortaoConta({ slug, negocio, onPronto, tipo = 'loja' }) {
+  const agenda = tipo === 'agenda';
   return (
     <div className="min-h-[100dvh] bg-[var(--bg-app)] px-4 py-8">
       <div className="mx-auto w-full max-w-sm space-y-5">
         <header className="text-center space-y-1.5">
           {negocio?.logo && <img src={negocio.logo} alt="" className="mx-auto w-16 h-16 rounded-2xl object-cover" />}
-          <h1 className="m-0 text-xl font-bold text-[var(--text-main)]">Bem-vindo à {negocio?.nome}</h1>
-          <p className="m-0 text-sm text-[var(--text-secondary)]">Entre ou crie sua conta pra ver a loja. É grátis e leva um minuto.</p>
+          <h1 className="m-0 text-xl font-bold text-[var(--text-main)]">{agenda ? `Agende em ${negocio?.nome}` : `Bem-vindo à ${negocio?.nome}`}</h1>
+          <p className="m-0 text-sm text-[var(--text-secondary)]">{agenda ? 'Entre ou crie sua conta pra ver os horários. É grátis e leva um minuto.' : 'Entre ou crie sua conta pra ver a loja. É grátis e leva um minuto.'}</p>
         </header>
         <ul className="m-0 p-0 list-none space-y-2.5">
-          {VANTAGENS.map(({ icone: Icone, texto }) => (
+          {(agenda ? VANTAGENS_AGENDA : VANTAGENS).map(({ icone: Icone, texto }) => (
             <li key={texto} className="flex items-center gap-3 text-sm text-[var(--text-main)]">
               <span className="flex-none w-9 h-9 grid place-items-center rounded-full bg-[var(--bg-subtle)] text-[var(--primary)]"><Icone size={18} aria-hidden="true" /></span>
               {texto}
