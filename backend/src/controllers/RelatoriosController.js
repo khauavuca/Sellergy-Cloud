@@ -293,11 +293,25 @@ async function relatorioCRM(req, res) {
     const filtroEtapa = typeof req.query.etapaId === 'string' && req.query.etapaId ? req.query.etapaId : null;
     const filtroOrigem = typeof req.query.origem === 'string' && req.query.origem ? req.query.origem : null;
 
+    // Cliente "do periodo": chegou, foi atualizado ou teve contato dentro dele.
+    // E o que faz o funil e os totais acompanharem o filtro de datas.
+    const noPeriodo = { gte: periodo.inicio, lte: periodo.fim };
+    const ondeParados = {
+      clienteId,
+      OR: [
+        { ultimoContato: null, criadoEm: { lt: seteDiasAtras } },
+        { ultimoContato: { lt: seteDiasAtras } },
+      ],
+      ...(filtroEtapa ? { etapaId: filtroEtapa } : {}),
+      ...(filtroOrigem ? { origem: filtroOrigem } : {}),
+    };
+
     const [
       etapas,
       leadsTodos,
       leadsCriadosNoPeriodo,
       leadsParados,
+      totalParados,
       vendasComLead,
       topProdutosFunil,
       historicoMovimentos,
@@ -309,10 +323,11 @@ async function relatorioCRM(req, res) {
         select: { id: true, nome: true, ordem: true, cor: true },
       }),
 
-      // 2. Todos os leads ATUAIS — pra montar o funil
+      // 2. Leads com movimento NO PERIODO, na etapa em que estao hoje — pra montar o funil
       prisma.lead.findMany({
         where: {
           clienteId,
+          OR: [{ criadoEm: noPeriodo }, { ultimoContato: noPeriodo }, { atualizadoEm: noPeriodo }],
           ...(filtroEtapa ? { etapaId: filtroEtapa } : {}),
           ...(filtroOrigem ? { origem: filtroOrigem } : {}),
         },
@@ -341,15 +356,7 @@ async function relatorioCRM(req, res) {
       // 4. Leads parados — sem ultimoContato (ou criadoEm) em > 7 dias
       // Limita a 50 pra UI nao explodir.
       prisma.lead.findMany({
-        where: {
-          clienteId,
-          OR: [
-            { ultimoContato: null, criadoEm: { lt: seteDiasAtras } },
-            { ultimoContato: { lt: seteDiasAtras } },
-          ],
-          ...(filtroEtapa ? { etapaId: filtroEtapa } : {}),
-          ...(filtroOrigem ? { origem: filtroOrigem } : {}),
-        },
+        where: ondeParados,
         orderBy: [{ ultimoContato: 'asc' }, { criadoEm: 'asc' }],
         take: 50,
         select: {
@@ -358,6 +365,9 @@ async function relatorioCRM(req, res) {
           criadoEm: true, ultimoContato: true,
         },
       }),
+
+      // 4b. Quantos estao parados ao todo (a lista acima mostra so os 50 mais antigos).
+      prisma.lead.count({ where: ondeParados }),
 
       // 5. Vendas associadas a leads (pra calcular conversao por origem)
       prisma.venda.findMany({
@@ -390,12 +400,12 @@ async function relatorioCRM(req, res) {
       }),
 
       // 7. Historico — pra calcular tempo medio que leads ficam em cada etapa.
-      // Pega so MOVIDO (entradas em etapa) das ultimas 60 dias.
+      // Pega so MOVIDO (entradas em etapa) dentro do periodo.
       prisma.historicoLead.findMany({
         where: {
           lead: { clienteId },
           acao: 'MOVIDO',
-          criadoEm: { gte: new Date(hoje.getTime() - 60 * 24 * 60 * 60 * 1000) },
+          criadoEm: noPeriodo,
         },
         orderBy: { criadoEm: 'asc' },
         select: {
@@ -571,6 +581,7 @@ async function relatorioCRM(req, res) {
         taxaConversao: taxaConversaoGeral,
         leadsSemEtapa,
         valorSemEtapa,
+        parados: totalParados,
       },
       funil,
       origens,

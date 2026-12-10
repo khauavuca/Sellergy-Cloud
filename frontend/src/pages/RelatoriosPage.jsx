@@ -678,7 +678,7 @@ function AbaCRM({ intervalo }) {
   ].filter(Boolean);
 
   const contadorTotal = dados?.totais?.leadsAbertos;
-  const contador = contadorTotal !== undefined ? `${contadorTotal} cliente(s) em negociação` : null;
+  const contador = contadorTotal !== undefined ? `${contadorTotal} cliente(s) no período` : null;
 
   const montarDados = () => ({
     nome: 'relatorio-crm',
@@ -689,7 +689,7 @@ function AbaCRM({ intervalo }) {
         titulo: 'Resumo',
         colunas: [{ chave: 'indicador', label: 'Indicador' }, { chave: 'valor', label: 'Valor' }],
         linhas: dados ? [
-          { indicador: 'Clientes em negociação', valor: fmtNum(dados.totais.leadsAbertos) },
+          { indicador: 'Clientes no período', valor: fmtNum(dados.totais.leadsAbertos) },
           { indicador: 'Valor potencial em vendas', valor: fmtBRL(dados.totais.valorTotalFunil) },
           { indicador: 'Novos clientes no período', valor: fmtNum(dados.totais.criadosPeriodo) },
           { indicador: 'Conversões no período', valor: fmtNum(dados.totais.conversoesPeriodo) },
@@ -766,7 +766,7 @@ function AbaCRM({ intervalo }) {
       </PainelFiltros>
 
       <FaixaNumeros min={200}>
-        <Numero destaque rotulo="Clientes em negociação"
+        <Numero destaque rotulo={rotuloInfo('Clientes no período', 'Quem chegou ou teve contato dentro do período escolhido.')}
           valor={fmtNum(dados?.totais.leadsAbertos)}
           detalhe={dados ? `Potencial ${fmtBRL(dados.totais.valorTotalFunil)}` : null}
           carregando={carregando} />
@@ -779,9 +779,9 @@ function AbaCRM({ intervalo }) {
           tomDetalhe="sucesso"
           carregando={carregando} />
         <Numero rotulo={rotuloInfo('Sem contato há 7+ dias', 'Clientes parados no funil que precisam de atenção.')}
-          valor={fmtNum(dados?.leadsParados.length)}
-          tom={dados?.leadsParados.length > 0 ? 'alerta' : 'neutro'}
-          detalhe="Sem contato recente"
+          valor={fmtNum(dados?.totais.parados ?? dados?.leadsParados.length)}
+          tom={(dados?.totais.parados ?? dados?.leadsParados.length) > 0 ? 'alerta' : 'neutro'}
+          detalhe="Hoje, em qualquer período"
           carregando={carregando} />
       </FaixaNumeros>
 
@@ -791,13 +791,13 @@ function AbaCRM({ intervalo }) {
             <Painel titulo="Origem dos leads" subtitulo="No período selecionado" semPadding corpoClassName="overflow-x-auto">
               <TabelaOrigens origens={dados?.origens} carregando={carregando} />
             </Painel>
-            <Painel titulo="Tempo médio por etapa" subtitulo="Baseado nos últimos 60 dias" semPadding corpoClassName="overflow-x-auto">
+            <Painel titulo="Tempo médio por etapa" subtitulo="No período selecionado" semPadding corpoClassName="overflow-x-auto">
               <TabelaTempoEtapas tempos={dados?.tempoMedioPorEtapa} carregando={carregando} />
             </Painel>
           </>
         )}
       >
-        <Painel titulo="Funil de conversão" subtitulo="Leads atualmente em cada etapa do CRM (independente do período)" semPadding>
+        <Painel titulo="Funil de conversão" subtitulo="Quem chegou ou teve contato no período, na etapa em que está hoje" semPadding>
           <FunilEtapas funil={dados?.funil} carregando={carregando} />
         </Painel>
 
