@@ -27,3 +27,12 @@ test('cartao: motivo da recusa em portugues', () => {
   assert.match(motivoRecusa('cc_rejected_bad_filled_security_code'), /dado do cartão/);
   assert.match(motivoRecusa('qualquer'), /recusado/);
 });
+
+test('cartao: segundo clique simultaneo e barrado', async () => {
+  const m = require('./pagamentoCartao');
+  const corpo = { token: 'abc123def456' };
+  const a = m.cobrarCartao({ clienteId: 'x', origem: 'PEDIDO', refId: 'r1', valor: 10, corpo }).catch((e) => e);
+  const b = await m.cobrarCartao({ clienteId: 'x', origem: 'PEDIDO', refId: 'r1', valor: 10, corpo }).catch((e) => e);
+  assert.equal(b.codigo, 'EM_ANDAMENTO');
+  await a;
+});

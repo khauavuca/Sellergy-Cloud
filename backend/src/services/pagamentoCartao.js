@@ -83,7 +83,22 @@ function motivoRecusa(motivo) {
  * Cobra o cartao (token) e, aprovado, da baixa na hora.
  * @returns {Promise<{status:'PAGO'|'RECUSADO'|'PENDENTE', mensagem?:string}>}
  */
-async function cobrarCartao({ clienteId, origem, refId, valor, descricao, corpo, pagadorBase = {} }) {
+// Trava por pedido/sinal: dois cliques (ou duas abas) ao mesmo tempo nao
+// viram duas cobrancas. Um processo de backend so, entao memoria basta.
+const emAndamento = new Set();
+
+async function cobrarCartao(args) {
+  const chave = `${args.origem}:${args.refId}`;
+  if (emAndamento.has(chave)) throw erro('Já estamos processando um pagamento deste pedido. Aguarde alguns segundos.', 409, 'EM_ANDAMENTO');
+  emAndamento.add(chave);
+  try {
+    return await cobrarCartaoSemTrava(args);
+  } finally {
+    emAndamento.delete(chave);
+  }
+}
+
+async function cobrarCartaoSemTrava({ clienteId, origem, refId, valor, descricao, corpo, pagadorBase = {} }) {
   const lido = lerPedidoCartao(corpo);
   if (lido.erro) throw erro(lido.erro);
   if (!(Number(valor) > 0)) throw erro('Nada a pagar.', 409);
