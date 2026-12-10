@@ -290,12 +290,11 @@ export default function AgendarPage() {
   const [carregandoHorarios, setCarregandoHorarios] = useState(false);
   const [inicio, setInicio] = useState(null);
   const [nome, setNome] = useState('');
-  const [telefone, setTelefone] = useState('');
+  const [telefone] = useState('');
   const [enviando, setEnviando] = useState(false);
   const [erro, setErro] = useState(null);
   const [confirmado, setConfirmado] = useState(null);
   const presenteHook = usePresente(`/publico/agenda/${slug}`);
-  const [pedirLogin, setPedirLogin] = useState(false);
   const sessaoCliente = useContaCliente();
   // Brinde de produto se resgata na loja, nao aqui.
   const presente = presenteHook.presente?.brinde && presenteHook.presente.brinde.tipoProduto !== 'SERVICO' ? null : presenteHook.presente;
@@ -365,14 +364,14 @@ export default function AgendarPage() {
   const agendar = async (e, contaPronta) => {
     e?.preventDefault();
     // Agendar exige a conta: o codigo do WhatsApp confirma o numero (e o negocio capta o cliente).
-    if (!cabecalhoCliente().Authorization) { setPedirLogin(true); return; }
+    if (!cabecalhoCliente().Authorization) { setPasso('dados'); return; }
     setErro(null);
     setEnviando(true);
     try {
       const r = await api.post(`/publico/agenda/${slug}/agendamentos`, { variacaoId, especialistaId, inicio, nome: nome.trim() || contaPronta?.nome || sessaoCliente?.conta?.nome || '', telefone: contaPronta?.telefone || sessaoCliente?.conta?.telefone || telefone, presente: presenteValeAqui ? presente.codigo : undefined }, { headers: cabecalhoCliente() });
       setConfirmado(r.data);
     } catch (err) {
-      if (err.response?.data?.codigo === 'SEM_SESSAO') { setPedirLogin(true); return; }
+      if (err.response?.data?.codigo === 'SEM_SESSAO') { sairDaConta(); return; }
       setErro(err.response?.data?.erro || 'Não foi possível agendar. Tente de novo.');
       if (err.response?.data?.codigo === 'HORARIO_OCUPADO') {
         setHorarios((hs) => hs.filter((h) => h.inicio !== inicio));
@@ -401,6 +400,9 @@ export default function AgendarPage() {
   }
 
   const ap = dados.aparencia || {};
+  // Escolheu o horario sem estar logado: antes de confirmar vem a conta.
+  const passoAtual = passo === 'dados' && !sessaoCliente?.conta ? 'conta' : passo;
+  const Envoltorio = passoAtual === 'conta' ? 'div' : 'form';
   const apSemCapa = { ...ap, capa: null, aviso: '' };
 
   if (confirmado) {
@@ -448,7 +450,6 @@ export default function AgendarPage() {
           <p className="text-sm text-[var(--text-muted)]">Nenhum serviço disponível para agendamento online no momento.</p>
         )}
 
-        <EntrarCliente slug={slug} aberto={pedirLogin} telefoneInicial={telefone} motivo={presenteValeAqui ? 'Pra usar seu presente, confirme que esse WhatsApp é seu.' : 'Confirme seu WhatsApp pra agendar. Sem senha: mandamos um código.'} onFechar={() => setPedirLogin(false)} onPronto={(c) => agendar(null, c)} />
         <div className="flex justify-end -mt-1 mb-2">
           <a href={`/conta?de=${slug}`} className="inline-flex items-center gap-1.5 min-h-11 px-2 text-sm font-semibold text-[var(--text-secondary)]">
             <User size={16} aria-hidden="true" /> {sessaoCliente?.conta?.nome ? sessaoCliente.conta.nome.split(' ')[0] : 'Minha conta'}
@@ -495,13 +496,16 @@ export default function AgendarPage() {
         )}
 
         {servico && variacao && (
-          <form onSubmit={agendar}>
+          // Na etapa da conta o login tem os proprios formularios: nada de form dentro de form.
+          <Envoltorio {...(passoAtual === 'conta' ? {} : { onSubmit: agendar })}>
             <JanelaAgendar
               s={servico} v={variacao} mostrarDuracao={ap.mostrarDuracao !== false}
               onFechar={fecharAgendamento}
               onVoltar={passo === 'dados' ? () => { setPasso('horario'); setErro(null); } : undefined}
-              passo={passo === 'dados' ? 'Passo 2 de 2 · seus dados' : 'Passo 1 de 2 · dia e horário'}
-              rodape={passo === 'dados' && inicio ? (
+              passo={passoAtual === 'conta' ? 'Passo 2 de 3 · sua conta' : passoAtual === 'dados' ? 'Passo 3 de 3 · confirmar' : 'Passo 1 de 3 · dia e horário'}
+              rodape={passoAtual === 'conta' ? (
+                <p className="text-center text-sm text-[var(--text-muted)] py-2.5">Entre ou crie sua conta pra confirmar</p>
+              ) : passo === 'dados' && inicio ? (
                 <Button type="submit" variant="primary" size="lg" fullWidth loading={enviando}>
                   {ap.textoBotao || 'Confirmar'} {hora(inicio)}
                 </Button>
@@ -578,7 +582,18 @@ export default function AgendarPage() {
               </Etapa>
             )}
 
-            {passo === 'dados' && inicio && (
+            {passoAtual === 'conta' && inicio && (
+              <div className="space-y-4">
+                <div className="flex items-center gap-3 rounded-xl bg-[var(--bg-subtle)] px-3.5 py-3">
+                  <Calendar size={18} className="text-[var(--text-muted)] shrink-0" aria-hidden="true" />
+                  <p className="flex-1 min-w-0 text-sm font-semibold text-[var(--text-main)]">{diaPorExtenso(inicio)} às {hora(inicio)}</p>
+                  <button type="button" onClick={() => { setPasso('horario'); setErro(null); }} className="min-h-11 px-1 text-sm font-semibold text-[var(--primary)]">Trocar</button>
+                </div>
+                <EntrarCliente inline slug={slug} motivo={presenteValeAqui ? 'Pra usar seu presente e confirmar o horário.' : 'Pra confirmar o horário.'} />
+              </div>
+            )}
+
+            {passoAtual === 'dados' && inicio && (
               <div className="space-y-4">
                 <div className="flex items-center gap-3 rounded-xl bg-[var(--bg-subtle)] px-3.5 py-3">
                   <Calendar size={18} className="text-[var(--text-muted)] shrink-0" aria-hidden="true" />
@@ -588,22 +603,18 @@ export default function AgendarPage() {
                   </div>
                   <button type="button" onClick={() => { setPasso('horario'); setErro(null); }} className="min-h-11 px-1 text-sm font-semibold text-[var(--primary)]">Trocar</button>
                 </div>
-                <h2 className="text-sm font-semibold text-[var(--text-main)]">Seus dados</h2>
+
                 {erro && (
                   <div role="alert" className="flex items-start gap-2 px-3 py-2.5 rounded-xl bg-[var(--danger-soft)]">
                     <AlertCircle size={16} className="text-[var(--danger)] mt-0.5" />
                     <p className="text-sm text-[var(--danger-text)]">{erro}</p>
                   </div>
                 )}
-                <Input label="Nome" value={nome || (sessaoCliente?.conta?.nome ?? '')} onChange={(e) => setNome(e.target.value)} autoComplete="name" required />
-                {sessaoCliente?.conta ? (
-                  <div className="flex items-center justify-between gap-3 rounded-xl bg-[var(--bg-subtle)] px-3.5 py-2.5 text-sm">
-                    <span className="text-[var(--text-secondary)]">WhatsApp confirmado <strong className="text-[var(--text-main)]">{sessaoCliente.conta.telefone}</strong></span>
-                    <button type="button" onClick={sairDaConta} className="min-h-11 font-semibold text-[var(--text-main)]">Trocar</button>
-                  </div>
-                ) : (
-                  <Input label="WhatsApp" type="tel" placeholder="(11) 98888-7777" value={telefone} onChange={(e) => setTelefone(e.target.value)} autoComplete="tel" hint="Ao agendar, você confirma o número com um código no WhatsApp." required />
-                )}
+                <div className="flex items-center justify-between gap-3 rounded-xl border border-[var(--border-main)] px-3.5 py-2.5 text-sm">
+                  <span className="min-w-0 truncate text-[var(--text-secondary)]">Agendando como <strong className="text-[var(--text-main)]">{sessaoCliente?.conta?.nome || sessaoCliente?.conta?.telefone}</strong> · {sessaoCliente?.conta?.telefone}</span>
+                  <button type="button" onClick={sairDaConta} className="min-h-11 shrink-0 font-semibold text-[var(--text-main)]">Trocar</button>
+                </div>
+                {!sessaoCliente?.conta?.nome && <Input label="Nome" value={nome} onChange={(e) => setNome(e.target.value)} autoComplete="name" required />}
                 {presente ? (
                   <div className={clsx('rounded-xl px-3 py-2.5 text-sm', presenteValeAqui ? 'bg-[var(--success-soft)] text-[var(--success-text)]' : 'bg-[var(--bg-subtle)] text-[var(--text-secondary)]')}>
                     {presenteValeAqui
@@ -614,7 +625,7 @@ export default function AgendarPage() {
               </div>
             )}
             </JanelaAgendar>
-          </form>
+          </Envoltorio>
         )}
       </div>
     </VisualPublico>
