@@ -75,7 +75,7 @@ async function processarEnvioCampanha(campanhaEnvioId) {
   const envio = await prisma.campanhaEnvio.findUnique({
     where: { id: campanhaEnvioId },
     include: {
-      campanha: { select: { id: true, clienteId: true, nomeTemplate: true, mensagem: true, botao: true, destino: true, presente: true, cupom: { select: { codigo: true } } } },
+      campanha: { select: { id: true, clienteId: true, nomeTemplate: true, mensagem: true, botao: true, destino: true, imagemUrl: true, presente: true, cupom: { select: { codigo: true } } } },
       lead: { select: { id: true, nome: true, telefone: true } },
     },
   });
@@ -115,7 +115,10 @@ async function processarEnvioCampanha(campanhaEnvioId) {
     const adapter = criarProvedorWhatsapp('BAILEYS', { modo: 'live', socket });
     const dados = await dadosDoCliente(envio.campanha, envio.lead, camposUsados(envio.campanha.mensagem), envio.codigo);
     const texto = textoQrCode(envio.campanha.mensagem, dados, envio.campanha.botao);
-    resultado = await adapter.enviarTexto({ para, texto, tipo: 'campanha' });
+    // Com foto: a foto vai com o texto como legenda (uma mensagem so).
+    resultado = envio.campanha.imagemUrl
+      ? await adapter.enviarImagem({ para, link: envio.campanha.imagemUrl, legenda: texto, tipo: 'campanha' })
+      : await adapter.enviarTexto({ para, texto, tipo: 'campanha' });
   } else {
     if (!envio.campanha.nomeTemplate) return marcarFalha(envio, 'Campanha sem template aprovado configurado.');
 

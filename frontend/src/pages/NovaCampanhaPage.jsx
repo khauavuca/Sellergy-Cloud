@@ -120,6 +120,11 @@ export default function NovaCampanhaPage() {
   const [busca, setBusca] = useState('');
   const [brindes, setBrindes] = useState(null);
   const [salvando, setSalvando] = useState(false);
+  // Foto da campanha: sem foto, foto de um produto ou enviada agora.
+  const [modoFoto, setModoFoto] = useState(() => (location.state?.form?.imagemUrl ? 'enviar' : 'nenhuma'));
+  const [fotosProdutos, setFotosProdutos] = useState(null);
+  const [enviandoFoto, setEnviandoFoto] = useState(false);
+  const arquivoFotoRef = useRef(null);
   const [filtroGasto, setFiltroGasto] = useState(() => !!location.state?.form?.gastoMinimo);
   const textoRef = useRef(null);
 
@@ -180,6 +185,29 @@ export default function NovaCampanhaPage() {
   const recebem = Math.max(0, (dados?.recebem ?? 0) - form.excluidos.length);
   const segInfo = SEGMENTOS.find((s) => s.valor === form.segmento);
   const objInfo = OBJETIVOS.find((o) => o.valor === form.objetivo);
+  useEffect(() => {
+    if (modoFoto !== 'produto' || fotosProdutos !== null) return;
+    api.get('/campanhas/fotos-produtos').then((r) => setFotosProdutos(r.data || [])).catch(() => setFotosProdutos([]));
+  }, [modoFoto, fotosProdutos]);
+
+  const enviarFoto = async (arquivo) => {
+    if (!arquivo) return;
+    if (!/^image\/(jpeg|png|webp)$/.test(arquivo.type)) { toast.error('Use uma foto JPG, PNG ou WEBP.'); return; }
+    if (arquivo.size > 5 * 1024 * 1024) { toast.error('A foto pode ter até 5 MB.'); return; }
+    setEnviandoFoto(true);
+    try {
+      const fd = new FormData();
+      fd.append('imagem', arquivo);
+      const r = await api.post('/campanhas/imagem', fd, { headers: { 'Content-Type': 'multipart/form-data' } });
+      mudar({ imagemUrl: r.data.imagemUrl });
+    } catch (e) {
+      toast.error(e.response?.data?.erro || 'Não foi possível enviar a foto.');
+    } finally {
+      setEnviandoFoto(false);
+      if (arquivoFotoRef.current) arquivoFotoRef.current.value = '';
+    }
+  };
+
   const brindeInfo = (brindes || []).find((b) => b.variacaoId === form.brindeVariacaoId) || null;
   const presenteAtivo = podePresente && form.presenteAtivo;
   const qtdTexto = publico.carregando ? 'contando…' : dados ? `${fmtNum(recebem)} cliente(s)` : '—';
@@ -296,6 +324,7 @@ export default function NovaCampanhaPage() {
         diasRecompra: form.segmento === 'recompra' ? form.dias : undefined,
         gastoMinimo: filtroGasto && form.gastoMinimo ? form.gastoMinimo : undefined,
         mensagem: form.mensagem.trim(),
+        imagemUrl: modoFoto !== 'nenhuma' && form.imagemUrl ? form.imagemUrl : undefined,
         nomeTemplate: form.nomeTemplate.trim() || undefined,
         destino: form.destino,
         excluidos: form.excluidos,
@@ -393,7 +422,7 @@ export default function NovaCampanhaPage() {
       </Painel>
 
       <Painel titulo="Como chega no celular" acoes={<span className="text-xs text-[var(--text-muted)]">Exemplo com a Maria</span>} semPadding className="overflow-hidden">
-        <PreviaCelular texto={previa.texto} remetente={remetente} botoes={previa.botoes} />
+        <PreviaCelular texto={previa.texto} remetente={remetente} botoes={previa.botoes} imagem={modoFoto !== 'nenhuma' ? form.imagemUrl || null : null} />
         <div className="px-4 py-3 text-xs text-[var(--text-muted)] border-t border-[var(--border-subtle)]">
           {presenteAtivo
             ? 'Cada cliente recebe um código só dele no link. O presente só vale pro número que recebeu a mensagem.'
@@ -646,6 +675,46 @@ export default function NovaCampanhaPage() {
                   {objInfo && objInfo.texto && form.mensagem.trim() === objInfo.texto && (
                     <span className="text-xs text-[var(--warning-text)]">Esse é o texto de exemplo. Vale deixar com a cara do seu negócio.</span>
                   )}
+                </div>
+
+                <div className="flex flex-col gap-1.5">
+                  <span id="nc-foto" className="text-xs font-semibold text-[var(--text-secondary)]">Foto (opcional)</span>
+                  <div role="radiogroup" aria-labelledby="nc-foto" className="flex flex-wrap gap-1.5">
+                    {[['nenhuma', 'Sem foto'], ['produto', 'Foto de produto'], ['enviar', 'Enviar outra foto']].map(([v, r]) => (
+                      <button key={v} type="button" role="radio" aria-checked={modoFoto === v}
+                        onClick={() => { setModoFoto(v); if (v !== modoFoto) mudar({ imagemUrl: '' }); }}
+                        className={clsx('h-8 px-3 rounded-full border text-xs font-semibold', modoFoto === v ? 'bg-[var(--primary)] border-[var(--primary)] text-[var(--text-on-primary)]' : 'border-[var(--border-main)] text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)]')}>
+                        {r}
+                      </button>
+                    ))}
+                  </div>
+                  {modoFoto === 'produto' && (
+                    fotosProdutos === null ? <span className="text-xs text-[var(--text-muted)]">Carregando fotos…</span>
+                    : fotosProdutos.length === 0 ? <span className="text-xs text-[var(--text-muted)]">Nenhum produto com foto. Use "Enviar outra foto".</span>
+                    : (
+                      <div className="grid grid-cols-[repeat(auto-fill,minmax(72px,1fr))] gap-2 max-h-[220px] overflow-y-auto custom-scrollbar p-0.5">
+                        {fotosProdutos.map((p) => (
+                          <button key={p.id} type="button" title={p.nome} aria-label={`Usar a foto de ${p.nome}`} aria-pressed={form.imagemUrl === p.imagemUrl}
+                            onClick={() => mudar({ imagemUrl: p.imagemUrl })}
+                            className={clsx('flex flex-col gap-1 rounded-lg border p-1 text-left', form.imagemUrl === p.imagemUrl ? 'border-[var(--primary)] ring-2 ring-[var(--primary)]' : 'border-[var(--border-subtle)] hover:border-[var(--border-main)]')}>
+                            <img src={p.imagemUrl} alt="" loading="lazy" className="w-full aspect-square object-cover rounded-md" />
+                            <span className="text-[11px] leading-tight text-[var(--text-secondary)] truncate">{p.nome}</span>
+                          </button>
+                        ))}
+                      </div>
+                    )
+                  )}
+                  {modoFoto === 'enviar' && (
+                    <div className="flex items-center gap-3">
+                      {form.imagemUrl && <img src={form.imagemUrl} alt="Foto escolhida" className="w-16 h-16 rounded-lg object-cover border border-[var(--border-subtle)]" />}
+                      <input ref={arquivoFotoRef} type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" id="nc-arquivo-foto" onChange={(e) => enviarFoto(e.target.files?.[0])} />
+                      <label htmlFor="nc-arquivo-foto" className={clsx('inline-flex items-center h-9 px-3 rounded-lg border border-[var(--border-main)] text-xs font-semibold text-[var(--text-main)] cursor-pointer hover:bg-[var(--bg-subtle)]', enviandoFoto && 'opacity-50 pointer-events-none')}>
+                        {enviandoFoto ? 'Enviando…' : form.imagemUrl ? 'Trocar foto' : 'Escolher foto'}
+                      </label>
+                      <span className="text-xs text-[var(--text-muted)]">JPG, PNG ou WEBP, até 5 MB.</span>
+                    </div>
+                  )}
+                  {modoFoto !== 'nenhuma' && <span className="text-xs text-[var(--text-muted)]">A foto vai junto com o texto, como legenda. Só pelo WhatsApp Web (QR Code); no oficial vale o modelo aprovado na Meta.</span>}
                 </div>
 
                 <div className="flex flex-col gap-1.5">

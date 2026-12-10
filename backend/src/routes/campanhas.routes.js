@@ -27,6 +27,20 @@ const { normalizarCodigo } = require('../services/cupomService');
 const { lerDinheiro, lerInteiro } = require('../utils/numero');
 const { exigirRecursoNaEscrita } = require('../planos/recursos');
 
+const crypto = require('crypto');
+const { uploadSeguro } = require('../seguranca/uploadSeguro');
+const { aceitarUmaImagem, extensaoDeMime } = require('../middlewares/upload.middleware');
+const { upload, chaveDeUrl } = require('../storage/minio');
+
+// Foto da campanha so pode ser do proprio negocio: de um produto ou enviada aqui.
+function validarFotoCampanha(url, clienteId) {
+  if (url === null || url === undefined || url === '') return { ok: true, valor: null };
+  if (typeof url !== 'string' || url.length > 500) return { ok: false };
+  const key = chaveDeUrl(url);
+  if (!key || !(key.startsWith(`produtos/${clienteId}/`) || key.startsWith(`campanhas/${clienteId}/`))) return { ok: false };
+  return { ok: true, valor: url };
+}
+
 const roteador = express.Router();
 roteador.use(middlewareAutenticacao);
 roteador.use(requerModuloLiberado('CRM'));
@@ -158,7 +172,9 @@ roteador.post('/', requerPermissao('CRM', 'criar'), async (req, res) => {
     const clienteId = req.usuario.clienteId;
     if (!clienteId) return res.status(400).json({ erro: 'Apenas usuarios de um tenant criam campanhas.' });
 
-    const { nome, segmento, diasRecompra, mensagem, nomeTemplate, cupom, objetivo, gastoMinimo, botao, presente, destino, excluidos } = req.body || {};
+    const { nome, segmento, diasRecompra, mensagem, nomeTemplate, cupom, objetivo, gastoMinimo, botao, presente, destino, excluidos, imagemUrl } = req.body || {};
+    const foto = validarFotoCampanha(imagemUrl, clienteId);
+    if (!foto.ok) return res.status(422).json({ erro: 'Foto inválida. Escolha de novo.', campos: ['imagemUrl'] });
 
     const nomeSan = typeof nome === 'string' ? nome.trim().slice(0, MAX_NOME_CAMPANHA) : '';
     if (!nomeSan) return res.status(422).json({ erro: 'Informe o nome da campanha.', campos: ['nome'] });
@@ -235,6 +251,7 @@ roteador.post('/', requerPermissao('CRM', 'criar'), async (req, res) => {
         gastoMinimo: gasto.valor,
         botao: botaoSan,
         destino: destinoSan,
+        imagemUrl: foto.valor,
         excluidos: excluidosSan,
         ...(presenteSan ? { presente: presenteSan } : {}),
         totalAlvo: publico.recebem.length,
@@ -414,6 +431,37 @@ roteador.get('/publico/contatos', requerPermissao('CRM', 'visualizar'), async (r
 });
 
 // GET /campanhas/brindes — produtos e servicos que podem virar brinde.
+// Fotos dos produtos e servicos pra usar na campanha.
+roteador.get('/fotos-produtos', requerPermissao('CRM', 'visualizar'), async (req, res) => {
+  try {
+    const produtos = await prisma.produto.findMany({
+      where: { clienteId: req.usuario.clienteId, visibilidade: 'ATIVO', imagemUrl: { not: null } },
+      select: { id: true, nome: true, imagemUrl: true },
+      orderBy: { nome: 'asc' },
+      take: 200,
+    });
+    res.json(produtos.filter((p) => p.imagemUrl));
+  } catch (erro) {
+    console.error('[campanhas/fotos-produtos]', erro);
+    res.status(500).json({ erro: 'Erro ao listar as fotos.' });
+  }
+});
+
+// Foto nova pra campanha (mesma checagem de arquivo do catalogo).
+roteador.post('/imagem', requerPermissao('CRM', 'criar'), aceitarUmaImagem('imagem'), uploadSeguro('imagem'), async (req, res) => {
+  try {
+    const clienteId = req.usuario.clienteId;
+    if (!clienteId) return res.status(403).json({ erro: 'Tenant indefinido.' });
+    if (!req.file) return res.status(400).json({ erro: 'Escolha uma foto.' });
+    const key = `campanhas/${clienteId}/${crypto.randomBytes(8).toString('hex')}-${Date.now()}.${extensaoDeMime(req.file.mimetype)}`;
+    const url = await upload({ key, body: req.file.buffer, contentType: req.file.mimetype });
+    res.status(201).json({ imagemUrl: url });
+  } catch (erro) {
+    console.error('[campanhas/imagem]', erro);
+    res.status(500).json({ erro: 'Erro ao enviar a foto.' });
+  }
+});
+
 roteador.get('/brindes', requerPermissao('CRM', 'visualizar'), async (req, res) => {
   try {
     const clienteId = req.usuario.clienteId;

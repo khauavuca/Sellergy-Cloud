@@ -852,6 +852,9 @@ model Campanha {
   presente     Json?
   // Pra onde o link da mensagem leva: LOJA | AGENDA | WHATSAPP (so responder).
   destino      String?
+  // Foto opcional (so no WhatsApp Web: vai com o texto como legenda). Foto de
+  // um produto (produtos/<cliente>/) ou enviada pra campanha (campanhas/<cliente>/).
+  imagemUrl    String?
   // Contatos que o lojista tirou da lista no passo 2.
   excluidos    String[]       @default([])
   totalResgates Int           @default(0)

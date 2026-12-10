@@ -186,6 +186,7 @@ export default function CampanhasPage() {
           gastoMinimo: c.gastoMinimo ? String(c.gastoMinimo).replace('.', ',') : '',
           mensagem: c.mensagem || '',
           nomeTemplate: c.nomeTemplate || '',
+          imagemUrl: c.imagemUrl || '',
           botao: c.botao || FORM_CAMPANHA_VAZIO.botao,
           destino: c.destino || (c.botao === 'MARCAR_HORARIO' ? 'AGENDA' : c.botao === 'FALAR' ? 'WHATSAPP' : FORM_CAMPANHA_VAZIO.destino),
           presenteAtivo: !!c.presente,

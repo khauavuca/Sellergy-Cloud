@@ -2,7 +2,7 @@
 // o balão da mensagem e, quando houver, os botões embaixo (ex.: "Marcar
 // horário", "Não quero receber"). Só usa cores do tema (claro e escuro).
 
-export default function PreviaCelular({ texto, remetente = 'Sua loja', vazio = 'Escreva a mensagem para ver a prévia.', botoes = [] }) {
+export default function PreviaCelular({ texto, remetente = 'Sua loja', vazio = 'Escreva a mensagem para ver a prévia.', botoes = [], imagem = null }) {
   const iniciais = String(remetente || '')
     .split(/\s+/)
     .filter(Boolean)
@@ -26,8 +26,9 @@ export default function PreviaCelular({ texto, remetente = 'Sua loja', vazio = '
           <span className="text-xs font-semibold truncate">{remetente}</span>
         </div>
         <div className="flex flex-col gap-1.5 px-2.5 pt-3 pb-4 min-h-[220px]">
-          <div className="rounded-lg rounded-tl-sm px-2.5 py-2 bg-[var(--bg-card)] text-xs leading-[1.45] text-[var(--text-main)] whitespace-pre-wrap [overflow-wrap:anywhere]">
-            {texto || <span className="text-[var(--text-muted)]">{vazio}</span>}
+          <div className="rounded-lg rounded-tl-sm overflow-hidden bg-[var(--bg-card)] text-xs leading-[1.45] text-[var(--text-main)] whitespace-pre-wrap [overflow-wrap:anywhere]">
+            {imagem && <img src={imagem} alt="" className="block w-full max-h-[180px] object-cover" />}
+            <div className="px-2.5 py-2">{texto || <span className="text-[var(--text-muted)]">{vazio}</span>}</div>
           </div>
           {texto && botoes.map((b) => (
             <div key={b} className="rounded-lg px-2 py-2 bg-[var(--bg-card)] text-center text-xs font-semibold text-[var(--info-text)]">

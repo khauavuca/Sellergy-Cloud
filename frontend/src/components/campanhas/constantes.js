@@ -16,7 +16,7 @@ export const statusVisivel = (c) => (c?.status === 'RASCUNHO' && c?.agendadoPara
 
 export const FORM_CAMPANHA_VAZIO = {
   objetivo: '', nome: '', segmento: 'todos', dias: '60', gastoMinimo: '', mensagem: '', nomeTemplate: '',
-  destino: 'LOJA', excluidos: [],
+  destino: 'LOJA', excluidos: [], imagemUrl: '',
   presenteAtivo: false, presenteTipo: 'DESCONTO', descontoTipo: 'PERCENTUAL', descontoValor: '',
   brindeVariacaoId: '', usosPorCliente: 1, limiteTotal: '', validoAte: '',
   // Campos antigos (campanhas duplicadas de antes do presente).
