@@ -116,6 +116,8 @@ export default function TransportadorasConfig({ loja, podeEditar }) {
       toast.success(form.servicos.size ? 'Transportadoras salvas. Já aparecem no checkout da loja.' : 'Salvo. Nenhuma transportadora ligada.');
       setAberto(false);
     } catch (err) {
+      // Leva pra aba onde esta o que falta.
+      if (err.response?.data?.campo === 'pacotePadrao') setAba('pacote');
       toast.error(erroDaApi(err));
     } finally {
       setOcupado(null);
@@ -126,9 +128,12 @@ export default function TransportadorasConfig({ loja, podeEditar }) {
   const salvo = dados.config || {};
   const idsSalvos = new Set(salvo.servicos || []);
   const ligadas = dados.transportadoras.filter((t) => t.servicos.some((x) => idsSalvos.has(x.id)));
+  const pp = salvo.pacotePadrao || {};
+  const temPacote = pp.pesoGramas > 0 && pp.alturaCm > 0 && pp.larguraCm > 0 && pp.comprimentoCm > 0;
   const pendencias = [
     !ligadas.length && 'escolher as transportadoras',
     !salvo.remetente?.cep && 'informar de onde saem os pacotes',
+    !temPacote && 'definir o pacote padrão',
   ].filter(Boolean);
   const abrir = (qual) => { setForm(formDe(dados.config, loja)); setAba(qual); setAberto(true); };
   const fechar = () => { setAberto(false); setForm(formDe(dados.config, loja)); };
@@ -194,9 +199,9 @@ export default function TransportadorasConfig({ loja, podeEditar }) {
           </p>
           <p className="m-0 flex items-start gap-2.5 text-sm text-[var(--text-secondary)]">
             <Package size={16} className="mt-0.5 shrink-0 text-[var(--text-muted)]" aria-hidden="true" />
-            {salvo.pacotePadrao?.pesoGramas ? `Pacote padrão: ${salvo.pacotePadrao.pesoGramas} g · ${[salvo.pacotePadrao.alturaCm, salvo.pacotePadrao.larguraCm, salvo.pacotePadrao.comprimentoCm].join(' x ')} cm` : 'Sem pacote padrão (só produto com peso e medidas é cotado)'}
+            {temPacote ? `Pacote padrão: ${salvo.pacotePadrao.pesoGramas} g · ${[salvo.pacotePadrao.alturaCm, salvo.pacotePadrao.larguraCm, salvo.pacotePadrao.comprimentoCm].join(' x ')} cm` : 'Pacote padrão não definido'}
           </p>
-          <Button icon={Settings2} variant={pendencias.length ? 'primary' : 'secondary'} className="min-h-11" onClick={() => abrir(pendencias.length && !salvo.servicos?.length ? 'transportadoras' : pendencias.length ? 'remetente' : 'transportadoras')}>
+          <Button icon={Settings2} variant={pendencias.length ? 'primary' : 'secondary'} className="min-h-11" onClick={() => abrir(!ligadas.length ? 'transportadoras' : !salvo.remetente?.cep ? 'remetente' : !temPacote ? 'pacote' : 'transportadoras')}>
             {podeEditar ? 'Configurar transportadoras' : 'Ver configuração'}
           </Button>
           {!loja.aceitaEntrega && <p className="m-0 text-xs text-[var(--warning-text)]">A opção “Entrega” está desligada na loja: ligue pra transportadora aparecer no checkout.</p>}
@@ -281,7 +286,7 @@ export default function TransportadorasConfig({ loja, podeEditar }) {
             <section className="rounded-xl bg-[var(--bg-subtle)] p-4 space-y-3">
               <div>
                 <h3 className="text-sm font-semibold text-[var(--text-main)]">Pacote padrão</h3>
-                <p className="text-xs text-[var(--text-muted)]">Vale pro produto que não tem peso e medidas no cadastro (Estoque › editar). Sem isso, esse produto não é cotado por transportadora.</p>
+                <p className="text-xs text-[var(--text-muted)]">Obrigatório. Vale pro produto que não tem peso e medidas próprios no cadastro (Estoque › editar).</p>
               </div>
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                 <Input label="Peso (g)" inputMode="numeric" placeholder="300" value={form.pacote.pesoGramas} onChange={(e) => mudarPacote('pesoGramas', e.target.value)} />

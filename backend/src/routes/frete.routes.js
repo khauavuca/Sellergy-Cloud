@@ -104,7 +104,7 @@ roteador.put('/melhor-envio/config', requerPapelPrivilegiado, async (req, res) =
   try {
     const clienteId = req.usuario.clienteId;
     const r = normalizarEnvioConfig(req.body);
-    if (r.erro) return res.status(422).json({ erro: r.erro });
+    if (r.erro) return res.status(422).json({ erro: r.erro, campo: r.campo });
     // So servico que existe no catalogo do provedor.
     const validos = new Set((await transportadoras()).flatMap((t) => t.servicos.map((s) => s.id)));
     if (validos.size) r.config.servicos = r.config.servicos.filter((id) => validos.has(id));

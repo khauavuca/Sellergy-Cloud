@@ -101,6 +101,11 @@ test('opcoes da loja: valida remetente, servicos e pacote padrao', () => {
   assert.ok(normalizarEnvioConfig({ servicos: [1], remetente: { ...remetente, cep: '123' } }).erro);
   assert.ok(normalizarEnvioConfig({ servicos: [1] }).erro, 'servico ligado exige remetente');
   assert.ok(normalizarEnvioConfig({ servicos: [], pacotePadrao: { pesoGramas: -1 } }).erro);
+  // Com transportadora ligada, o pacote padrao e obrigatorio (senao produto sem medidas fica sem frete).
+  const semPacote = normalizarEnvioConfig({ servicos: [1], remetente });
+  assert.equal(semPacote.campo, 'pacotePadrao');
+  assert.ok(normalizarEnvioConfig({ servicos: [1], remetente, pacotePadrao: { pesoGramas: 300, alturaCm: 4 } }).erro, 'pacote pela metade');
+  assert.equal(envioPronto({ servicos: [1], remetente: { cep: '01310100' }, pacotePadrao: { pesoGramas: null } }), false, 'loja antiga sem pacote nao oferece envio');
   assert.equal(envioPronto(normalizarEnvioConfig({ servicos: [] }).config), false);
 });
 

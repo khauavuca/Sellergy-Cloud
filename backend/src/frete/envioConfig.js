@@ -87,6 +87,11 @@ function normalizarEnvioConfig(b) {
   const dias = b.diasPostagem === '' || b.diasPostagem == null ? 0 : Math.round(numero(b.diasPostagem));
   if (!(dias >= 0 && dias <= 30)) return { erro: 'Os dias pra postar vão de 0 a 30.' };
   const config = { servicos, pacotePadrao: pacote.dados, diasPostagem: dias, declararValor: b.declararValor !== false, remetente: null };
+  // Com transportadora ligada o pacote padrao e obrigatorio: sem ele, produto
+  // sem peso e medidas no cadastro nao e cotado e o cliente fica sem frete.
+  if (servicos.length && !pacoteCompleto(pacote.dados)) {
+    return { erro: 'Informe o pacote padrão (peso, altura, largura e comprimento) na aba "Pacote e prazo".', campo: 'pacotePadrao' };
+  }
   if (b.remetente || servicos.length) {
     const r = normalizarRemetente(b.remetente);
     if (r.erro) return r;
@@ -95,9 +100,11 @@ function normalizarEnvioConfig(b) {
   return { config };
 }
 
+const pacoteCompleto = (p) => Boolean(p && p.pesoGramas > 0 && p.alturaCm > 0 && p.larguraCm > 0 && p.comprimentoCm > 0);
+
 /** A loja pode oferecer transportadora no checkout? (falta ainda a conta conectada) */
 function envioPronto(config) {
-  return Boolean(config && Array.isArray(config.servicos) && config.servicos.length && config.remetente?.cep);
+  return Boolean(config && Array.isArray(config.servicos) && config.servicos.length && config.remetente?.cep && pacoteCompleto(config.pacotePadrao));
 }
 
 /**
