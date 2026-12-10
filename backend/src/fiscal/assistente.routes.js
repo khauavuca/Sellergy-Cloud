@@ -172,7 +172,7 @@ roteador.put('/empresa', async (req, res) => {
     }
     return res.json(respostaEstado(await contexto(clienteId)));
   } catch (e) {
-    if (e.status) return res.status(e.status).json({ erro: e.message, codigo: e.codigo });
+    if (e.status) { console.warn('[fiscal/assistente]', e.status, e.codigo || '', e.message); return res.status(e.status).json({ erro: e.message, codigo: e.codigo }); }
     console.error('[fiscal/assistente/empresa]', e);
     return res.status(500).json({ erro: 'Não foi possível salvar os dados da empresa.' });
   }
@@ -234,7 +234,7 @@ roteador.post('/certificado', receberCertificado, async (req, res) => {
     const estado = respostaEstado(await contexto(clienteId));
     return res.json({ ...estado, envioSimulado: simulado });
   } catch (e) {
-    if (e.status) return res.status(e.status).json({ erro: e.message, codigo: e.codigo, campos: ['certificado'] });
+    if (e.status) { console.warn('[fiscal/assistente]', e.status, e.codigo || '', e.message); return res.status(e.status).json({ erro: e.message, codigo: e.codigo, campos: ['certificado'] }); }
     console.error('[fiscal/assistente/certificado]', e?.message);
     return res.status(500).json({ erro: 'Não foi possível enviar o certificado.' });
   } finally {
@@ -268,7 +268,7 @@ roteador.put('/configuracao', async (req, res) => {
     }
     return res.json(respostaEstado(await contexto(clienteId)));
   } catch (e) {
-    if (e.status) return res.status(e.status).json({ erro: e.message, codigo: e.codigo });
+    if (e.status) { console.warn('[fiscal/assistente]', e.status, e.codigo || '', e.message); return res.status(e.status).json({ erro: e.message, codigo: e.codigo }); }
     console.error('[fiscal/assistente/configuracao]', e);
     return res.status(500).json({ erro: 'Não foi possível salvar a configuração.' });
   }
