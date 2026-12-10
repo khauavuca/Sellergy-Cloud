@@ -2818,16 +2818,16 @@ function AbaCaixa({ intervalo }) {
                 valor={dados ? fmtTempo(dados.kpis.tempoMedioMs) : '—'}
               />
             </Painel>
-            <Painel titulo="Principais motivos de retirada" subtitulo="Onde o dinheiro saiu do caixa" semPadding>
+            <Painel titulo="Principais motivos de retirada" subtitulo="Onde o dinheiro saiu do caixa" semPadding corpoClassName="overflow-auto max-h-[360px] custom-scrollbar">
               <TabelaMotivosCaixa itens={dados?.topMotivosSangria} carregando={carregando} cor="danger" />
             </Painel>
-            <Painel titulo="Principais motivos de entrada" subtitulo="Por que o dinheiro foi reforçado" semPadding>
+            <Painel titulo="Principais motivos de entrada" subtitulo="Por que o dinheiro foi reforçado" semPadding corpoClassName="overflow-auto max-h-[360px] custom-scrollbar">
               <TabelaMotivosCaixa itens={dados?.topMotivosSuprimento} carregando={carregando} cor="success" />
             </Painel>
           </>
         )}
       >
-        <Painel titulo="Sessões fechadas" subtitulo="Histórico do período (mais recentes primeiro)" semPadding corpoClassName="overflow-x-auto">
+        <Painel titulo="Sessões fechadas" subtitulo="Histórico do período (mais recentes primeiro)" semPadding corpoClassName="overflow-auto max-h-[480px] custom-scrollbar">
           <TabelaSessoesCaixa sessoes={dados?.sessoes} carregando={carregando} />
         </Painel>
 
@@ -2837,6 +2837,7 @@ function AbaCaixa({ intervalo }) {
             subtitulo="Saldo contado diferente do esperado"
             acoes={<Badge variant="warning">{dados.divergencias.length} sessão(ões)</Badge>}
             semPadding
+            corpoClassName="overflow-auto max-h-[420px] custom-scrollbar"
           >
             <TabelaDivergencias divergencias={dados.divergencias} />
           </Painel>
@@ -2853,7 +2854,7 @@ function TabelaSessoesCaixa({ sessoes, carregando }) {
   }
   return (
     <table className="w-full text-[13px]">
-      <thead>
+      <thead className="sticky top-0 z-10">
         <tr>
           <th className="text-left text-xs font-semibold text-[var(--text-muted)] px-4 py-2.5 bg-[var(--bg-subtle)] border-b border-[var(--border-main)] whitespace-nowrap">Fechada em</th>
           <th className="text-left text-xs font-semibold text-[var(--text-muted)] px-4 py-2.5 bg-[var(--bg-subtle)] border-b border-[var(--border-main)] whitespace-nowrap">Origem</th>
@@ -2960,7 +2961,7 @@ function TabelaCanaisBot({ porCanal, carregando }) {
   }
   return (
     <table className="w-full text-[13px]">
-      <thead>
+      <thead className="sticky top-0 z-10">
         <tr>
           <th className="text-left text-xs font-semibold text-[var(--text-muted)] px-4 py-2.5 bg-[var(--bg-subtle)] border-b border-[var(--border-main)] whitespace-nowrap">Canal</th>
           <th className="text-right text-xs font-semibold text-[var(--text-muted)] px-4 py-2.5 bg-[var(--bg-subtle)] border-b border-[var(--border-main)] whitespace-nowrap">Recebidas</th>
