@@ -53,7 +53,7 @@ roteador.post('/testar', limiteEscrita, async (req, res) => {
 roteador.put('/', limiteEscrita, async (req, res) => {
   try {
     const r = await config.salvar({ apiKey: req.body?.apiKey, ambiente: req.body?.ambiente, criadoPorId: req.usuario?.id || null });
-    await registrarAuditoria(req, { acao: 'ASAAS_PLATAFORMA_SALVAR', alvoTipo: 'INTEGRACAO', alvoId: 'ASAAS', detalhes: { ambiente: r.ambiente, conta: r.conta?.nome || null, cpfCnpj: r.conta?.cpfCnpj || null } });
+    await registrarAuditoria(req, { acao: 'ASAAS_PLATAFORMA_SALVAR', alvoTipo: 'INTEGRACAO', alvoId: 'ASAAS', detalhes: { ambiente: r.ambiente, conta: r.conta?.nome || null, cpfCnpj: r.conta?.cpfCnpj || null, testeDesfeito: r.teste || null } });
     res.json(await config.situacao(baseApi(req)));
   } catch (e) { responderErro(res, e, 'salvar'); }
 });

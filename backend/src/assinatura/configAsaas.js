@@ -218,6 +218,24 @@ async function clientesVinculados() {
 }
 
 /**
+ * Desfaz o que foi criado na conta de teste: os ids nao existem na conta de
+ * producao. O plano e o status do cliente ficam como estao.
+ */
+async function desfazerVinculosDeTeste() {
+  const [clientes, faturas] = await prisma.$transaction([
+    prisma.cliente.updateMany({
+      where: { OR: [{ asaasAssinaturaId: { not: null } }, { asaasCustomerId: { not: null } }] },
+      data: { asaasAssinaturaId: null, asaasCustomerId: null },
+    }),
+    prisma.faturaAssinatura.updateMany({
+      where: { cobrancaExternaId: { not: null }, status: { in: ['ABERTA', 'VENCIDA'] } },
+      data: { status: 'CANCELADA', linkPagamento: null },
+    }),
+  ]);
+  return { clientes: clientes.count, faturas: faturas.count };
+}
+
+/**
  * Salva a chave: confere no Asaas, guarda cifrada e ja passa a valer.
  * @returns {Promise<{ conta:Object, ambiente:string }>}
  */
@@ -231,7 +249,10 @@ async function salvar({ apiKey, ambiente, criadoPorId }) {
   // de conta com clientes vinculados deixaria as cobrancas deles quebradas.
   const atual = credencialAtual();
   const mudouDeConta = atual && (atual.ambiente !== nova.ambiente || atual.apiKey !== nova.apiKey);
-  if (mudouDeConta) {
+  // Saindo do teste: os vinculos sao de mentira, entao a troca e livre e eles
+  // sao desfeitos depois de salvar (o cliente assina de novo, agora de verdade).
+  const saindoDoTeste = Boolean(atual && atual.ambiente === 'sandbox' && nova.ambiente === 'producao');
+  if (mudouDeConta && !saindoDoTeste) {
     const vinculados = await clientesVinculados();
     let mesmaConta = false;
     if (vinculados > 0 && atual.ambiente === nova.ambiente) {
@@ -255,7 +276,8 @@ async function salvar({ apiKey, ambiente, criadoPorId }) {
   const linha = await salvarCredencialPlataforma({ tipo: TIPO, nome: NOME, payload: dados, criadoPorId });
   salvoEm = linha.atualizadoEm || new Date();
   aplicar(dados);
-  return { conta, ambiente: nova.ambiente };
+  const teste = saindoDoTeste ? await desfazerVinculosDeTeste() : null;
+  return { conta, ambiente: nova.ambiente, teste };
 }
 
 /** Tira a chave do CRM. Volta a valer a do servidor, se houver. */
