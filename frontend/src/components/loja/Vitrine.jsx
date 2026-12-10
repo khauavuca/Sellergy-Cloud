@@ -42,7 +42,7 @@ export function BarraLoja({ negocio, ap, qtdItens, onSacola, onInicio, categoria
   const fonte = FONTES[ap.fonteNome] || FONTES.padrao;
   useFonteGoogle(fonte.google);
   return (
-    <header className="sticky top-[var(--altura-aviso,0px)] z-30bg-[var(--bg-app)] sm:bg-[color-mix(in_srgb,var(--bg-app)_88%,transparent)] sm:backdrop-blur-md border-b border-[var(--border-subtle,var(--border-main))]">
+    <header className="sticky top-[var(--altura-aviso,0px)] z-30 bg-[var(--bg-app)] border-b border-[var(--border-subtle,var(--border-main))]">
       <div className="max-w-3xl mx-auto px-4 h-14 flex items-center gap-3">
         <button type="button" onClick={onInicio} className="flex items-center gap-2.5 min-w-0 flex-1 text-left">
           <Logo negocio={negocio} />
