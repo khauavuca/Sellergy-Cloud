@@ -15,6 +15,7 @@
 
 const { ProvedorWhatsApp } = require('./ProvedorWhatsApp');
 const envioHumano = require('../../services/baileys/envioHumano');
+const { previaDoTexto } = require('../../services/baileys/previaLink');
 
 function digitosDe(para) {
   return String(para || '').replace(/\D/g, '');
@@ -67,9 +68,12 @@ class BaileysAdapter extends ProvedorWhatsApp {
     }
   }
 
-  enviarTexto({ para, texto, tipo = 'conversa' }) {
+  async enviarTexto({ para, texto, tipo = 'conversa' }) {
     const final = tipo === 'campanha' ? envioHumano.variarTexto(texto) : texto;
-    return this._enviar(`texto -> ${para}`, para, { text: final }, { tipo, textoParaDigitar: final });
+    // Link público nosso: prévia com o nome e o logo da loja (não do Sellergy).
+    const linkPreview = this._envioReal && this.modo === 'live' ? await previaDoTexto(final) : undefined;
+    const conteudo = linkPreview ? { text: final, linkPreview } : { text: final };
+    return this._enviar(`texto -> ${para}`, para, conteudo, { tipo, textoParaDigitar: final });
   }
 
   enviarDocumento({ para, link, filename, caption, tipo = 'conversa' }) {

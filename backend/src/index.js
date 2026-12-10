@@ -210,6 +210,7 @@ app.use('/publico/encaixe', require('./routes/publicoEncaixe.routes'));
 app.use('/publico/loja', require('./routes/publicoCatalogo.routes'));
 app.use('/publico/convite', require('./routes/publicoConvite.routes'));
 app.use('/publico', require('./routes/publico.routes'));
+app.use('/og', require('./routes/previaPublica.routes')); // previa dos links pra robos (WhatsApp, Instagram...)
 app.use('/encaixe', require('./routes/encaixe.routes'));
 app.use('/pacotes', require('./routes/pacotes.routes'));
 app.use('/comissoes', require('./routes/comissoes.routes'));

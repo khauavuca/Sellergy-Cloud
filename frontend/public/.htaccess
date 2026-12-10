@@ -30,6 +30,13 @@ AddDefaultCharset UTF-8
   RewriteRule (^|/)\.(?!well-known/) - [F,L]
   RewriteRule \.(bak|old|orig|swp|sql|gz|zip|tar|env|log|map|sh|php|phtml|phar)$ - [F,L,NC]
 
+  # Robô de prévia de link (WhatsApp, Instagram/Facebook, Telegram...) abrindo
+  # um link público de loja: vai pra página com o nome e o logo DA LOJA
+  # (backend: routes/previaPublica.routes.js). Sem isso a prévia lê o
+  # index.html, que é igual pra todos e tem o logo do Sellergy.
+  RewriteCond %{HTTP_USER_AGENT} (WhatsApp|facebookexternalhit|Facebot|meta-externalagent|TelegramBot|Twitterbot|Slackbot|LinkedInBot|Discordbot|Pinterest|SkypeUriPreview) [NC]
+  RewriteRule ^(pedido|loja|agendar|confirmar|encaixe)/([A-Za-z0-9_-]+)/?$ https://api.sellergycloud.com/og/$1/$2 [R=302,L]
+
   # Arquivo ou pasta que existe: serve direto
   RewriteCond %{REQUEST_FILENAME} -f [OR]
   RewriteCond %{REQUEST_FILENAME} -d
