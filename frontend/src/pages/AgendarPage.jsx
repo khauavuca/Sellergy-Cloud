@@ -62,8 +62,8 @@ function DetalheServico({ s, v, mostrarDuracao, onFechar, onEscolher }) {
   }, [onFechar]);
   return (
     <div className="fixed inset-0 z-40 flex items-end sm:items-center justify-center" role="dialog" aria-modal="true" aria-label={s.nome}>
-      <button type="button" aria-label="Fechar" onClick={onFechar} className="absolute inset-0 bg-black/40 backdrop-blur-[2px]" tabIndex={-1} />
-      <div className="relative w-full sm:max-w-lg max-h-[92vh] overflow-y-auto rounded-t-3xl sm:rounded-3xl bg-[var(--bg-card)] shadow-2xl">
+      <button type="button" aria-label="Fechar" onClick={onFechar} className="absolute inset-0 bg-black/45" tabIndex={-1} />
+      <div className="relative w-full sm:max-w-lg max-h-[92dvh] overflow-y-auto overscroll-none rounded-t-3xl sm:rounded-3xl bg-[var(--bg-card)] shadow-2xl">
         <button ref={fechar} type="button" onClick={onFechar} aria-label="Fechar" className="absolute right-3 top-3 z-10 w-10 h-10 rounded-full grid place-items-center bg-white/90 text-neutral-900 shadow">
           <X size={18} />
         </button>

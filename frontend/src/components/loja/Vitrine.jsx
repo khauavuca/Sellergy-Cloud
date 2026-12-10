@@ -42,7 +42,7 @@ export function BarraLoja({ negocio, ap, qtdItens, onSacola, onInicio, categoria
   const fonte = FONTES[ap.fonteNome] || FONTES.padrao;
   useFonteGoogle(fonte.google);
   return (
-    <header className="sticky top-0 z-30 bg-[color-mix(in_srgb,var(--bg-app)_88%,transparent)] backdrop-blur-md border-b border-[var(--border-subtle,var(--border-main))]">
+    <header className="sticky top-0 z-30 bg-[var(--bg-app)] sm:bg-[color-mix(in_srgb,var(--bg-app)_88%,transparent)] sm:backdrop-blur-md border-b border-[var(--border-subtle,var(--border-main))]">
       <div className="max-w-3xl mx-auto px-4 h-14 flex items-center gap-3">
         <button type="button" onClick={onInicio} className="flex items-center gap-2.5 min-w-0 flex-1 text-left">
           <Logo negocio={negocio} />
@@ -85,7 +85,7 @@ function Cartao({ p, ap, onAbrir, onAdicionar, qtd, largura }) {
       <div className="relative">
         <button type="button" onClick={() => onAbrir(p)} className={clsx('block w-full overflow-hidden rounded-2xl bg-[var(--bg-subtle)]', FOTO[ap.fotos] || FOTO.retrato)} aria-label={`Ver ${p.nome}`}>
           {p.imagemUrl
-            ? <img src={p.imagemUrl} alt="" loading="lazy" className={clsx('w-full h-full object-cover transition duration-300 group-hover:scale-[1.03]', esgotado && 'opacity-60')} />
+            ? <img src={p.imagemUrl} alt="" loading="lazy" decoding="async" className={clsx('w-full h-full object-cover transition duration-300 group-hover:scale-[1.03]', esgotado && 'opacity-60')} />
             : <span className="w-full h-full grid place-items-center text-[var(--text-muted)]"><ImageOff size={20} strokeWidth={1.5} /></span>}
         </button>
         {esgotado ? (
@@ -163,14 +163,14 @@ export function DetalheProduto({ p, sacola, onFechar, onDefinir }) {
 
   return (
     <div className="fixed inset-0 z-40 flex items-end sm:items-center justify-center" role="dialog" aria-modal="true" aria-label={p.nome}>
-      <button type="button" aria-label="Fechar" onClick={onFechar} className="absolute inset-0 bg-black/40 backdrop-blur-[2px]" tabIndex={-1} />
-      <div className="relative w-full sm:max-w-lg max-h-[92vh] overflow-y-auto rounded-t-3xl sm:rounded-3xl bg-[var(--bg-card)] shadow-2xl">
+      <button type="button" aria-label="Fechar" onClick={onFechar} className="absolute inset-0 bg-black/45" tabIndex={-1} />
+      <div className="relative w-full sm:max-w-lg max-h-[92dvh] overflow-y-auto overscroll-none rounded-t-3xl sm:rounded-3xl bg-[var(--bg-card)] shadow-2xl">
         <button ref={fechar} type="button" onClick={onFechar} aria-label="Fechar" className="absolute right-3 top-3 z-10 w-10 h-10 rounded-full grid place-items-center bg-white/90 text-neutral-900 shadow">
           <X size={18} />
         </button>
         {fotos.length ? (
           <div className="flex overflow-x-auto snap-x snap-mandatory [scrollbar-width:none] bg-[var(--bg-subtle)]">
-            {fotos.map((f) => <img key={f} src={f} alt={p.nome} className="w-full shrink-0 snap-center aspect-square object-cover" />)}
+            {fotos.map((f, i) => <img key={f} src={f} alt={p.nome} loading={i ? 'lazy' : undefined} decoding="async" className="w-full shrink-0 snap-center aspect-square object-cover" />)}
           </div>
         ) : (
           <div className="aspect-[4/3] grid place-items-center bg-[var(--bg-subtle)] text-[var(--text-muted)]"><ImageOff size={28} strokeWidth={1.5} /></div>

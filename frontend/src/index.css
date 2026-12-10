@@ -168,6 +168,17 @@ body {
   -webkit-tap-highlight-color: transparent;
 }
 
+/* Celular: o Safari do iPhone dá zoom sozinho ao tocar num campo com letra
+   menor que 16px (os campos usam text-sm, 14px). Fora das camadas do Tailwind
+   pra valer sobre o text-sm; os campos de letra grande ficam como estão. */
+@media (pointer: coarse) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not(.text-lg):not(.text-xl):not(.text-2xl):not(.text-3xl):not(.text-4xl),
+  select:not(.text-lg):not(.text-xl):not(.text-2xl),
+  textarea:not(.text-lg):not(.text-xl):not(.text-2xl) {
+    font-size: 16px;
+  }
+}
+
 ::selection {
   background-color: var(--accent-soft);
   color: var(--accent-text);
