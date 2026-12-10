@@ -82,6 +82,7 @@ export default function LojaPage() {
   const [entrega, setEntrega] = useState('RETIRADA');
   // Forma de envio escolhida entre as opcoes cotadas ('PROPRIA' ou 'ME:<servico>').
   const [envioSel, setEnvioSel] = useState(null);
+  const [verTodasEnvio, setVerTodasEnvio] = useState(false);
   const [forma, setForma] = useState('PIX');
   const [form, setForm] = useState({ nome: '', telefone: '', cpf: '', endereco: '', observacao: '' });
   const [endereco, setEndereco] = useState(ENDERECO_VAZIO);
@@ -448,7 +449,24 @@ export default function LojaPage() {
                 {entrega === 'ENTREGA' && cotaPeloEnd && mostraOpcoes && cotacao.chave === chaveCotacao && (
                   <fieldset className="space-y-2">
                     <legend className="text-sm font-semibold text-[var(--text-main)] mb-2">Escolha a forma de envio</legend>
-                    {opcoes.map((o) => {
+                    {(() => {
+                      // Lista enxuta: a mais barata, a mais rapida e a escolhida; o resto fica em "ver todas".
+                      const LIMITE = 3;
+                      const valorDe = (o) => (o.valor > 0 ? o.valor : 0);
+                      const barata = opcoes.reduce((m, o) => (!m || valorDe(o) < valorDe(m) ? o : m), null);
+                      const comPrazo = opcoes.filter((o) => o.tipo === 'TRANSPORTADORA' && o.prazoDias > 0);
+                      const rapida = comPrazo.reduce((m, o) => (!m || o.prazoDias < m.prazoDias || (o.prazoDias === m.prazoDias && valorDe(o) < valorDe(m)) ? o : m), null);
+                      const selo = (o) => (opcoes.length < 2 ? null : o.id === barata?.id ? 'Mais barato' : o.id === rapida?.id ? 'Mais rápido' : null);
+                      let visiveis = opcoes;
+                      if (!verTodasEnvio && opcoes.length > LIMITE) {
+                        const ids = new Set([barata?.id, rapida?.id, envioSel].filter(Boolean));
+                        for (const o of opcoes) { if (ids.size >= LIMITE) break; ids.add(o.id); }
+                        visiveis = opcoes.filter((o) => ids.has(o.id));
+                      }
+                      const escondidas = opcoes.length - visiveis.length;
+                      return (
+                        <>
+                    {visiveis.map((o) => {
                       const gratis = !(o.valor > 0) || (o.tipo === 'PROPRIA' && freteGratis);
                       const prazo = o.tipo === 'TRANSPORTADORA'
                         ? (o.prazoDias ? `chega em até ${o.prazoDias} ${o.prazoDias === 1 ? 'dia útil' : 'dias úteis'}` : null)
@@ -460,13 +478,24 @@ export default function LojaPage() {
                             ? <LogoTransportadora logo={o.logo} nome={o.transportadora} />
                             : <span className="grid place-items-center w-14 h-9 shrink-0 rounded-lg bg-[var(--bg-subtle)] border border-[var(--border-subtle)]"><Bike size={18} className="text-[var(--text-muted)]" aria-hidden="true" /></span>}
                           <span className="flex-1 min-w-0">
-                            <span className="block text-sm font-semibold text-[var(--text-main)]">{o.tipo === 'TRANSPORTADORA' ? `${o.transportadora} · ${o.nome}` : o.nome}</span>
+                            <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm font-semibold text-[var(--text-main)]">
+                              {o.tipo === 'TRANSPORTADORA' ? `${o.transportadora} · ${o.nome}` : o.nome}
+                              {selo(o) && <span className="px-2 py-0.5 rounded-full bg-[var(--success-soft)] text-[var(--success-text)] text-[11px] font-semibold">{selo(o)}</span>}
+                            </span>
                             {prazo && <span className="block text-xs text-[var(--text-muted)]">{prazo}</span>}
                           </span>
                           <span className={clsx('text-sm font-semibold tabular-nums whitespace-nowrap', gratis ? 'text-[var(--success-text)]' : 'text-[var(--text-main)]')}>{gratis ? 'Grátis' : fmtBRL(o.valor)}</span>
                         </label>
                       );
                     })}
+                    {(escondidas > 0 || (verTodasEnvio && opcoes.length > LIMITE)) && (
+                      <button type="button" aria-expanded={verTodasEnvio} onClick={() => setVerTodasEnvio((v) => !v)} className="w-full min-h-11 rounded-xl text-sm font-semibold text-[var(--primary)] hover:bg-[var(--bg-subtle)]">
+                        {verTodasEnvio ? 'Ver menos opções' : `Ver mais ${escondidas} ${escondidas === 1 ? 'opção' : 'opções'}`}
+                      </button>
+                    )}
+                        </>
+                      );
+                    })()}
                   </fieldset>
                 )}
                 {entrega === 'ENTREGA' && cotaPeloEnd && !(mostraOpcoes && cotacao.chave === chaveCotacao) && (
