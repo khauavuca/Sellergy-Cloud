@@ -805,7 +805,7 @@ function AbaCRM({ intervalo }) {
           titulo={<TituloSecao titulo="Clientes sem contato" info="Clientes parados no funil há vários dias. Vale dar uma atenção pra não esfriar." />}
           subtitulo="Sem contato registrado há mais de 7 dias — chame eles"
           semPadding
-          corpoClassName="overflow-x-auto"
+          corpoClassName="overflow-auto max-h-[480px] custom-scrollbar"
         >
           <TabelaLeadsParados leads={dados?.leadsParados} carregando={carregando} />
         </Painel>
@@ -2301,7 +2301,7 @@ function TabelaLeadsParados({ leads, carregando }) {
   }
   return (
     <table className="w-full text-[13px]">
-      <thead>
+      <thead className="sticky top-0 z-10">
         <tr>
           <th className="text-left text-xs font-semibold text-[var(--text-muted)] px-4 py-2.5 bg-[var(--bg-subtle)] border-b border-[var(--border-main)] whitespace-nowrap">Lead</th>
           <th className="text-left text-xs font-semibold text-[var(--text-muted)] px-4 py-2.5 bg-[var(--bg-subtle)] border-b border-[var(--border-main)] whitespace-nowrap">Etapa</th>

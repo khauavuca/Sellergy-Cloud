@@ -665,9 +665,9 @@ export default function FinanceiroPage() {
                 action={<Button variant="primary" icon={Plus} onClick={() => setModalLanc({ open: true, data: null })}>Novo lançamento</Button>}
               />
             ) : (
-              <div className="overflow-x-auto">
+              <div className="overflow-auto max-h-[calc(100vh-240px)] custom-scrollbar">
                 <table className="w-full text-[13px]">
-                  <thead>
+                  <thead className="sticky top-0 z-10 bg-[var(--bg-card)]">
                     <tr>
                       {/* Checkbox 'selecionar todos elegíveis' (não-venda, não-pago, não-cancelado). */}
                       <th className={`${TH} w-10`}>
