@@ -271,14 +271,35 @@ function linkPedido(baseUrl, token) {
   return `${String(baseUrl || '').replace(/\/$/, '')}/pedido/${token}`;
 }
 
+/** Itens em lista, entrega e total, pro corpo das mensagens do pedido. PURA. */
+function resumoDoPedido(pedido, max = 5) {
+  const itens = Array.isArray(pedido.itens) ? pedido.itens : [];
+  const linhas = itens.slice(0, max).map((i) => `• ${i.quantidade}× ${i.nome}`);
+  if (itens.length > max) linhas.push(`• e mais ${itens.length - max}`);
+  if (Number(pedido.frete) > 0) linhas.push(`Entrega: ${brl(pedido.frete)}`);
+  linhas.push(`*Total: ${brl(pedido.total)}*`);
+  return linhas.join('\n');
+}
+
 const textos = {
-  recebido: ({ pedido, negocio, link }) => `Oi, ${primeiroNome(pedido.nomeCliente)}! Recebemos seu pedido #${pedido.numero} na ${negocio}: ${resumoItens(pedido.itens)}, total ${brl(pedido.total)}. Já já mandamos o Pix por aqui. Acompanhe: ${link}`,
-  pagarNaPagina: ({ pedido, negocio, link }) => `Oi, ${primeiroNome(pedido.nomeCliente)}! Recebemos seu pedido #${pedido.numero} na ${negocio}: ${resumoItens(pedido.itens)}, total ${brl(pedido.total)}. Pague por aqui: ${link}`,
+  recebido: ({ pedido, negocio, link }) => [
+    `Oi, ${primeiroNome(pedido.nomeCliente)}! Recebemos seu pedido #${pedido.numero} na ${negocio}. Obrigado pela preferência!`,
+    resumoDoPedido(pedido),
+    'Já já mandamos o Pix por aqui, é só aguardar um instante.',
+    `Você acompanha tudo por este link:\n${link}`,
+  ].join('\n\n'),
+  pagarNaPagina: ({ pedido, negocio, link }) => [
+    `Oi, ${primeiroNome(pedido.nomeCliente)}! Recebemos seu pedido #${pedido.numero} na ${negocio}. Obrigado pela preferência!`,
+    resumoDoPedido(pedido),
+    `Falta só o pagamento, e é rapidinho. Pague por aqui: ${link}`,
+    'Assim que o pagamento cair, já começamos a separar. Qualquer dúvida, é só responder esta mensagem.',
+  ].join('\n\n'),
   cobranca: ({ pedido, negocio, link, pix }) => [
-    `Oi, ${primeiroNome(pedido.nomeCliente)}! Separei pra você na ${negocio}: ${resumoItens(pedido.itens)}${pedido.frete > 0 ? ` + entrega ${brl(pedido.frete)}` : ''}, total ${brl(pedido.total)}.`,
+    `Oi, ${primeiroNome(pedido.nomeCliente)}! Seu pedido #${pedido.numero} na ${negocio} está separado, esperando por você.`,
+    resumoDoPedido(pedido),
     `Pague por aqui: ${link}`,
     pix ? `Ou use o Pix copia e cola:\n${pix}` : null,
-    'Quando o pagamento cair, o pedido anda sozinho.',
+    'Assim que o pagamento cair, o pedido anda sozinho. Qualquer dúvida, é só responder esta mensagem.',
   ].filter(Boolean).join('\n\n'),
   pago: ({ pedido }) => `Pagamento do pedido #${pedido.numero} confirmado! ${pedido.entrega === 'ENTREGA' ? 'Já estamos separando pra entrega.' : 'Já estamos separando. Avisamos quando puder retirar.'}`,
   entregue: ({ pedido }) => (pedido.entrega === 'ENTREGA'
@@ -295,6 +316,7 @@ module.exports = {
   podeIr,
   origensPara,
   motivoDoErro,
+  resumoDoPedido,
   normalizarItens,
   recalcularPedido,
   validarContato,

@@ -54,9 +54,12 @@ async function enviarAgora({ clienteId, para, texto, tipo = 'conversa', enquete 
     // Midia guardada no storage (a tela subiu): le e manda pelo canal do negocio.
     const { lerBuffer } = require('../conversas/midia');
     const buffer = await lerBuffer(midia.chave).catch(() => null);
-    if (!buffer) r = { ok: false, erro: 'Arquivo não encontrado no storage.' };
+    // Foto de cortesia (ex.: produto do pedido): sem arquivo ou sem suporte, vai so o texto.
+    if (midia.opcional && (!buffer || typeof canal.adapter.enviarMidia !== 'function')) r = await canal.adapter.enviarTexto({ para: destino, texto, tipo });
+    else if (!buffer) r = { ok: false, erro: 'Arquivo não encontrado no storage.' };
     else if (typeof canal.adapter.enviarMidia !== 'function') r = { ok: false, erro: 'Este canal não envia mídia.' };
     else r = await canal.adapter.enviarMidia({ para: destino, tipo: midia.tipo, buffer, mime: midia.mime, nome: midia.nome, legenda: texto || undefined, segundos: midia.segundos, respondeAId: midia.respondeAId });
+    if (midia.opcional && buffer && !r?.ok) r = await canal.adapter.enviarTexto({ para: destino, texto, tipo });
   } else if (reacao?.alvoId) {
     r = typeof canal.adapter.enviarReacao === 'function'
       ? await canal.adapter.enviarReacao({ para: destino, alvoId: reacao.alvoId, emoji: reacao.emoji, deMim: reacao.deMim })

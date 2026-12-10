@@ -140,3 +140,14 @@ test('textos.pagarNaPagina: manda o link do pedido, sem falar em combinar', () =
   assert.match(t, /Pague por aqui: https:\/\/x\/pedido\/abc/);
   assert.match(t, /#7/);
 });
+
+test('textos do pedido: itens em lista, entrega e total em linhas separadas', () => {
+  const { textos, resumoDoPedido } = require('./regras');
+  const pedido = { nomeCliente: 'Ana Souza', numero: 7, frete: 12, total: 141.9, itens: [{ nome: 'Biquíni Asa-Delta — P', quantidade: 1 }, { nome: 'Canga', quantidade: 2 }] };
+  assert.equal(resumoDoPedido(pedido), '• 1× Biquíni Asa-Delta — P\n• 2× Canga\nEntrega: R$ 12,00\n*Total: R$ 141,90*');
+  assert.equal(resumoDoPedido({ itens: [], frete: 0, total: 10 }), '*Total: R$ 10,00*');
+  const t = textos.pagarNaPagina({ pedido, negocio: 'Fashion', link: 'https://x/pedido/abc' });
+  assert.match(t, /^Oi, Ana! Recebemos seu pedido #7 na Fashion\./);
+  assert.match(t, /\n\n• 1× Biquíni Asa-Delta — P\n/);
+  assert.match(t, /responder esta mensagem\.$/);
+});

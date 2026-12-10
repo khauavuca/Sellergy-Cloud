@@ -176,10 +176,35 @@ async function criarPedido({ clienteId, origem, entrada, config, exigeCpf = fals
   }
 }
 
-/** Mensagem pro cliente final; nunca derruba o fluxo. */
-async function avisarCliente(pedido, texto) {
+/**
+ * Foto do primeiro produto do pedido, pra ir junto da mensagem. So foto
+ * guardada no nosso storage; qualquer falha devolve null (vai so o texto).
+ */
+async function fotoDoPedido(pedido) {
   try {
-    return await enviarMensagemTenant({ clienteId: pedido.clienteId, para: pedido.telefone, texto, tipo: 'conversa' });
+    const item = (Array.isArray(pedido.itens) ? pedido.itens : []).find((i) => i?.variacaoId && !i.brinde);
+    if (!item) return null;
+    const v = await prisma.variacaoProduto.findFirst({
+      where: { id: item.variacaoId, produto: { clienteId: pedido.clienteId } },
+      select: { imagemUrl: true, produto: { select: { imagemUrl: true } } },
+    });
+    const chave = require('../storage/minio').chaveDeUrl(v?.imagemUrl || v?.produto?.imagemUrl || '');
+    if (!chave) return null;
+    const ext = (chave.split('.').pop() || '').toLowerCase();
+    const mime = { png: 'image/png', webp: 'image/webp', jpg: 'image/jpeg', jpeg: 'image/jpeg' }[ext];
+    if (!mime) return null;
+    return { chave, tipo: 'IMAGEM', mime, opcional: true };
+  } catch (e) {
+    console.error(`[pedidos] foto do pedido ${pedido.id}:`, e?.message);
+    return null;
+  }
+}
+
+/** Mensagem pro cliente final; nunca derruba o fluxo. */
+async function avisarCliente(pedido, texto, { comFoto = false } = {}) {
+  try {
+    const midia = comFoto ? await fotoDoPedido(pedido) : null;
+    return await enviarMensagemTenant({ clienteId: pedido.clienteId, para: pedido.telefone, texto, tipo: 'conversa', ...(midia ? { midia } : {}) });
   } catch (e) {
     console.error(`[pedidos] falha ao avisar cliente do pedido ${pedido.id}:`, e?.message);
     return { ok: false, motivo: 'FALHA' };
@@ -228,14 +253,14 @@ async function aposPedidoDaLoja(pedido, { pixAutomatico = false, forma = 'PIX' }
         ? `${pedido.nomeCliente} pediu ${brl(pedido.total)} pela loja online. O banco não gerou o Pix (${erroCobranca}). O cliente pode pagar com cartão ou tentar o Pix de novo na página do pedido.`
         : `${pedido.nomeCliente} pediu ${brl(pedido.total)} pela loja online e vai pagar com cartão na página do pedido. O pedido anda sozinho quando o pagamento cair.`,
     });
-    await avisarCliente(aberto, textos.pagarNaPagina({ pedido: aberto, negocio, link: linkPedido(baseUrlPublica(), aberto.tokenPublico) }));
+    await avisarCliente(aberto, textos.pagarNaPagina({ pedido: aberto, negocio, link: linkPedido(baseUrlPublica(), aberto.tokenPublico) }), { comFoto: true });
     return { pixEnviado: false, pedido: aberto };
   }
   await avisarNegocio(pedido, {
     titulo: `Pedido novo #${pedido.numero}`,
     mensagem: `${pedido.nomeCliente} pediu ${brl(pedido.total)} pela loja online. Aceite pra mandar o Pix.`,
   });
-  await avisarCliente(pedido, textos.recebido({ pedido, negocio, link: linkPedido(baseUrlPublica(), pedido.tokenPublico) }));
+  await avisarCliente(pedido, textos.recebido({ pedido, negocio, link: linkPedido(baseUrlPublica(), pedido.tokenPublico) }), { comFoto: true });
   return { pixEnviado: false, pedido };
 }
 
@@ -338,7 +363,7 @@ async function aceitarECobrar(pedido, { metodo = 'PIX' } = {}) {
   });
   const link = linkPedido(baseUrlPublica(), atualizado.tokenPublico);
   const texto = textos.cobranca({ pedido: atualizado, negocio, link, pix: cobranca.qrCode });
-  const envio = await avisarCliente(atualizado, texto);
+  const envio = await avisarCliente(atualizado, texto, { comFoto: true });
   return { pedido: atualizado, cobranca, mensagem: texto, whatsapp: envio };
 }
 
