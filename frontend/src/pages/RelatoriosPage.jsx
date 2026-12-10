@@ -340,7 +340,7 @@ function agruparFaturamento(fluxo, intervalo) {
   return { unidade, barras: [...grupos.values()].sort((x, y) => (x.chave < y.chave ? -1 : 1)) };
 }
 
-function GraficoBarrasFaturamento({ barras, carregando }) {
+function GraficoBarrasFaturamento({ barras, carregando, altura = 'h-[200px]' }) {
   if (carregando && !barras) return <div className="px-4 py-12 text-center text-[13px] text-[var(--text-muted)]">Calculando…</div>;
   if (!barras || barras.length === 0 || barras.every((b) => b.valor === 0)) {
     return <div className="px-4 py-12 text-center text-[13px] text-[var(--text-muted)]">Sem faturamento no período.</div>;
@@ -348,9 +348,9 @@ function GraficoBarrasFaturamento({ barras, carregando }) {
   const max = Math.max(...barras.map((b) => b.valor));
   const compacto = barras.length > 12;
   return (
-    <div className="overflow-x-auto">
+    <div className="overflow-x-auto h-full">
       <div
-        className="px-4 pt-4 pb-3 flex items-end gap-2 h-[200px]"
+        className={`px-4 pt-4 pb-3 flex items-end gap-2 ${altura}`}
         style={{ minWidth: compacto ? `${barras.length * 34}px` : undefined }}
         role="img"
         aria-label={`Faturamento: ${barras.map((b) => `${b.rotulo} ${fmtBRL(b.valor)}`).join(', ')}`}
@@ -359,18 +359,20 @@ function GraficoBarrasFaturamento({ barras, carregando }) {
           const melhor = b.valor === max;
           return (
             <div key={b.chave} className="flex-1 min-w-0 h-full flex flex-col items-center justify-end gap-1.5" title={`${b.rotulo}: ${fmtBRL(b.valor)}`}>
-              {!compacto && (
-                <span className="text-[11px] font-semibold text-[var(--text-secondary)] whitespace-nowrap tabular-nums">
-                  {Number(b.valor).toLocaleString('pt-BR', { notation: 'compact', style: 'currency', currency: 'BRL' })}
-                </span>
-              )}
-              <div
-                className="w-[70%] max-w-16 rounded-t"
-                style={{
-                  height: `${Math.max(4, Math.round((b.valor / max) * 140))}px`,
-                  backgroundColor: melhor ? 'var(--primary)' : 'color-mix(in srgb, var(--primary) 45%, transparent)',
-                }}
-              />
+              <div className="w-full flex-1 min-h-0 flex flex-col items-center justify-end gap-1">
+                {!compacto && (
+                  <span className="text-[11px] font-semibold text-[var(--text-secondary)] whitespace-nowrap tabular-nums">
+                    {Number(b.valor).toLocaleString('pt-BR', { notation: 'compact', style: 'currency', currency: 'BRL' })}
+                  </span>
+                )}
+                <div
+                  className="w-[70%] max-w-20 rounded-t"
+                  style={{
+                    height: `max(4px, ${Math.round((b.valor / max) * 100)}%)`,
+                    backgroundColor: melhor ? 'var(--primary)' : 'color-mix(in srgb, var(--primary) 45%, transparent)',
+                  }}
+                />
+              </div>
               <span className="text-[11px] font-medium text-[var(--text-muted)] whitespace-nowrap">{b.rotulo}</span>
             </div>
           );
@@ -510,6 +512,7 @@ function AbaVisaoExecutiva({ intervalo }) {
       </FaixaNumeros>
 
       <ColunasPagina
+        esticar
         lateral={(
           <>
             <Painel
@@ -548,20 +551,30 @@ function AbaVisaoExecutiva({ intervalo }) {
               <ListaBarras itens={itensPagamento(fin?.porMetodo)} carregando={!fin && carregando} vazio="Sem recebimentos no período." />
             </Painel>
 
-            <Painel titulo="Resumo do período" semPadding>
-              <LinhaInfo rotulo="Custo dos produtos (CMV)" valor={dados ? `${fmtBRL(dados.cmv.valor)} · ${fmtPct(dados.cmv.percentual)}` : '—'} />
-              <LinhaInfo rotulo="Lucro bruto" valor={dados ? fmtBRL(dados.cmv.lucroBruto) : '—'} />
-              <LinhaInfo rotulo="Margem bruta" valor={dados?.faturamento.valor > 0 ? fmtPct((dados.cmv.lucroBruto / dados.faturamento.valor) * 100) : '—'} />
-              <LinhaInfo rotulo="Total recebido" valor={dados ? fmtBRL(dados.caixa.receitaPaga) : '—'} />
-              <LinhaInfo rotulo="Total pago" valor={dados ? fmtBRL(dados.caixa.despesaPaga) : '—'} />
-              <LinhaInfo rotulo="Saldo do período" forte valor={dados ? fmtBRL(dados.caixa.saldoPeriodo) : '—'} />
-            </Painel>
           </>
         )}
       >
-        <Painel titulo={`Faturamento por ${unidade}`} acoes={<LegendaFaturamento unidade={unidade} />} semPadding>
-          <GraficoBarrasFaturamento barras={fin ? barras : null} carregando={carregando || !fin} />
+        <Painel titulo={`Faturamento por ${unidade}`} acoes={<LegendaFaturamento unidade={unidade} />} semPadding className="flex-1 flex flex-col" corpoClassName="flex-1 min-h-[300px]">
+          <GraficoBarrasFaturamento barras={fin ? barras : null} carregando={carregando || !fin} altura="h-full min-h-[300px]" />
         </Painel>
+
+        {/* Resumo do periodo em faixa (antes era uma lista comprida na lateral). */}
+        <section aria-label="Resumo do período" className="grid grid-cols-2 md:grid-cols-3 gap-px rounded-[10px] border border-[var(--border-main)] bg-[var(--border-subtle)] overflow-hidden">
+          {[
+            ['Custo dos produtos (CMV)', dados ? fmtBRL(dados.cmv.valor) : '—', dados ? `${fmtPct(dados.cmv.percentual)} do faturamento` : ''],
+            ['Lucro bruto', dados ? fmtBRL(dados.cmv.lucroBruto) : '—', 'faturamento − CMV'],
+            ['Margem bruta', dados?.faturamento.valor > 0 ? fmtPct((dados.cmv.lucroBruto / dados.faturamento.valor) * 100) : '—', 'do faturamento'],
+            ['Saldo do período', dados ? fmtBRL(dados.caixa.saldoPeriodo) : '—', 'recebido − pago'],
+            ['Total recebido', dados ? fmtBRL(dados.caixa.receitaPaga) : '—', 'entrou no caixa'],
+            ['Total pago', dados ? fmtBRL(dados.caixa.despesaPaga) : '—', 'saiu do caixa'],
+          ].map(([rot, val, det]) => (
+            <div key={rot} className="px-4 py-3 min-w-0 bg-[var(--bg-card)]">
+              <p className="m-0 text-xs font-medium text-[var(--text-muted)] truncate">{rot}</p>
+              <p className="m-0 mt-0.5 text-lg font-semibold tabular-nums text-[var(--text-main)]">{val}</p>
+              {det && <p className="m-0 text-xs text-[var(--text-muted)]">{det}</p>}
+            </div>
+          ))}
+        </section>
 
         <Painel
           titulo="O que mais vende"
