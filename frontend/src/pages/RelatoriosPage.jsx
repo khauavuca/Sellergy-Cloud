@@ -2800,10 +2800,11 @@ function AbaCaixa({ intervalo, slotFiltros }) {
       </section>
 
       <ColunasPagina
+        esticar
         lateral={(
           <>
             {/* Movimento + motivos num painel só. */}
-            <Painel titulo="Movimento do caixa" semPadding>
+            <Painel titulo="Movimento do caixa" semPadding className={dados?.divergencias?.length > 0 ? '' : 'flex-1'}>
               <div className="grid grid-cols-3 text-center border-b border-[var(--border-subtle)]">
                 {[
                   ['Retiradas', dados ? fmtBRL(dados.kpis.totalSangrias) : '—', dados ? `${dados.kpis.qtdSangrias}×` : '', 'text-[var(--danger-text)]'],
@@ -2826,7 +2827,8 @@ function AbaCaixa({ intervalo, slotFiltros }) {
                 titulo={<TituloSecao titulo="Sessões com divergência" info="Fecharam com diferença entre o saldo esperado (calculado pelo sistema) e o contado. Vale investigar." />}
                 acoes={<Badge variant="warning">{dados.divergencias.length}</Badge>}
                 semPadding
-                corpoClassName="max-h-[260px] overflow-y-auto custom-scrollbar"
+                className="flex-1 flex flex-col min-h-[160px]"
+                corpoClassName="flex-1 min-h-0 overflow-y-auto custom-scrollbar"
               >
                 <TabelaDivergencias divergencias={dados.divergencias} />
               </Painel>
@@ -2854,7 +2856,7 @@ function SessoesPaginadas({ sessoes, carregando }) {
       acoes={total > 0 ? <span className="text-xs text-[var(--text-muted)]">{total} no período</span> : null}>
       <TabelaSessoesCaixa sessoes={fatia} carregando={carregando} />
       {paginas > 1 && (
-        <nav aria-label="Páginas das sessões" className="flex items-center justify-between gap-2 px-4 py-2.5 border-t border-[var(--border-subtle)] text-xs text-[var(--text-muted)]">
+        <nav aria-label="Páginas das sessões" className="flex items-center justify-between gap-2 px-4 py-2 border-t border-[var(--border-subtle)] text-xs text-[var(--text-muted)]">
           <span>{(atual - 1) * SESSOES_POR_PAGINA + 1}–{Math.min(atual * SESSOES_POR_PAGINA, total)} de {total}</span>
           <div className="flex items-center gap-1">
             <button type="button" disabled={atual <= 1} onClick={() => setPagina(atual - 1)} className="h-8 px-3 rounded-lg border border-[var(--border-main)] font-semibold text-[var(--text-main)] disabled:opacity-40">Anterior</button>
@@ -2879,7 +2881,7 @@ function MotivosCompactos({ titulo, itens, cor, carregando }) {
   const outros = lista.slice(3).reduce((a, i) => a + i.valor, 0);
   const corBarra = cor === 'danger' ? 'var(--danger)' : 'var(--success)';
   return (
-    <div className="px-4 py-2.5 border-b border-[var(--border-subtle)] last:border-b-0">
+    <div className="px-4 py-2 border-b border-[var(--border-subtle)] last:border-b-0">
       <p className="m-0 mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">{titulo}</p>
       {top.length === 0 ? (
         <p className="m-0 text-xs text-[var(--text-muted)]">Nenhum no período.</p>
@@ -2909,13 +2911,13 @@ function TabelaSessoesCaixa({ sessoes, carregando }) {
     <table className="w-full text-[13px]">
       <thead className="sticky top-0 z-10">
         <tr>
-          <th className="text-left text-xs font-semibold text-[var(--text-muted)] px-4 py-2.5 bg-[var(--bg-subtle)] border-b border-[var(--border-main)] whitespace-nowrap">Fechada em</th>
-          <th className="text-left text-xs font-semibold text-[var(--text-muted)] px-4 py-2.5 bg-[var(--bg-subtle)] border-b border-[var(--border-main)] whitespace-nowrap">Origem</th>
-          <th className="text-right text-xs font-semibold text-[var(--text-muted)] px-4 py-2.5 bg-[var(--bg-subtle)] border-b border-[var(--border-main)] whitespace-nowrap">Fundo</th>
-          <th className="text-right text-xs font-semibold text-[var(--text-muted)] px-4 py-2.5 bg-[var(--bg-subtle)] border-b border-[var(--border-main)] whitespace-nowrap">Esperado</th>
-          <th className="text-right text-xs font-semibold text-[var(--text-muted)] px-4 py-2.5 bg-[var(--bg-subtle)] border-b border-[var(--border-main)] whitespace-nowrap">Real</th>
-          <th className="text-right text-xs font-semibold text-[var(--text-muted)] px-4 py-2.5 bg-[var(--bg-subtle)] border-b border-[var(--border-main)] whitespace-nowrap">Diferença</th>
-          <th className="text-left text-xs font-semibold text-[var(--text-muted)] px-4 py-2.5 bg-[var(--bg-subtle)] border-b border-[var(--border-main)] whitespace-nowrap">Fechou</th>
+          <th className="text-left text-xs font-semibold text-[var(--text-muted)] px-4 py-2 bg-[var(--bg-subtle)] border-b border-[var(--border-main)] whitespace-nowrap">Fechada em</th>
+          <th className="text-left text-xs font-semibold text-[var(--text-muted)] px-4 py-2 bg-[var(--bg-subtle)] border-b border-[var(--border-main)] whitespace-nowrap">Origem</th>
+          <th className="text-right text-xs font-semibold text-[var(--text-muted)] px-4 py-2 bg-[var(--bg-subtle)] border-b border-[var(--border-main)] whitespace-nowrap">Fundo</th>
+          <th className="text-right text-xs font-semibold text-[var(--text-muted)] px-4 py-2 bg-[var(--bg-subtle)] border-b border-[var(--border-main)] whitespace-nowrap">Esperado</th>
+          <th className="text-right text-xs font-semibold text-[var(--text-muted)] px-4 py-2 bg-[var(--bg-subtle)] border-b border-[var(--border-main)] whitespace-nowrap">Real</th>
+          <th className="text-right text-xs font-semibold text-[var(--text-muted)] px-4 py-2 bg-[var(--bg-subtle)] border-b border-[var(--border-main)] whitespace-nowrap">Diferença</th>
+          <th className="text-left text-xs font-semibold text-[var(--text-muted)] px-4 py-2 bg-[var(--bg-subtle)] border-b border-[var(--border-main)] whitespace-nowrap">Fechou</th>
         </tr>
       </thead>
       <tbody>
@@ -2923,23 +2925,23 @@ function TabelaSessoesCaixa({ sessoes, carregando }) {
           const dif = Number(s.diferenca || 0);
           return (
             <tr key={s.id} className="border-b border-[var(--border-subtle)] last:border-b-0">
-              <td className="px-4 py-2.5 text-xs text-[var(--text-secondary)]">
+              <td className="px-4 py-2 text-xs text-[var(--text-secondary)]">
                 {s.fechadaEm ? new Date(s.fechadaEm).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : '—'}
               </td>
-              <td className="px-4 py-2.5 text-xs">
+              <td className="px-4 py-2 text-xs">
                 <Badge variant={s.origem === 'AUTO_BOT' ? 'info' : 'neutral'}>
                   {s.origem === 'AUTO_BOT' ? 'Automático (bot)' : 'Manual'}
                 </Badge>
               </td>
-              <td className="px-4 py-2.5 text-right tabular-nums text-[var(--text-secondary)]">{fmtBRL(s.fundoCaixa)}</td>
-              <td className="px-4 py-2.5 text-right tabular-nums text-[var(--text-main)]">{fmtBRL(s.saldoEsperado)}</td>
-              <td className="px-4 py-2.5 text-right tabular-nums font-semibold text-[var(--text-main)]">{fmtBRL(s.saldoReal)}</td>
-              <td className={`px-4 py-2.5 text-right tabular-nums font-bold ${
+              <td className="px-4 py-2 text-right tabular-nums text-[var(--text-secondary)]">{fmtBRL(s.fundoCaixa)}</td>
+              <td className="px-4 py-2 text-right tabular-nums text-[var(--text-main)]">{fmtBRL(s.saldoEsperado)}</td>
+              <td className="px-4 py-2 text-right tabular-nums font-semibold text-[var(--text-main)]">{fmtBRL(s.saldoReal)}</td>
+              <td className={`px-4 py-2 text-right tabular-nums font-bold ${
                 dif > 0 ? 'text-[var(--success-text)]' : dif < 0 ? 'text-[var(--danger-text)]' : 'text-[var(--text-muted)]'
               }`}>
                 {dif > 0 ? '+' : ''}{fmtBRL(dif)}
               </td>
-              <td className="px-4 py-2.5 text-xs text-[var(--text-muted)]">{s.usuarioFechouNome || '—'}</td>
+              <td className="px-4 py-2 text-xs text-[var(--text-muted)]">{s.usuarioFechouNome || '—'}</td>
             </tr>
           );
         })}
