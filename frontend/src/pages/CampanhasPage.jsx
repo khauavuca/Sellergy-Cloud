@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import clsx from 'clsx';
 import {
@@ -105,7 +105,10 @@ export default function CampanhasPage() {
 
   const [segmento, setSegmento] = useState('recompra');
   const [dias, setDias] = useState('30');
-  const [dados, setDados] = useState(null);
+  // { seg, corpo }: a lista guarda de qual segmento veio, pra a tabela antiga
+  // continuar na tela (sem piscar) enquanto a do segmento novo carrega.
+  const [dadosLista, setDados] = useState(null);
+  const pedidoLista = useRef(0);
   const [carregando, setCarregando] = useState(true);
   const [resumo, setResumo] = useState({ recompra: 0, recorrentes: 0, 'nunca-converteram': 0, convertidos: 0 });
   const [carregandoResumo, setCarregandoResumo] = useState(true);
@@ -117,17 +120,20 @@ export default function CampanhasPage() {
   const [disparandoId, setDisparandoId] = useState(null);
 
   const carregar = async (seg, d) => {
+    const pedido = ++pedidoLista.current;
     setCarregando(true);
     try {
       const r = await api.get(urlSegmento(seg, d));
-      setDados(r.data);
+      if (pedido !== pedidoLista.current) return; // já trocou de segmento de novo
+      setDados({ seg, corpo: r.data });
       // Mantém o número do segmento em dia com a janela escolhida.
       setResumo((atual) => ({ ...atual, [seg]: contarResposta(seg, r.data) }));
     } catch (e) {
+      if (pedido !== pedidoLista.current) return;
       toast.error(e.response?.data?.erro || 'Erro ao carregar a lista.');
       setDados(null);
     } finally {
-      setCarregando(false);
+      if (pedido === pedidoLista.current) setCarregando(false);
     }
   };
 
@@ -249,7 +255,8 @@ export default function CampanhasPage() {
   // Normaliza os 3 formatos de resposta (recompra/leads-conversao/leads-novos)
   // num único formato de linha, pra renderizar com 1 só template.
   const itens = useMemo(() => {
-    if (!dados) return [];
+    if (!dadosLista) return [];
+    const { seg: segmento, corpo: dados } = dadosLista;
     if (segmento === 'recompra') {
       return (dados.candidatos || []).map((c) => ({
         leadId: c.leadId,
@@ -279,7 +286,7 @@ export default function CampanhasPage() {
       }));
     }
     return [];
-  }, [dados, segmento]);
+  }, [dadosLista]);
 
   // Números do topo — só o que a lista de campanhas já traz.
   const numeros = useMemo(() => {
@@ -610,7 +617,7 @@ export default function CampanhasPage() {
             )}
           </div>
 
-          {carregando ? (
+          {carregando && itens.length === 0 ? (
             <div className="text-center py-10 text-[var(--text-muted)] text-[13px]">Carregando…</div>
           ) : itens.length === 0 ? (
             <EmptyState
@@ -619,7 +626,7 @@ export default function CampanhasPage() {
               description="Quando leads entrarem nesse critério, eles aparecem aqui."
             />
           ) : (
-            <div className="overflow-x-auto">
+            <div className={clsx('overflow-x-auto transition-opacity duration-150', carregando && 'opacity-50 pointer-events-none')} aria-busy={carregando}>
               <table className="w-full text-[13px]">
                 <thead>
                   <tr>
