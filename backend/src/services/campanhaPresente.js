@@ -153,7 +153,7 @@ async function montarConsulta(envio) {
     tipo: presente.tipo,
     descricao: descreverPresente(presente),
     desconto: presente.desconto || null,
-    brinde: presente.brinde ? { variacaoId: presente.brinde.variacaoId, produtoId: presente.brinde.produtoId, nome: presente.brinde.nome, tipoProduto: presente.brinde.tipoProduto, foto: await fotoDoBrinde(presente.brinde) } : null,
+    brinde: presente.brinde ? { variacaoId: presente.brinde.variacaoId, produtoId: presente.brinde.produtoId, nome: presente.brinde.nome, tipoProduto: presente.brinde.tipoProduto, imagemUrl: await fotoDoBrinde(presente.brinde) } : null,
     usados: envio.usos,
     limite: presente.usosPorCliente,
     restam: Math.max(0, presente.usosPorCliente - envio.usos),

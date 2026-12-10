@@ -18,7 +18,7 @@ export function SeloPresente({ presente, onResgatar, resgatado = false, onRemove
     presente.validoAte ? `até ${fmtData(presente.validoAte)}` : null,
     presente.limite > 1 ? (presente.restam === 1 ? 'resta 1' : `restam ${presente.restam}`) : null,
   ].filter(Boolean).join(' · ');
-  const foto = presente.brinde?.foto;
+  const foto = presente.brinde?.imagemUrl;
   return (
     <div className="flex items-center gap-3 rounded-2xl p-2.5 pr-3 border border-[color-mix(in_srgb,var(--success-text)_30%,transparent)] bg-[var(--success-soft)]">
       {foto
