@@ -154,3 +154,13 @@ test('lerTexto limita tamanho', () => {
   assert.strictEqual(r.lerTexto('x', { min: 2 }).ok, false);
   assert.strictEqual(r.lerTexto(undefined).valor, null);
 });
+
+test('conversaoDeNovos: conta cliente novo que comprou, nunca passa de 100%', () => {
+  const { conversaoDeNovos } = require('./regras');
+  const vendas = [{ leadId: 'a' }, { leadId: 'a' }, { leadId: 'a' }, { leadId: 'antigo' }, { leadId: null }, { leadId: 'b' }];
+  const r = conversaoDeNovos(['a', 'b', 'c', 'd'], vendas);
+  assert.equal(r.compraram.size, 2);
+  assert.equal(r.taxa, 50);
+  assert.equal(conversaoDeNovos([], vendas).taxa, null);
+  assert.equal(conversaoDeNovos(['x'], []).taxa, 0);
+});

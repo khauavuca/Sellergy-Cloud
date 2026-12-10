@@ -473,10 +473,19 @@ async function relatorioCRM(req, res) {
       item.conversoes += 1;
       item.valorConversoes += Number(v.valor || 0);
     }
+    // Taxa = dos clientes NOVOS da origem, quantos compraram (cliente, nao venda).
+    const novosQueCompraram = R.conversaoDeNovos(leadsCriadosNoPeriodo.map((l) => l.id), vendasComLead);
+    const compraramPorOrigem = new Map();
+    for (const l of leadsCriadosNoPeriodo) {
+      if (!novosQueCompraram.compraram.has(l.id)) continue;
+      const orig = (l.origem || 'Manual').trim() || 'Manual';
+      compraramPorOrigem.set(orig, (compraramPorOrigem.get(orig) || 0) + 1);
+    }
     const origens = [...origemMap.values()]
       .map((o) => ({
         ...o,
-        taxaConversao: o.leads > 0 ? Number(((o.conversoes / o.leads) * 100).toFixed(1)) : null,
+        novosQueCompraram: compraramPorOrigem.get(o.origem) || 0,
+        taxaConversao: o.leads > 0 ? Number((((compraramPorOrigem.get(o.origem) || 0) / o.leads) * 100).toFixed(1)) : null,
       }))
       .sort((a, b) => b.leads - a.leads);
 
@@ -564,9 +573,7 @@ async function relatorioCRM(req, res) {
     const valorTotalFunil = leadsTodos.reduce((acc, l) => acc + Number(l.valor || 0), 0);
     const totalCriadosPeriodo = leadsCriadosNoPeriodo.length;
     const totalConversoesPeriodo = vendasComLead.length;
-    const taxaConversaoGeral = totalCriadosPeriodo > 0
-      ? Number(((totalConversoesPeriodo / totalCriadosPeriodo) * 100).toFixed(1))
-      : null;
+    const taxaConversaoGeral = novosQueCompraram.taxa;
 
     res.json({
       periodo: {
@@ -579,6 +586,7 @@ async function relatorioCRM(req, res) {
         criadosPeriodo: totalCriadosPeriodo,
         conversoesPeriodo: totalConversoesPeriodo,
         taxaConversao: taxaConversaoGeral,
+        novosQueCompraram: novosQueCompraram.compraram.size,
         leadsSemEtapa,
         valorSemEtapa,
         parados: totalParados,
@@ -841,7 +849,7 @@ async function relatorioVendas(req, res) {
     // Pra filtrar por origem da venda (que vem do lead): precisa join com Lead.
     const filtroLead = filtroOrigem ? { lead: { is: { origem: filtroOrigem } } } : {};
 
-    const [vendas, movimentacoesVenda, leadsCriadosPeriodo] = await Promise.all([
+    const [vendas, movimentacoesVenda, leadsCriados] = await Promise.all([
       // Todas vendas COMPLETED no periodo, com lead pra agregar por origem.
       prisma.venda.findMany({
         where: {
@@ -888,8 +896,9 @@ async function relatorioVendas(req, res) {
       }),
 
       // Leads criados no periodo — pra calcular taxa de conversao
-      prisma.lead.count({
+      prisma.lead.findMany({
         where: { clienteId, criadoEm: { gte: periodo.inicio, lte: periodo.fim } },
+        select: { id: true },
       }),
     ]);
 
@@ -921,9 +930,11 @@ async function relatorioVendas(req, res) {
 
     // Conversao lead -> venda. Vendas com leadId vinculado / leads criados.
     const vendasComLead = vendas.filter((v) => v.leadId).length;
-    const taxaConversao = leadsCriadosPeriodo > 0
-      ? Number(((vendasComLead / leadsCriadosPeriodo) * 100).toFixed(1))
-      : null;
+    // Dos clientes cadastrados no periodo, quantos compraram (cliente, nao venda).
+    const leadsCriadosPeriodo = leadsCriados.length;
+    const novos = R.conversaoDeNovos(leadsCriados.map((l) => l.id), vendas);
+    const taxaConversao = novos.taxa;
+    const novosQueCompraram = novos.compraram.size;
 
     // ============== POR CANAL/ORIGEM ==============
     const canalMap = new Map();
@@ -999,6 +1010,15 @@ async function relatorioVendas(req, res) {
       item.valor += valor;
       item.custo += custo;
     }
+    // Venda sem produto (servico de agendamento, venda avulsa): entra como
+    // "Serviços" pra o quadro fechar com o faturamento. Sem custo de produto.
+    for (const v of vendas) {
+      if (movsPorVenda.has(v.id)) continue;
+      if (!catMap.has('Serviços')) catMap.set('Serviços', { categoria: 'Serviços', qtd: 0, valor: 0, custo: 0, semCusto: true });
+      const item = catMap.get('Serviços');
+      item.qtd += 1;
+      item.valor += Number(v.valor || 0);
+    }
     const porCategoria = [...catMap.values()]
       .map((c) => ({
         ...c,
@@ -1068,6 +1088,7 @@ async function relatorioVendas(req, res) {
         margemBruta: Number(margemBruta.toFixed(2)),
         leadsCriadosPeriodo,
         vendasComLead,
+        novosQueCompraram,
         taxaConversao,
       },
       porCanal,

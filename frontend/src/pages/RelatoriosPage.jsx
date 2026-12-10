@@ -822,7 +822,7 @@ function AbaCRM({ intervalo }) {
           carregando={carregando} />
         <Numero rotulo="Novos clientes no período"
           valor={fmtNum(dados?.totais.criadosPeriodo)} carregando={carregando} />
-        <Numero rotulo={rotuloInfo('Vendas fechadas', 'Clientes que viraram venda no período.')}
+        <Numero rotulo={rotuloInfo('Vendas fechadas', 'Vendas para clientes cadastrados. A taxa mostra quantos dos novos clientes do período compraram.')}
           valor={fmtNum(dados?.totais.conversoesPeriodo)}
           detalhe={dados?.totais.taxaConversao !== null && dados?.totais.taxaConversao !== undefined
             ? `Taxa ${fmtPct(dados.totais.taxaConversao)}` : null}
@@ -1712,9 +1712,9 @@ function AbaVendas({ intervalo }) {
         colunas: [
           { chave: 'categoria', label: 'Categoria' },
           { chave: 'qtd', label: 'Quantidade' },
-          { chave: 'receita', label: 'Receita', valor: (c) => fmtBRL(c.receita) },
-          { chave: 'lucro', label: 'Lucro', valor: (c) => fmtBRL(c.lucro) },
-          { chave: 'margem', label: 'Margem', valor: (c) => fmtPct(c.margem) },
+          { chave: 'receita', label: 'Receita', valor: (c) => fmtBRL(c.receita ?? c.valor) },
+          { chave: 'lucro', label: 'Lucro', valor: (c) => (c.semCusto ? '—' : fmtBRL(c.lucro)) },
+          { chave: 'margem', label: 'Margem', valor: (c) => (c.semCusto ? '—' : fmtPct(c.margem)) },
         ],
         linhas: dados?.porCategoria || [],
       },
@@ -1783,10 +1783,10 @@ function AbaVendas({ intervalo }) {
           valor={fmtBRL(dados?.kpis.lucroBruto)}
           detalhe={dados ? `Margem ${fmtPct(dados.kpis.margemBruta)}` : null}
           carregando={carregando} />
-        <Numero rotulo={rotuloInfo('Clientes que compraram', '% dos novos clientes do período que viraram venda.')}
+        <Numero rotulo={rotuloInfo('Novos clientes que compraram', 'Dos clientes cadastrados no período, quantos fizeram pelo menos uma compra.')}
           valor={dados?.kpis.taxaConversao !== null && dados?.kpis.taxaConversao !== undefined
             ? fmtPct(dados.kpis.taxaConversao) : '—'}
-          detalhe={dados ? `${dados.kpis.vendasComLead} de ${dados.kpis.leadsCriadosPeriodo} leads` : null}
+          detalhe={dados ? `${dados.kpis.novosQueCompraram ?? 0} de ${dados.kpis.leadsCriadosPeriodo} novos clientes` : null}
           carregando={carregando} />
       </FaixaNumeros>
 
@@ -1956,11 +1956,11 @@ function TabelaCategoriasVendas({ itens, carregando }) {
             <td className="px-4 py-2.5 font-semibold text-[var(--text-main)]">{c.categoria}</td>
             <td className="px-4 py-2.5 text-right tabular-nums">{fmtNum(c.qtd)}</td>
             <td className="px-4 py-2.5 text-right tabular-nums text-[var(--text-main)]">{fmtBRL(c.valor)}</td>
-            <td className="px-4 py-2.5 text-right tabular-nums text-[var(--text-secondary)]">{fmtBRL(c.custo)}</td>
-            <td className="px-4 py-2.5 text-right tabular-nums font-bold text-[var(--success-text)]">{fmtBRL(c.lucro)}</td>
+            <td className="px-4 py-2.5 text-right tabular-nums text-[var(--text-secondary)]">{c.semCusto ? '—' : fmtBRL(c.custo)}</td>
+            <td className="px-4 py-2.5 text-right tabular-nums font-bold text-[var(--success-text)]">{c.semCusto ? '—' : fmtBRL(c.lucro)}</td>
             <td className={`px-4 py-2.5 text-right tabular-nums font-bold ${
-              c.margem < 20 ? 'text-[var(--warning-text)]' : 'text-[var(--text-main)]'
-            }`}>{fmtPct(c.margem)}</td>
+              !c.semCusto && c.margem < 20 ? 'text-[var(--warning-text)]' : 'text-[var(--text-main)]'
+            }`}>{c.semCusto ? '—' : fmtPct(c.margem)}</td>
           </tr>
         ))}
       </tbody>
@@ -2294,7 +2294,7 @@ function TabelaOrigens({ origens, carregando }) {
         <tr>
           <th className="text-left text-xs font-semibold text-[var(--text-muted)] px-4 py-2.5 bg-[var(--bg-subtle)] border-b border-[var(--border-main)] whitespace-nowrap">Origem</th>
           <th className="text-right text-xs font-semibold text-[var(--text-muted)] px-4 py-2.5 bg-[var(--bg-subtle)] border-b border-[var(--border-main)] whitespace-nowrap">Leads</th>
-          <th className="text-right text-xs font-semibold text-[var(--text-muted)] px-4 py-2.5 bg-[var(--bg-subtle)] border-b border-[var(--border-main)] whitespace-nowrap">Conversões</th>
+          <th className="text-right text-xs font-semibold text-[var(--text-muted)] px-4 py-2.5 bg-[var(--bg-subtle)] border-b border-[var(--border-main)] whitespace-nowrap">Vendas</th>
           <th className="text-right text-xs font-semibold text-[var(--text-muted)] px-4 py-2.5 bg-[var(--bg-subtle)] border-b border-[var(--border-main)] whitespace-nowrap">Taxa</th>
         </tr>
       </thead>

@@ -302,6 +302,22 @@ function checarFechamento(diferenca, observacao) {
  * Reparte um total entre itens proporcional ao peso (qtd x preco). Garante
  * que a soma das partes = total (centavos). Pesos todos zero -> divide igual.
  */
+/**
+ * Conversao de novos clientes: dos cadastrados no periodo, quais compraram.
+ * Conta CLIENTE, nao venda (quem compra 3 vezes conta 1; cliente antigo nao
+ * entra), entao a taxa nunca passa de 100%. PURA.
+ * @returns {{ compraram: Set<string>, taxa: number|null }}
+ */
+function conversaoDeNovos(idsCriados, vendas) {
+  const criados = new Set(idsCriados || []);
+  const compraram = new Set();
+  for (const v of vendas || []) {
+    if (v?.leadId && criados.has(v.leadId)) compraram.add(v.leadId);
+  }
+  const taxa = criados.size > 0 ? Number(((compraram.size / criados.size) * 100).toFixed(1)) : null;
+  return { compraram, taxa };
+}
+
 function repartirPorPeso(total, pesos) {
   const n = pesos.length;
   if (n === 0) return [];
@@ -341,6 +357,6 @@ module.exports = {
   paraNumero, lerDinheiro, lerInteiro,
   lerDataDia, lerLimite, lerPeriodo, somarDias, diaBRT, vencimentoParcela, dividirParcelas, lerTexto,
   validarTransicaoStatus, validarCancelamento, validarAdiamento, lerParcelas, ehMesFechado, dataEmMesFechado,
-  indiceEficacia, validarAgendaConta, checarRetirada, checarFechamento, repartirPorPeso,
+  indiceEficacia, validarAgendaConta, checarRetirada, checarFechamento, repartirPorPeso, conversaoDeNovos,
   validarMesFechamento, proximaCompetencia, brl,
 };
