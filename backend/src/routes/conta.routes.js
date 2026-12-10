@@ -21,6 +21,7 @@ const { configLembreteEfetiva, contarLembretesDoMes } = require('../agenda/lembr
 const { limiteDo } = require('../planos/recursos');
 const { contarNotasDoMes } = require('../fiscal/limiteNotas');
 const rateLimit = require('express-rate-limit');
+const { lerCupons, validarCupomParaAssinatura, reservarCupom, liberarCupom, mensalidadeComCupom, cupomPublico } = require('../admin/planos');
 const { assinarPlano, cancelarAssinatura } = require('../assinatura/cobranca');
 const { validarDocumento } = require('../utils/validacaoFiscal');
 const asaasPlataforma = require('../assinatura/asaasPlataforma');
@@ -221,6 +222,28 @@ const limitadorAssinatura = rateLimit({
   message: { erro: 'Muitas tentativas. Tente de novo em alguns minutos.' },
 });
 
+// Limite mais curto pra conferir cupom (impede chutar codigos).
+const limitadorCupom = rateLimit({
+  windowMs: 15 * 60 * 1000, max: 10, standardHeaders: true, legacyHeaders: false,
+  message: { erro: 'Muitas tentativas. Tente de novo em alguns minutos.' },
+});
+
+// Confere o cupom antes de assinar (so le; o uso so conta no /assinar).
+//   body: { cupom } -> { codigo, tipo, valor, duracaoMeses, descricao }
+roteador.post('/cupom', limitadorCupom, async (req, res) => {
+  try {
+    if (req.usuario.perfil !== 'CLIENT') return res.status(403).json({ erro: 'Só o dono da conta pode usar cupom.' });
+    const cupom = req.body?.cupom;
+    if (typeof cupom !== 'string' || cupom.length > 40) return res.status(422).json({ erro: 'Cupom inválido.', campos: ['cupom'] });
+    const v = validarCupomParaAssinatura(await lerCupons(), cupom, { clienteId: req.usuario.clienteId });
+    if (!v.ok) return res.status(422).json({ erro: v.erro, campos: ['cupom'] });
+    res.json(cupomPublico(v.cupom));
+  } catch (e) {
+    console.error('[conta/cupom]', e?.message);
+    res.status(500).json({ erro: 'Erro ao conferir o cupom.' });
+  }
+});
+
 // O dono escolhe o plano (no teste, no fim dele ou trocando).
 //   body: { plano, ciclo?: 'MENSAL'|'ANUAL', formaPagamento?: 'PIX'|'CREDIT_CARD'|'BOLETO'|'UNDEFINED', cpfCnpj? }
 // Com a cobranca automatica ligada, devolve linkPagamento (pagina do Asaas).
@@ -234,20 +257,25 @@ roteador.post('/assinar', limitadorAssinatura, async (req, res) => {
     if (cpfCnpj !== undefined && cpfCnpj !== null && cpfCnpj !== '' && !validarDocumento(cpfCnpj)) {
       return res.status(422).json({ erro: 'CPF ou CNPJ inválido.', campos: ['cpfCnpj'] });
     }
-    // Cupom (cadastrado no painel admin, Planos e precos).
+    // Cupom (cadastrado no painel admin, Planos e precos). O uso e reservado
+    // com a linha travada no banco e devolvido se a assinatura falhar.
     let extra = {};
     let cupomUsado = null;
-    if (cupom) {
-      const { lerCupons, gravarCupons, validarCupomParaAssinatura } = require('../admin/planos');
-      const cupons = await lerCupons();
-      const v = validarCupomParaAssinatura(cupons, cupom);
+    if (cupom !== undefined && cupom !== null && cupom !== '') {
+      if (typeof cupom !== 'string' || cupom.length > 40) return res.status(422).json({ erro: 'Cupom inválido.', campos: ['cupom'] });
+      const v = await reservarCupom(cupom, req.usuario.clienteId);
       if (!v.ok) return res.status(422).json({ erro: v.erro, campos: ['cupom'] });
       cupomUsado = v.cupom;
-      if (cupomUsado.tipo === 'MESES_GRATIS') extra = { carenciaMeses: cupomUsado.valor };
-      else extra = { mensalidade: Math.round(obterPlano(plano).precoMensal * (1 - cupomUsado.valor / 100) * 100) / 100 };
-      await gravarCupons(cupons.map((c) => (c.codigo === cupomUsado.codigo ? { ...c, usos: (c.usos || 0) + 1 } : c)));
+      if (cupomUsado.tipo === 'MESES_GRATIS') extra = { carenciaMeses: Math.min(12, Math.max(1, Math.trunc(cupomUsado.valor))) };
+      else extra = { mensalidade: mensalidadeComCupom(obterPlano(plano).precoMensal, cupomUsado.valor) };
     }
-    const r = await assinarPlano(req.usuario.clienteId, plano, { ciclo, formaPagamento, cpfCnpj: cpfCnpj ? String(cpfCnpj).replace(/\D/g, '') : undefined, ...extra });
+    let r;
+    try {
+      r = await assinarPlano(req.usuario.clienteId, plano, { ciclo, formaPagamento, cpfCnpj: cpfCnpj ? String(cpfCnpj).replace(/\D/g, '') : undefined, ...extra });
+    } catch (e) {
+      if (cupomUsado) await liberarCupom(cupomUsado.codigo, req.usuario.clienteId).catch((x) => console.error('[conta/assinar] liberar cupom', x?.message));
+      throw e;
+    }
     if (cupomUsado?.tipo === 'PERCENTUAL' && cupomUsado.duracaoMeses) {
       const { registrarDescontoTemporario, somarMeses } = require('../assinatura/cobranca');
       await registrarDescontoTemporario(req.usuario.clienteId, somarMeses(new Date(), cupomUsado.duracaoMeses));

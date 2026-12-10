@@ -130,7 +130,9 @@ function validarCupom(corpo, existentes = []) {
   if (!CODIGO_CUPOM.test(codigo)) campos.push('codigo');
   else if (existentes.some((c) => c.codigo === codigo)) campos.push('codigo');
   if (!['PERCENTUAL', 'MESES_GRATIS'].includes(tipo)) campos.push('tipo');
-  if (tipo === 'PERCENTUAL' && (!Number.isFinite(valor) || valor < 1 || valor > 100)) campos.push('valor');
+  // Ate 90%: mensalidade zerada seria lida como "sem desconto" e o Asaas
+  // nao cobra menos de R$ 5 (ver MENSALIDADE_MINIMA).
+  if (tipo === 'PERCENTUAL' && (!Number.isFinite(valor) || valor < 1 || valor > 90)) campos.push('valor');
   if (tipo === 'MESES_GRATIS' && (!Number.isInteger(valor) || valor < 1 || valor > 12)) campos.push('valor');
   if (duracaoMeses !== null && (!Number.isInteger(duracaoMeses) || duracaoMeses < 1 || duracaoMeses > 36)) campos.push('duracaoMeses');
   if (limiteUsos !== null && (!Number.isInteger(limiteUsos) || limiteUsos < 1 || limiteUsos > 100_000)) campos.push('limiteUsos');
@@ -144,7 +146,7 @@ function validarCupom(corpo, existentes = []) {
       codigo, tipo, valor, descricao: descricao || null,
       duracaoMeses: tipo === 'MESES_GRATIS' ? null : duracaoMeses,
       limiteUsos, validoAte: validoAte ? validoAte.toISOString() : null,
-      usos: 0, ativo: true,
+      usos: 0, usadoPor: [], ativo: true,
     },
   };
 }
@@ -159,18 +161,71 @@ async function gravarCupons(lista) {
   return lista;
 }
 
+// Menor mensalidade que o Asaas aceita cobrar.
+const MENSALIDADE_MINIMA = 5;
+
 /**
- * Pra quem for plugar no POST /conta/assinar: devolve { ok, cupom, erro }.
- * Depois de criar a assinatura, somar 1 em `usos` com gravarCupons().
- * Desconto PERCENTUAL: valor da mensalidade * (1 - valor/100) por duracaoMeses
- * (null = sempre). MESES_GRATIS: primeiras `valor` faturas zeradas.
+ * Confere um cupom pra assinatura: { ok, cupom } ou { ok:false, erro }.
+ * Codigo fora do formato nem chega a ser procurado. Cada conta usa o mesmo
+ * cupom uma vez so (usadoPor), pra ninguem reassinar pra ganhar de novo.
  */
-function validarCupomParaAssinatura(cupons, codigo, agora = new Date()) {
-  const c = cupons.find((x) => x.codigo === String(codigo || '').trim().toUpperCase());
+function validarCupomParaAssinatura(cupons, codigo, opcoes = {}) {
+  const { agora = new Date(), clienteId = null } = opcoes instanceof Date ? { agora: opcoes } : opcoes;
+  const cod = typeof codigo === 'string' ? codigo.trim().toUpperCase() : '';
+  if (!CODIGO_CUPOM.test(cod)) return { ok: false, erro: 'Cupom inválido.' };
+  const c = cupons.find((x) => x.codigo === cod);
   if (!c || !c.ativo) return { ok: false, erro: 'Cupom inválido.' };
   if (c.validoAte && new Date(c.validoAte) < agora) return { ok: false, erro: 'Esse cupom venceu.' };
-  if (c.limiteUsos && c.usos >= c.limiteUsos) return { ok: false, erro: 'Esse cupom já foi usado o máximo de vezes.' };
+  if (c.limiteUsos && (c.usos || 0) >= c.limiteUsos) return { ok: false, erro: 'Esse cupom já foi usado o máximo de vezes.' };
+  if (clienteId && Array.isArray(c.usadoPor) && c.usadoPor.includes(clienteId)) return { ok: false, erro: 'Esse cupom já foi usado nesta conta.' };
   return { ok: true, cupom: c };
+}
+
+/** Mensalidade com desconto de %, nunca abaixo do minimo do Asaas. */
+function mensalidadeComCupom(precoMensal, percentual) {
+  const p = Math.min(Math.max(Number(percentual) || 0, 0), 90);
+  return Math.max(MENSALIDADE_MINIMA, Math.round(precoMensal * (1 - p / 100) * 100) / 100);
+}
+
+/**
+ * Le e grava a lista de cupons com a linha travada no banco (FOR UPDATE):
+ * dois pedidos ao mesmo tempo nao passam do limite de usos nem apagam o
+ * contador um do outro (vale tambem pro admin ligando/criando cupom).
+ * fn(lista) devolve { lista?: novaLista, resultado }.
+ */
+async function alterarCupons(fn) {
+  return prisma.$transaction(async (tx) => {
+    await tx.configPlataforma.upsert({ where: { chave: CHAVE_CUPONS }, create: { chave: CHAVE_CUPONS, valor: [] }, update: {} });
+    const [linha] = await tx.$queryRaw`SELECT valor FROM config_plataforma WHERE chave = ${CHAVE_CUPONS} FOR UPDATE`;
+    const atual = Array.isArray(linha?.valor) ? linha.valor : [];
+    const { lista, resultado } = await fn(atual);
+    if (lista) await tx.configPlataforma.update({ where: { chave: CHAVE_CUPONS }, data: { valor: lista } });
+    return resultado;
+  }, { timeout: 10_000 });
+}
+
+/** Reserva 1 uso do cupom pra conta (antes de falar com o Asaas). */
+function reservarCupom(codigo, clienteId) {
+  return alterarCupons((lista) => {
+    const v = validarCupomParaAssinatura(lista, codigo, { clienteId });
+    if (!v.ok) return { resultado: v };
+    const novo = { ...v.cupom, usos: (v.cupom.usos || 0) + 1, usadoPor: [...(v.cupom.usadoPor || []), clienteId] };
+    return { lista: lista.map((c) => (c.codigo === novo.codigo ? novo : c)), resultado: { ok: true, cupom: novo } };
+  });
+}
+
+/** Devolve o uso reservado quando a assinatura falhou. */
+function liberarCupom(codigo, clienteId) {
+  return alterarCupons((lista) => ({
+    lista: lista.map((c) => (c.codigo === codigo && (c.usadoPor || []).includes(clienteId)
+      ? { ...c, usos: Math.max(0, (c.usos || 0) - 1), usadoPor: c.usadoPor.filter((id) => id !== clienteId) }
+      : c)),
+  }));
+}
+
+/** O que o cliente pode ver do cupom (sem contador nem quem usou). */
+function cupomPublico(c) {
+  return { codigo: c.codigo, tipo: c.tipo, valor: c.valor, duracaoMeses: c.duracaoMeses || null, descricao: c.descricao || null };
 }
 
 module.exports = {
@@ -183,4 +238,10 @@ module.exports = {
   lerCupons,
   gravarCupons,
   validarCupomParaAssinatura,
+  mensalidadeComCupom,
+  alterarCupons,
+  reservarCupom,
+  liberarCupom,
+  cupomPublico,
+  MENSALIDADE_MINIMA,
 };

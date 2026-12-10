@@ -50,12 +50,15 @@ roteador.get('/cupons', requerPapelAdmin('clientes.ver'), async (req, res) => {
 
 roteador.post('/cupons', requerPapelAdmin('cupons.editar'), async (req, res) => {
   try {
-    const atuais = await planosAdmin.lerCupons();
-    if (atuais.length >= 200) return res.status(422).json({ erro: 'Limite de 200 cupons. Desligue os antigos.' });
-    const { erro, campos, cupom } = planosAdmin.validarCupom(req.body, atuais);
-    if (erro) return res.status(422).json({ erro, campos });
-    const completo = { ...cupom, criadoEm: new Date().toISOString(), criadoPor: req.usuario.nome || null };
-    await planosAdmin.gravarCupons([completo, ...atuais]);
+    const r = await planosAdmin.alterarCupons((atuais) => {
+      if (atuais.length >= 200) return { resultado: { status: 422, corpo: { erro: 'Limite de 200 cupons. Desligue os antigos.' } } };
+      const { erro, campos, cupom } = planosAdmin.validarCupom(req.body, atuais);
+      if (erro) return { resultado: { status: 422, corpo: { erro, campos } } };
+      const completo = { ...cupom, criadoEm: new Date().toISOString(), criadoPor: req.usuario.nome || null };
+      return { lista: [completo, ...atuais], resultado: { status: 201, corpo: completo, cupom } };
+    });
+    if (r.status !== 201) return res.status(r.status).json(r.corpo);
+    const { cupom, corpo: completo } = r;
     await registrarAuditoria(req, { acao: 'CUPOM_CRIAR', alvoTipo: 'CUPOM', alvoId: cupom.codigo, detalhes: cupom });
     res.status(201).json(completo);
   } catch (e) {
@@ -67,14 +70,17 @@ roteador.post('/cupons', requerPapelAdmin('cupons.editar'), async (req, res) => 
 roteador.put('/cupons/:codigo', requerPapelAdmin('cupons.editar'), async (req, res) => {
   try {
     if (typeof req.body?.ativo !== 'boolean') return res.status(422).json({ erro: 'Informe se o cupom fica ligado.', campos: ['ativo'] });
-    const atuais = await planosAdmin.lerCupons();
-    const codigo = String(req.params.codigo).toUpperCase();
-    const idx = atuais.findIndex((c) => c.codigo === codigo);
-    if (idx < 0) return res.status(404).json({ erro: 'Cupom não encontrado.' });
-    atuais[idx] = { ...atuais[idx], ativo: req.body.ativo };
-    await planosAdmin.gravarCupons(atuais);
-    await registrarAuditoria(req, { acao: req.body.ativo ? 'CUPOM_LIGAR' : 'CUPOM_DESLIGAR', alvoTipo: 'CUPOM', alvoId: codigo });
-    res.json(atuais[idx]);
+    const codigo = String(req.params.codigo).slice(0, 20).toUpperCase();
+    const ativo = req.body.ativo;
+    const atualizado = await planosAdmin.alterarCupons((atuais) => {
+      const idx = atuais.findIndex((c) => c.codigo === codigo);
+      if (idx < 0) return { resultado: null };
+      const novo = { ...atuais[idx], ativo };
+      return { lista: atuais.map((c, i) => (i === idx ? novo : c)), resultado: novo };
+    });
+    if (!atualizado) return res.status(404).json({ erro: 'Cupom não encontrado.' });
+    await registrarAuditoria(req, { acao: ativo ? 'CUPOM_LIGAR' : 'CUPOM_DESLIGAR', alvoTipo: 'CUPOM', alvoId: codigo });
+    res.json(atualizado);
   } catch (e) {
     console.error('[admin/planos/cupons/editar]', e);
     res.status(500).json({ erro: 'Erro ao atualizar o cupom.' });

@@ -244,7 +244,7 @@ function ModalCupom({ isOpen, onClose, onCriado }) {
           onChange={(e) => setForm({ ...form, tipo: e.target.value })} />
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <Input label={form.tipo === 'PERCENTUAL' ? 'Desconto (%)' : 'Quantos meses grátis'} aria-label="Valor do desconto" inputMode="decimal"
-            value={form.valor} error={tem('valor') ? (form.tipo === 'PERCENTUAL' ? 'De 1 a 100' : 'De 1 a 12') : undefined}
+            value={form.valor} error={tem('valor') ? (form.tipo === 'PERCENTUAL' ? 'De 1 a 90' : 'De 1 a 12') : undefined}
             onChange={(e) => setForm({ ...form, valor: e.target.value })} />
           {form.tipo === 'PERCENTUAL' && (
             <Input label="Por quantos meses" aria-label="Duração do desconto em meses" inputMode="numeric" placeholder="sempre"

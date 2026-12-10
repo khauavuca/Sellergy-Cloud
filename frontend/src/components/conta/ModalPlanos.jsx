@@ -66,6 +66,11 @@ export default function ModalPlanos({ isOpen, onClose, assinatura, onAssinado })
   const [erroCpf, setErroCpf] = useState('');
   const [pedirDocumento, setPedirDocumento] = useState(false);
   const [enviando, setEnviando] = useState(null);
+  // Cupom: confere no servidor antes; o uso so conta quando assina.
+  const [codigoCupom, setCodigoCupom] = useState('');
+  const [cupom, setCupom] = useState(null);
+  const [erroCupom, setErroCupom] = useState('');
+  const [conferindoCupom, setConferindoCupom] = useState(false);
   const [resultado, setResultado] = useState(null);
 
   useEffect(() => {
@@ -86,6 +91,26 @@ export default function ModalPlanos({ isOpen, onClose, assinatura, onAssinado })
     onClose();
   };
 
+  const aplicarCupom = async () => {
+    const cod = codigoCupom.trim().toUpperCase();
+    setErroCupom('');
+    if (!/^[A-Z0-9]{3,20}$/.test(cod)) { setErroCupom('Use de 3 a 20 letras ou números.'); return; }
+    setConferindoCupom(true);
+    try {
+      const r = await api.post('/conta/cupom', { cupom: cod });
+      setCupom(r.data);
+    } catch (e) {
+      setCupom(null);
+      setErroCupom(e.response?.data?.erro || 'Não foi possível conferir o cupom.');
+    } finally {
+      setConferindoCupom(false);
+    }
+  };
+
+  const textoCupom = (c) => (c.tipo === 'MESES_GRATIS'
+    ? `${c.valor} ${c.valor === 1 ? 'mês grátis' : 'meses grátis'}`
+    : `${Number(c.valor).toLocaleString('pt-BR')}% de desconto${c.duracaoMeses ? ` por ${c.duracaoMeses} ${c.duracaoMeses === 1 ? 'mês' : 'meses'}` : ''}`);
+
   const assinar = async (codigo) => {
     setErroCpf('');
     if (precisaDocumento && digitosDoc.length !== 11 && digitosDoc.length !== 14) {
@@ -97,12 +122,16 @@ export default function ModalPlanos({ isOpen, onClose, assinatura, onAssinado })
     try {
       const corpo = { plano: codigo, ciclo: anual ? 'ANUAL' : 'MENSAL', formaPagamento: forma };
       if (precisaDocumento && digitosDoc) corpo.cpfCnpj = digitosDoc;
+      if (cupom) corpo.cupom = cupom.codigo;
       const r = await api.post('/conta/assinar', corpo);
       setResultado({ ...r.data, assinouNoTeste: emTeste });
       onAssinado?.();
     } catch (e) {
       const dados = e.response?.data;
-      if (e.response?.status === 422 && dados?.campos?.includes('cpfCnpj')) {
+      if (e.response?.status === 422 && dados?.campos?.includes('cupom')) {
+        setCupom(null);
+        setErroCupom(dados.erro || 'Cupom inválido.');
+      } else if (e.response?.status === 422 && dados?.campos?.includes('cpfCnpj')) {
         setPedirDocumento(true);
         setErroCpf(dados.erro || 'Confira o CPF ou CNPJ.');
       } else if (e.response?.status === 502) {
@@ -203,6 +232,35 @@ export default function ModalPlanos({ isOpen, onClose, assinatura, onAssinado })
             />
           </div>
         )}
+
+        <div className="max-w-sm">
+          {cupom ? (
+            <div className="flex items-center justify-between gap-3 rounded-lg border border-[var(--border-subtle)] bg-[var(--success-soft)] px-3 py-2 text-sm">
+              <span className="text-[var(--success-text)]"><strong>{cupom.codigo}</strong>: {textoCupom(cupom)}</span>
+              <button type="button" onClick={() => { setCupom(null); setCodigoCupom(''); }} className="text-xs font-semibold text-[var(--text-secondary)] hover:underline">Remover</button>
+            </div>
+          ) : (
+            <div className="flex items-end gap-2">
+              <div className="flex-1">
+                <Input
+                  label="Cupom de desconto"
+                  aria-label="Cupom de desconto"
+                  autoComplete="off"
+                  maxLength={20}
+                  placeholder="Opcional"
+                  value={codigoCupom}
+                  onChange={(e) => { setCodigoCupom(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '')); setErroCupom(''); }}
+                  onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); aplicarCupom(); } }}
+                  error={erroCupom || undefined}
+                />
+              </div>
+              <button type="button" onClick={aplicarCupom} disabled={!codigoCupom || conferindoCupom}
+                className={`h-10 px-4 rounded-lg border border-[var(--border-main)] text-sm font-semibold text-[var(--text-main)] disabled:opacity-40 ${erroCupom ? 'mb-6' : ''}`}>
+                {conferindoCupom ? 'Conferindo…' : 'Aplicar'}
+              </button>
+            </div>
+          )}
+        </div>
 
         {erroPlanos && planos.length === 0 && (
           <p role="alert" className="text-sm text-[var(--danger-text)]">Não foi possível carregar os planos. Feche e tente de novo.</p>

@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const catalogo = require('../planos/catalogo');
 const { calcularUso, validarCustos, normalizarCustos, receitaMensal, intervaloDoMes } = require('./uso');
 const { receitaPorMes, conversaoDoTeste } = require('./visaoGeral');
-const { validarPlano, validarCupom, validarCupomParaAssinatura } = require('./planos');
+const { validarPlano, validarCupom, validarCupomParaAssinatura, mensalidadeComCupom } = require('./planos');
 const { validarComunicado, filtroDoPublico } = require('./comunicados');
 const { limparDetalhes } = require('../seguranca/auditoria');
 
@@ -140,6 +140,19 @@ test('cupons: validacao e uso', () => {
   assert.equal(validarCupomParaAssinatura([ok.cupom], 'black30').ok, true);
   assert.equal(validarCupomParaAssinatura([{ ...ok.cupom, ativo: false }], 'BLACK30').ok, false);
   assert.equal(validarCupomParaAssinatura([{ ...ok.cupom, limiteUsos: 1, usos: 1 }], 'BLACK30').ok, false);
+  // mesma conta nao usa duas vezes; outra conta usa
+  const usado = { ...ok.cupom, usadoPor: ['c1'] };
+  assert.match(validarCupomParaAssinatura([usado], 'BLACK30', { clienteId: 'c1' }).erro, /nesta conta/);
+  assert.equal(validarCupomParaAssinatura([usado], 'BLACK30', { clienteId: 'c2' }).ok, true);
+  // entrada estranha nao quebra nem procura
+  for (const lixo of [{ $ne: 1 }, ['BLACK30'], "' OR 1=1 --", 'A'.repeat(500), null]) {
+    assert.equal(validarCupomParaAssinatura([ok.cupom], lixo).ok, false);
+  }
+  // 100% nao entra mais; desconto nunca deixa a mensalidade abaixo de R$ 5
+  assert.ok(validarCupom({ codigo: 'TUDO', tipo: 'PERCENTUAL', valor: 100 }).erro);
+  assert.equal(mensalidadeComCupom(100, 30), 70);
+  assert.equal(mensalidadeComCupom(20, 90), 5);
+  assert.equal(mensalidadeComCupom(100, 100), 10);
 });
 
 test('comunicado: validacao e filtro do publico', () => {
