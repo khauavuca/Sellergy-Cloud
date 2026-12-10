@@ -1,47 +1,15 @@
 ---
-title: Conectar o Mercado Pago ou o Asaas
-description: Ligue sua conta de pagamento para gerar cobranças Pix e link pelo Sellergy.
+title: Conectar o Mercado Pago, Asaas ou Pagar.me
+description: Ligue sua conta de pagamento para gerar Pix e link de cartão pelo Sellergy.
 ordem: 1
 ---
 
-# Conectar o Mercado Pago ou o Asaas
+# Conectar o Mercado Pago, Asaas ou Pagar.me
 
-Para cobrar pelo Sellergy, você precisa ligar um provedor de pagamento. Hoje dá para usar **Mercado Pago** ou **Asaas**. Quando a configuração está ativa, o botão **Nova cobrança** fica liberado.
+Agora é você mesmo quem conecta a conta, colando a chave do seu provedor em **Configurações › Pagamento (Pix)**. Não precisa mais chamar o suporte.
 
-<small>Leva 3 minutos · quem pode fazer: dono e administrador</small>
+![Pagamento conectado](/prints/integracoes/pagamento-conectado.webp)
 
-## Antes de começar
+O passo a passo completo, com onde achar a chave de cada provedor e como ligar o cartão na sua página, está em **[Receber por Pix e cartão](/integracoes/receber-pix-e-cartao)**.
 
-A chave de acesso (credencial) do seu Mercado Pago ou Asaas precisa estar cadastrada no Sellergy. Por segurança, só a equipe do Sellergy cadastra ou troca essa chave: fale com o suporte, que também ajuda a achar a chave no painel do seu provedor. Depois disso, você só escolhe o provedor nesta tela.
-
-## Passo a passo
-
-<Passo n="1">
-
-No menu, abra **Pagamentos**. Na coluna da direita fica o quadro **Provedor de pagamento**.
-
-<!-- PRINT: quadro Provedor de pagamento na tela Pagamentos -->
-
-</Passo>
-
-<Passo n="2">
-
-Em **Provedor**, escolha **Mercado Pago** ou **Asaas**.
-
-</Passo>
-
-<Passo n="3">
-
-Em **Credencial (do cofre)**, escolha a chave desse provedor. Só aparecem as chaves do tipo certo.
-
-</Passo>
-
-<Passo n="4">
-
-Deixe a configuração ativa e salve. Aparece **Configuração de pagamento salva.** e o quadro passa a mostrar **Ativo: cobranças liberadas**.
-
-</Passo>
-
-::: tip Dica
-Não tem conta em nenhum dos dois? Veja [Abrir a conta de recebimento](./abrir-conta-de-recebimento).
-:::
+Quando a conta está conectada, o botão **Nova cobrança** fica liberado. Veja [Cobrar pelo sistema](./cobrar-pelo-sistema).

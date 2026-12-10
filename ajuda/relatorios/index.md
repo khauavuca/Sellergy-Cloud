@@ -25,6 +25,7 @@ No menu do Sellergy, este módulo tem:
 
 - [Entender o fechamento do mês](./entender-fechamento-mensal)
 - [Ler a visão executiva](./ler-visao-executiva)
+- [Os relatórios por área](./relatorios-por-area)
 - [Exportar um relatório](./exportar-relatorio)
 
 ## Perguntas frequentes

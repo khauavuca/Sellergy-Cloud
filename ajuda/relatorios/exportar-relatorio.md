@@ -22,7 +22,7 @@ Abra o relatório em **Relatórios** (por exemplo, **Financeiro**, **Vendas** ou
 
 Clique em **Baixar relatório**, no topo da tela.
 
-<!-- PRINT: menu do botão Baixar relatório com CSV, Excel e PDF -->
+![Menu Baixar relatório com CSV, Excel e PDF](/prints/relatorios/baixar-relatorio.webp)
 
 </Passo>
 

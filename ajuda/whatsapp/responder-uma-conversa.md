@@ -16,7 +16,7 @@ Todas as mensagens dos clientes chegam na tela **WhatsApp**. Daqui você respond
 
 No menu, abra **WhatsApp**. Use **Buscar conversa** ou os filtros **Todas**, **Não lidas**, **Aguardando**, **Equipe** e **Bot**.
 
-<!-- PRINT: tela WhatsApp com a lista de conversas, a conversa aberta e a ficha do cliente -->
+![Tela WhatsApp com a lista de conversas](/prints/whatsapp/caixa-de-entrada.webp)
 
 </Passo>
 

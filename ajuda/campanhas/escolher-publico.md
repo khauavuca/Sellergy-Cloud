@@ -1,28 +1,33 @@
 ---
 title: Escolher pra quem vai a campanha
-description: Entenda os segmentos de clientes que a campanha pode atingir.
+description: Os grupos de contatos da campanha e quem fica de fora.
 ordem: 3
 ---
 
 # Escolher pra quem vai a campanha
 
-O Sellergy separa seus clientes em grupos prontos. Você escolhe um ao criar a campanha.
+No passo **Público** da campanha, você escolhe o grupo de contatos.
 
-<small>Leitura de 2 minutos</small>
+![Passo Público da campanha](/prints/campanhas/passo-2-publico.webp)
 
-## Os segmentos
+| Grupo | Quem entra |
+|---|---|
+| **Todos os contatos** | Todo mundo com WhatsApp cadastrado, tenha comprado ou não |
+| **Clientes que já compraram** | Compraram ou foram atendidos |
+| **Clientes que não compram há um tempo** | A última compra foi há mais tempo que o escolhido em **Última compra** |
+| **Clientes que voltaram (2 compras ou mais)** | Compraram 2 vezes ou mais |
+| **Contatos que nunca compraram** | Entraram há 7 dias ou mais e ainda não compraram |
+| **Aniversariantes do mês** | Fazem aniversário no mês atual |
 
-- **Sumiram após comprar**: compraram ou agendaram uma vez e não voltaram dentro da **Janela de recompra** escolhida.
-- **Recorrentes**: compraram ou agendaram 2 vezes ou mais. Bons pra fidelidade ou indicação.
-- **Nunca converteram**: entraram há 7 dias ou mais e nunca compraram nem foram atendidos.
-- **Já converteram**: todo cliente que já comprou ou foi atendido pelo menos uma vez.
+Ligue **Só quem gastou mais de um valor** pra mandar só pra quem gastou acima de um valor na última compra.
 
-<!-- PRINT: passo Pra quem vai com os quatro segmentos -->
+## Quem fica de fora
+
+- Quem pediu pra não receber (respondeu **SAIR**) ou não deu permissão de mensagem.
+- Quem não tem telefone válido.
+
+O quadro **Resumo do envio** mostra quantos recebem e quantos ficam de fora. Clique em **Ver quem vai receber** pra conferir os nomes.
 
 ::: tip Dica
-O número de clientes no alvo é contado na hora em que a campanha é criada (**Leads no alvo (na criação)**).
+A tela **Campanhas** também mostra os **Segmentos prontos**, com quantos clientes há em cada grupo e quem já foi contatado.
 :::
-
-## Leia também
-
-- [Criar uma campanha](./criar-campanha)

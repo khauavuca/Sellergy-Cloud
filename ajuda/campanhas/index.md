@@ -18,14 +18,14 @@ No menu do Sellergy, este módulo tem:
 ## Artigos
 
 - [Criar uma campanha](./criar-campanha)
-- [Disparar uma campanha e ver o resultado](./disparar-campanha)
+- [Ver o resultado da campanha](./disparar-campanha)
 - [Escolher pra quem vai a campanha](./escolher-publico)
 
 ## Perguntas frequentes
 
 <Pergunta titulo="Por que não consigo disparar a campanha?">
 
-Falta o **Nome do modelo aprovado na Meta**. Sem ele a campanha fica só como rascunho.
+Confira se o WhatsApp está conectado. No WhatsApp oficial, falta o **Nome do modelo aprovado na Meta**: sem ele, a campanha fica só como rascunho.
 
 </Pergunta>
 
@@ -35,14 +35,20 @@ Não. Depois de disparada, a mensagem sai e não dá pra voltar atrás.
 
 </Pergunta>
 
-<Pergunta titulo="Dá pra mandar cupom de desconto?">
+<Pergunta titulo="Dá pra mandar desconto ou brinde?">
 
-Sim. Ao criar, ligue **Incluir cupom de desconto** e use [cupom] no texto.
+Sim. No passo Mensagem, ligue **Dar um presente** e use [presente] no texto. Cada cliente recebe um código só dele.
+
+</Pergunta>
+
+<Pergunta titulo="Dá pra mandar foto?">
+
+Sim. Escolha **Foto de produto** ou **Enviar outra foto** no passo Mensagem.
 
 </Pergunta>
 
 <Pergunta titulo="A campanha vai pra todos os clientes?">
 
-Vai pro segmento que você escolher: Sumiram após comprar, Recorrentes, Nunca converteram ou Já converteram.
+Vai pro grupo que você escolher no passo Público: todos, quem já comprou, quem sumiu, quem voltou, quem nunca comprou ou aniversariantes.
 
 </Pergunta>

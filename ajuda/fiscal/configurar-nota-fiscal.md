@@ -28,7 +28,7 @@ No menu, abra **Fiscal › Configurar nota fiscal**.
 
 **Passo 1 de 4 · Dados da empresa.** Preencha do jeito que está no cartão CNPJ: **Razão social**, **Nome fantasia (opcional)**, **Inscrição municipal** (está no alvará ou no site da prefeitura) e/ou **Inscrição estadual** (se não tiver, escreva "ISENTO"), **Emissor da nota** e endereço. Clique em **Salvar e continuar**.
 
-<!-- PRINT: assistente no Passo 1 de 4, Dados da empresa -->
+![Assistente da nota fiscal no passo 1](/prints/fiscal/configurar-passo-1.webp)
 
 </Passo>
 

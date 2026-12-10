@@ -22,7 +22,7 @@ No menu, abra **Bots**. Se ainda não tem bot, clique em **Criar bot**.
 
 Em **Como quer conectar o WhatsApp?**, no cartão **Número do negócio por QR Code**, clique em **Usar QR Code**.
 
-<!-- PRINT: os dois cartões de conexão, oficial e QR Code -->
+![Os dois modos de conexão](/prints/whatsapp/escolher-modo.webp)
 
 </Passo>
 

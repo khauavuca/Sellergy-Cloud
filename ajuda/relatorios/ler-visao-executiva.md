@@ -16,7 +16,7 @@ A visão executiva junta os números mais importantes do negócio numa tela: qua
 
 No menu, abra **Relatórios › Visão executiva**.
 
-<!-- PRINT: tela Visão executiva com os números do topo -->
+![Visão executiva](/prints/relatorios/visao-executiva.webp)
 
 </Passo>
 

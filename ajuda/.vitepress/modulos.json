@@ -15,6 +15,12 @@
         "resumo": "Seus dados, usuários da equipe, permissões, importar planilha e configurações."
       },
       {
+        "slug": "integracoes",
+        "titulo": "Integrações",
+        "icone": "integracoes",
+        "resumo": "Pagamento (Pix e cartão), WhatsApp e nota fiscal: passo a passo pra ligar cada um."
+      },
+      {
         "slug": "plano",
         "titulo": "Plano e pagamento",
         "icone": "plano",

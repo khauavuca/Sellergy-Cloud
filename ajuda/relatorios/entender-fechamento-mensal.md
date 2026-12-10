@@ -23,7 +23,7 @@ Todo mês o Sellergy tira uma "foto" dos números do mês anterior: financeiro, 
 
 No menu, abra **Relatórios › Fechamento mensal**.
 
-<!-- PRINT: tela Fechamento mensal com a lista de meses -->
+![Fechamento mensal com a lista de meses](/prints/relatorios/fechamento-mensal.webp)
 
 </Passo>
 
