@@ -140,7 +140,7 @@ function erroCampos(erro, campos, status = 422) {
  * configurou. Lanca erro com .status (422 campos, 409 HORARIO_OCUPADO).
  * @returns {Promise<{agendamento:Object, pacote:Object|null, sinal:Object|null}>}
  */
-async function criarAgendamento({ cliente, variacaoId, especialistaId, inicio, nome, telefone, origem = 'LINK_PUBLICO', presente = null }) {
+async function criarAgendamento({ cliente, variacaoId, especialistaId, inicio, nome, telefone, origem = 'LINK_PUBLICO', presente = null, telefoneVerificado = null }) {
   const nomeLimpo = typeof nome === 'string' ? nome.trim().slice(0, 80) : '';
   const telefoneDigitos = typeof telefone === 'string' ? telefone.replace(/\D/g, '') : '';
   const campos = [];
@@ -198,7 +198,7 @@ async function criarAgendamento({ cliente, variacaoId, especialistaId, inicio, n
     let desconto = 0;
     const codigoPresente = presentes.normalizarCodigoPresente(presente);
     if (codigoPresente) {
-      uso = await presentes.reservarUso(tx, { clienteId: cliente.id, codigo: codigoPresente, telefone: telefoneDigitos, origem: 'AGENDA' });
+      uso = await presentes.reservarUso(tx, { clienteId: cliente.id, codigo: codigoPresente, telefone: telefoneVerificado || telefoneDigitos, origem: 'AGENDA' });
       if (uso.presente.tipo === 'BRINDE') {
         if (uso.presente.brinde.produtoId !== variacao.produtoId) {
           throw erroCampos(`Esse presente vale para ${uso.presente.brinde.nome}. Escolha esse serviço.`, ['presente']);

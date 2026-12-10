@@ -128,7 +128,7 @@ async function criarPedido({ clienteId, origem, entrada, config, exigeCpf = fals
         const codigoPresente = origem === 'CATALOGO' ? presentes.normalizarCodigoPresente(entrada.presente) : '';
         if (codigoPresente) {
           try {
-            uso = await presentes.reservarUso(tx, { clienteId, codigo: codigoPresente, telefone: contato.telefone, origem: 'LOJA' });
+            uso = await presentes.reservarUso(tx, { clienteId, codigo: codigoPresente, telefone: entrada.telefoneVerificado || contato.telefone, origem: 'LOJA' });
           } catch (e) {
             if (e.status === 422) throw new ErroPedido(e.message, { campos: ['presente'], codigo: e.codigo });
             throw e;

@@ -294,6 +294,9 @@ roteador.post('/:slug/pedidos', limitadorEscrita, async (req, res) => {
     const loja = await lojaOnline(req.params.slug);
     if (!loja) return indisponivel(res);
     const corpo = req.body || {};
+    // Presente so com a conta: o codigo do WhatsApp provou que o numero e dela.
+    const sessao = corpo.presente ? require('../clientesFinais/conta').lerSessao(req) : null;
+    if (corpo.presente && !sessao) return res.status(401).json({ erro: 'Entre na sua conta pra usar o presente.', codigo: 'SEM_SESSAO' });
     const pedido = await criarPedido({
       clienteId: loja.cliente.id,
       origem: 'CATALOGO',
@@ -301,6 +304,7 @@ roteador.post('/:slug/pedidos', limitadorEscrita, async (req, res) => {
         itens: corpo.itens, entrega: corpo.entrega, endereco: corpo.endereco, enderecoDados: corpo.enderecoDados,
         nome: corpo.nome, telefone: corpo.telefone, cpf: corpo.cpf, observacao: corpo.observacao,
         presente: corpo.presente,
+        telefoneVerificado: sessao?.telefone,
       },
       config: loja.config,
       exigeCpf: exigeCpf(loja.cliente),

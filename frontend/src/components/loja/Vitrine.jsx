@@ -3,7 +3,7 @@
 // aberto em detalhe (fotos, descrição, opções). Visual suave de propósito.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import clsx from 'clsx';
-import { ShoppingBag, Plus, Minus, X, ImageOff, ChevronRight } from 'lucide-react';
+import { ShoppingBag, UserRound, Plus, Minus, X, ImageOff, ChevronRight } from 'lucide-react';
 import { fmtBRL } from '../pedidos/util';
 import { FONTES, useFonteGoogle } from '../visual/temaPublico';
 
@@ -38,7 +38,7 @@ export function Abertura({ negocio, ap, onEntrar }) {
 }
 
 /** Barra fixa: logo, nome e sacola; abaixo, atalhos das categorias. */
-export function BarraLoja({ negocio, ap, qtdItens, onSacola, onInicio, categorias, onCategoria, mostrarCategorias }) {
+export function BarraLoja({ negocio, ap, qtdItens, onSacola, onInicio, categorias, onCategoria, mostrarCategorias, onConta }) {
   const fonte = FONTES[ap.fonteNome] || FONTES.padrao;
   useFonteGoogle(fonte.google);
   return (
@@ -48,6 +48,12 @@ export function BarraLoja({ negocio, ap, qtdItens, onSacola, onInicio, categoria
           <Logo negocio={negocio} />
           <span className="truncate text-lg text-[var(--text-main)]" style={fonte.familia ? { fontFamily: fonte.familia } : { fontWeight: 600 }}>{ap.titulo || negocio.nome}</span>
         </button>
+        {onConta && (
+          <button type="button" onClick={onConta} aria-label="Minha conta"
+            className="w-11 h-11 grid place-items-center rounded-full hover:bg-[var(--bg-subtle)] text-[var(--text-main)]">
+            <UserRound size={21} strokeWidth={1.8} />
+          </button>
+        )}
         <button type="button" onClick={onSacola} aria-label={`Sacola, ${qtdItens} ${qtdItens === 1 ? 'item' : 'itens'}`}
           className="relative w-11 h-11 grid place-items-center rounded-full hover:bg-[var(--bg-subtle)] text-[var(--text-main)]">
           <ShoppingBag size={21} strokeWidth={1.8} />

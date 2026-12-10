@@ -7,6 +7,8 @@ import { Button, Input } from '../components/ui';
 import VisualPublico, { Apresentacao } from '../components/visual/VisualPublico';
 import { SeloPresente, CampoPresente } from '../components/visual/PresenteCampanha';
 import { usePresente, descontoDoPresente } from '../components/visual/usePresente';
+import EntrarCliente from '../components/conta/EntrarCliente';
+import { cabecalhoCliente, useContaCliente } from '../services/contaCliente';
 
 // Pagina PUBLICA (sem login): o cliente final escolhe servico, profissional,
 // dia e horario, e agenda com nome + WhatsApp. Endereco: /agendar/<slug>.
@@ -250,6 +252,8 @@ export default function AgendarPage() {
   const [erro, setErro] = useState(null);
   const [confirmado, setConfirmado] = useState(null);
   const presenteHook = usePresente(`/publico/agenda/${slug}`);
+  const [pedirLogin, setPedirLogin] = useState(false);
+  const sessaoCliente = useContaCliente();
   // Brinde de produto se resgata na loja, nao aqui.
   const presente = presenteHook.presente?.brinde && presenteHook.presente.brinde.tipoProduto !== 'SERVICO' ? null : presenteHook.presente;
   const [statusDias, setStatusDias] = useState({}); // { 'AAAA-MM-DD': 'livre'|'poucos'|'lotado'|'fechado' }
@@ -309,13 +313,16 @@ export default function AgendarPage() {
   const precoComPresente = variacao ? (presenteValeAqui ? (presente.tipo === 'BRINDE' ? 0 : Math.max(0, variacao.preco - descontoDoPresente(presente, variacao.preco))) : variacao.preco) : null;
 
   const agendar = async (e) => {
-    e.preventDefault();
+    e?.preventDefault();
+    // Presente so com a conta: o codigo do WhatsApp prova que o numero e de quem ganhou.
+    if (presenteValeAqui && !cabecalhoCliente().Authorization) { setPedirLogin(true); return; }
     setErro(null);
     setEnviando(true);
     try {
-      const r = await api.post(`/publico/agenda/${slug}/agendamentos`, { variacaoId, especialistaId, inicio, nome, telefone, presente: presenteValeAqui ? presente.codigo : undefined });
+      const r = await api.post(`/publico/agenda/${slug}/agendamentos`, { variacaoId, especialistaId, inicio, nome, telefone, presente: presenteValeAqui ? presente.codigo : undefined }, { headers: cabecalhoCliente() });
       setConfirmado(r.data);
     } catch (err) {
+      if (err.response?.data?.codigo === 'SEM_SESSAO') { setPedirLogin(true); return; }
       setErro(err.response?.data?.erro || 'Não foi possível agendar. Tente de novo.');
       if (err.response?.data?.codigo === 'HORARIO_OCUPADO') {
         setHorarios((hs) => hs.filter((h) => h.inicio !== inicio));
@@ -387,6 +394,12 @@ export default function AgendarPage() {
           <p className="text-sm text-[var(--text-muted)]">Nenhum serviço disponível para agendamento online no momento.</p>
         )}
 
+        <EntrarCliente slug={slug} aberto={pedirLogin} telefoneInicial={telefone} motivo="Pra usar seu presente, confirme que esse WhatsApp é seu." onFechar={() => setPedirLogin(false)} onPronto={() => agendar()} />
+        <div className="flex justify-end -mt-1 mb-2">
+          <a href={`/conta?de=${slug}`} className="inline-flex items-center gap-1.5 min-h-11 px-2 text-sm font-semibold text-[var(--text-secondary)]">
+            <User size={16} aria-hidden="true" /> {sessaoCliente?.conta?.nome ? sessaoCliente.conta.nome.split(' ')[0] : 'Minha conta'}
+          </a>
+        </div>
         {presente && <div className="mb-4"><SeloPresente presente={presente} /></div>}
         {dados.servicos.length > 0 && (
           <Etapa numero={1} titulo="Escolha o serviço">

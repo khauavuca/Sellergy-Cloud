@@ -897,6 +897,38 @@ model CampanhaEnvio {
   @@map("campanha_envios")
 }
 
+// Conta do cliente final ("conta Sellergy"): uma por telefone, vale em todas
+// as lojas e agendas. Entra com codigo de 6 digitos pelo WhatsApp, sem senha.
+// Os dados (aniversario, e-mail) completam o cadastro (Lead) nas lojas onde
+// ele ja e cliente. Ver clientesFinais/conta.js.
+model ContaCliente {
+  id             String    @id @default(uuid())
+  telefone       String    @unique // chave normalizada (55 + DDD + numero)
+  nome           String?
+  email          String?
+  dataNascimento DateTime?
+  lembretes      Boolean   @default(true)
+  ultimoAcesso   DateTime?
+  criadoEm       DateTime  @default(now())
+  atualizadoEm   DateTime  @updatedAt
+
+  @@map("contas_clientes")
+}
+
+// Codigo de entrada (so o hash), vale 10 minutos e 5 tentativas.
+model CodigoAcessoCliente {
+  id         String    @id @default(uuid())
+  telefone   String
+  codigoHash String
+  expiraEm   DateTime
+  tentativas Int       @default(0)
+  usadoEm    DateTime?
+  criadoEm   DateTime  @default(now())
+
+  @@index([telefone, criadoEm])
+  @@map("codigos_acesso_clientes")
+}
+
 // 1 linha por uso do presente (pedido da loja ou agendamento).
 model CampanhaResgate {
   id            String   @id @default(uuid())

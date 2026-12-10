@@ -41,6 +41,9 @@ const { aparenciaPublica } = require('../conta/aparencia');
 const { DIAS_MAX_ANTECEDENCIA, DURACAO_PADRAO_MIN, QUALQUER, lerDia, validarCombinacao } = ap;
 const negocioComAgendaOnline = ap.negocioPorSlug;
 
+// Conta do cliente final (entrar com codigo pelo WhatsApp, Minha conta).
+roteador.use('/conta', require('./contaCliente.routes'));
+
 roteador.get('/planos', limitadorLeitura, (req, res) => {
   res.json({ planos: planosPublicos(), diasDeTeste: require('../planos/catalogo').DIAS_DE_TRIAL });
 });
@@ -123,7 +126,10 @@ roteador.post('/agenda/:slug/agendamentos', limitadorEscrita, async (req, res) =
     const cliente = await negocioComAgendaOnline(req.params.slug);
     if (!cliente) return indisponivel(res);
     const { variacaoId, inicio, nome, telefone, especialistaId, presente } = req.body || {};
-    const r = await ap.criarAgendamento({ cliente, variacaoId, especialistaId, inicio, nome, telefone, origem: 'LINK_PUBLICO', presente });
+    // Presente so com a conta: o codigo do WhatsApp provou que o numero e dela.
+    const sessao = presente ? require('../clientesFinais/conta').lerSessao(req) : null;
+    if (presente && !sessao) return res.status(401).json({ erro: 'Entre na sua conta pra usar o presente.', codigo: 'SEM_SESSAO' });
+    const r = await ap.criarAgendamento({ cliente, variacaoId, especialistaId, inicio, nome, telefone, origem: 'LINK_PUBLICO', presente, telefoneVerificado: sessao?.telefone });
     const sinalPublico = r.sinal ? await sinalParaTela({ ...r.sinal, qrCode: r.sinal.qrCode }, r.sinal.qrCodeBase64) : null;
     const { leadId: _l, clienteId: _c, tokenConfirmacao: _t, nomeCliente: _n, telefoneCliente: _f, ...publicoAg } = r.agendamento; // eslint-disable-line no-unused-vars
     res.status(201).json({

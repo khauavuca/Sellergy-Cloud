@@ -58,6 +58,7 @@ const EncaixeRespostaPage = lazy(() => import('./pages/EncaixeRespostaPage'));
 const PedidosPage = lazy(() => import('./pages/PedidosPage'));
 const LojaPage = lazy(() => import('./pages/LojaPage'));
 const PedidoPublicoPage = lazy(() => import('./pages/PedidoPublicoPage'));
+const MinhaContaPage = lazy(() => import('./pages/MinhaContaPage'));
 const ImportarPage = lazy(() => import('./pages/ImportarPage'));
 const AssistenteFiscalPage = lazy(() => import('./pages/AssistenteFiscalPage'));
 const HojePage = lazy(() => import('./pages/HojePage'));
@@ -188,6 +189,7 @@ export default function App() {
           <Route path="/encaixe/:token" element={<EncaixeRespostaPage />} />
           <Route path="/loja/:slug" element={<LojaPage />} />
           <Route path="/pedido/:token" element={<PedidoPublicoPage />} />
+          <Route path="/conta" element={<MinhaContaPage />} />
           <Route path="/convite/:token" element={<ConvitePage />} />
           <Route path="/login" element={<Navigate to="/app/login" replace />} />
 

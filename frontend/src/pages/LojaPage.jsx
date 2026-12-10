@@ -12,6 +12,8 @@ import VisualPublico, { Apresentacao, RodapeLoja } from '../components/visual/Vi
 import Vitrine, { Abertura, BarraLoja, DetalheProduto } from '../components/loja/Vitrine';
 import { SeloPresente, CampoPresente } from '../components/visual/PresenteCampanha';
 import { usePresente, descontoDoPresente } from '../components/visual/usePresente';
+import EntrarCliente from '../components/conta/EntrarCliente';
+import { cabecalhoCliente } from '../services/contaCliente';
 const menorPreco = (p) => Math.min(...p.variacoes.map((v) => v.preco));
 
 const ENDERECO_VAZIO = {
@@ -66,6 +68,7 @@ export default function LojaPage() {
   const [erro, setErro] = useState(null);
   const [enviando, setEnviando] = useState(false);
   const presenteHook = usePresente(`/publico/loja/${slug}`);
+  const [pedirLogin, setPedirLogin] = useState(false);
   // Brinde de servico se resgata na agenda, nao aqui.
   const presente = presenteHook.presente?.brinde?.tipoProduto === 'SERVICO' ? null : presenteHook.presente;
 
@@ -150,7 +153,9 @@ export default function LojaPage() {
   const freteOk = !cotaPeloEnd || entrega !== 'ENTREGA' || (cotacao.estado === 'ok' && cotacao.chave === chaveCotacao);
 
   const enviar = async (e) => {
-    e.preventDefault();
+    e?.preventDefault();
+    // Presente so com a conta: o codigo do WhatsApp prova que o numero e de quem ganhou.
+    if (presente && !cabecalhoCliente().Authorization) { setPedirLogin(true); return; }
     setErro(null);
     setCampos([]);
     setEnviando(true);
@@ -164,10 +169,11 @@ export default function LojaPage() {
         cpf: loja.pedeCpf ? form.cpf : undefined,
         observacao: form.observacao || undefined,
         presente: presente?.codigo || undefined,
-      });
+      }, { headers: cabecalhoCliente() });
       try { sessionStorage.removeItem(chaveSacola(slug)); } catch { /* ok */ }
       navigate(`/pedido/${r.data.token}`);
     } catch (err) {
+      if (err.response?.data?.codigo === 'SEM_SESSAO') { setPedirLogin(true); return; }
       setErro(erroDaApi(err, 'Não foi possível enviar o pedido. Tente de novo.'));
       setCampos(err.response?.data?.campos || []);
       // Estoque mudou: ajusta a sacola pro que ainda tem.
@@ -206,7 +212,9 @@ export default function LojaPage() {
   return (
     <VisualPublico aparencia={{ ...ap, capa: null }} className={tela === 'loja' ? undefined : 'pb-24'}>
       {abertura && ap.capa && <Abertura negocio={negocio} ap={ap} onEntrar={entrar} />}
+      <EntrarCliente slug={slug} aberto={pedirLogin} telefoneInicial={form.telefone} motivo="Pra usar seu presente, confirme que esse WhatsApp é seu." onFechar={() => setPedirLogin(false)} onPronto={() => enviar()} />
       <BarraLoja
+        onConta={() => navigate(`/conta?de=${slug}`)}
         negocio={negocio}
         ap={ap}
         qtdItens={qtdItens}
@@ -293,7 +301,7 @@ export default function LojaPage() {
             </section>
 
             {presente ? <SeloPresente presente={presente} compacto onRemover={presenteHook.remover} /> : <CampoPresente hook={presenteHook} />}
-            {presente && <p className="text-xs text-[var(--text-muted)] -mt-3">O presente vale só pro WhatsApp que recebeu a mensagem.</p>}
+            {presente && <p className="text-xs text-[var(--text-muted)] -mt-3">O presente vale só pro WhatsApp que recebeu a mensagem. Ao enviar, você confirma com um código.</p>}
 
             <section className="rounded-2xl border border-[var(--border-main)] bg-[var(--bg-card)] p-4 space-y-1.5 text-sm">
               <div className="flex justify-between text-[var(--text-secondary)]"><span>Produtos</span><span className="tabular-nums">{fmtBRL(subtotal)}</span></div>
