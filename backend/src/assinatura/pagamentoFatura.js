@@ -41,6 +41,9 @@ async function aplicarCobranca(clienteId, pg) {
   // Nota fiscal (se ligada no CRM). Falha nao segura o pagamento: a rotina repete.
   if (pagaAgora) await require('./notaFiscal').emitirNotaDaFatura(fatura.id).catch((e) => console.error('[assinatura/nota] pagamento', fatura.id, e?.message));
   if (estornada) {
+    // So estorno de verdade derruba a nota: contestacao no cartao (chargeback)
+    // ainda pode ser revertida, e nota cancelada nao volta.
+    if (pg.status === 'REFUNDED') await require('./notaFiscal').cancelarNotaDaFatura(fatura.id).catch((e) => console.error('[assinatura/nota] estorno', fatura.id, e?.message));
     await avisar(clienteId, {
       titulo: 'Pagamento estornado',
       mensagem: `O pagamento de ${brl(fatura.valor)} da fatura de ${fatura.competencia} foi estornado. Confira a situação em Meu plano.`,

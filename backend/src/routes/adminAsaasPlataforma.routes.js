@@ -69,8 +69,20 @@ roteador.delete('/', async (req, res) => {
 // Nota fiscal da mensalidade (NFS-e pelo Asaas). Ver assinatura/notaFiscal.js.
 roteador.get('/nota-fiscal', async (req, res) => {
   try {
-    res.json(await require('../assinatura/notaFiscal').lerConfig());
+    const nf = require('../assinatura/notaFiscal');
+    const [cfg, conta] = await Promise.all([nf.lerConfig(), nf.situacaoConta().catch(() => null)]);
+    res.json({ ...cfg, conta });
   } catch (e) { responderErro(res, e, 'nota-fiscal'); }
+});
+
+// Busca codigo de tributacao nacional (tipo=servico) ou NBS (tipo=nbs) no Asaas.
+roteador.get('/nota-fiscal/codigos', async (req, res) => {
+  try {
+    const busca = String(req.query.busca || '').trim();
+    if (busca.length < 2) return res.json([]);
+    const tipo = ['nbs', 'cst', 'classificacao', 'indicador'].includes(req.query.tipo) ? req.query.tipo : 'servico';
+    res.json(await require('../assinatura/asaasPlataforma').buscarCodigosFiscais(tipo, busca));
+  } catch (e) { responderErro(res, e, 'nota-fiscal/codigos'); }
 });
 
 roteador.put('/nota-fiscal', limiteEscrita, async (req, res) => {
@@ -79,9 +91,23 @@ roteador.put('/nota-fiscal', limiteEscrita, async (req, res) => {
     const anterior = await nf.lerConfig();
     const v = nf.validarConfig(req.body || {}, anterior);
     if (v.erro) return res.status(422).json({ erro: v.erro, campos: v.campos });
+    const conta = await nf.situacaoConta().catch(() => null);
+    if (v.config.ativo && conta?.cadastroFiscal === false) {
+      return res.status(422).json({ erro: 'Falta o cadastro fiscal na conta do Asaas (Notas fiscais > Configurações). Sem ele toda nota volta com erro.', campos: [] });
+    }
+    if (conta?.tipoEmpresa === 'MEI' && v.config.regime !== 'MEI') {
+      return res.status(422).json({ erro: 'A conta do Asaas é MEI: escolha o regime MEI.', campos: ['regime'] });
+    }
+    if (conta?.tipoEmpresa && conta.tipoEmpresa !== 'MEI' && v.config.regime === 'MEI') {
+      return res.status(422).json({ erro: 'A conta do Asaas não é MEI: escolha o regime certo.', campos: ['regime'] });
+    }
+    const desconhecidos = await nf.conferirCodigos(v.config);
+    if (desconhecidos.length) {
+      return res.status(422).json({ erro: 'O Asaas não reconhece estes códigos (ou a classificação não é do CST informado).', campos: desconhecidos });
+    }
     const salvo = await nf.salvarConfig(v.config);
     await registrarAuditoria(req, { acao: 'NOTA_FISCAL_PLATAFORMA_SALVAR', alvoTipo: 'INTEGRACAO', alvoId: 'ASAAS', detalhes: salvo });
-    res.json(salvo);
+    res.json({ ...salvo, conta });
   } catch (e) { responderErro(res, e, 'nota-fiscal/salvar'); }
 });
 

@@ -9,6 +9,13 @@
 // guardamos o id. A prefeitura autoriza depois; o cliente baixa o PDF em
 // Meu plano (consulta ao vivo). So faturas pagas depois de ligar entram: nada
 // retroativo. A rotina diaria tenta de novo as que falharam por rede.
+//
+// Reforma tributaria (dez/2026): MEI e Simples emitem pelo Emissor Nacional
+// (o Asaas usa o "codigo do servico" como codigo de tributacao nacional, 6
+// digitos, ex.: 010501). O grupo IBS/CBS (CST, classificacao tributaria e
+// indicador de operacao) vai junto ou nao vai: grupo pela metade a Receita
+// recusa. MEI nao destaca imposto federal nem ISS na nota. Estorno cancela a
+// nota (cancelarNotaDaFatura).
 // =====================================================================
 
 const prisma = require('../prisma');
@@ -16,9 +23,13 @@ const asaas = require('./asaasPlataforma');
 
 const CHAVE = 'notaFiscalAssinatura';
 const IMPOSTOS = ['iss', 'pis', 'cofins', 'csll', 'inss', 'ir'];
+const REGIMES = ['MEI', 'SIMPLES', 'NORMAL'];
 const PADRAO = {
   ativo: false, ativadoEm: null,
+  regime: 'MEI',
   servicoCodigo: '', servicoNome: '',
+  nbs: '',
+  cst: '', classificacaoTributaria: '', indicadorOperacao: '',
   descricao: 'Assinatura do Sellergy Cloud - {plano} ({ciclo}), competência {competencia}.',
   observacoes: '',
   retemIss: false, iss: 0, pis: 0, cofins: 0, csll: 0, inss: 0, ir: 0,
@@ -42,11 +53,34 @@ function validarConfig(corpo, anterior = PADRAO, agora = new Date()) {
   const observacoes = texto(corpo?.observacoes, 250);
   if (ativo && !servicoCodigo) campos.push('servicoCodigo');
   if (ativo && !servicoNome) campos.push('servicoNome');
+  const regime = REGIMES.includes(corpo?.regime) ? corpo.regime : 'MEI';
+  // Emissor Nacional: codigo de tributacao nacional tem 6 digitos (010501).
+  if (servicoCodigo && regime !== 'NORMAL' && !/^\d{6}$/.test(servicoCodigo.replace(/\D/g, ''))) campos.push('servicoCodigo');
   const impostos = {};
   for (const k of IMPOSTOS) {
     const n = corpo?.[k] === undefined || corpo?.[k] === '' || corpo?.[k] === null ? 0 : Number(String(corpo[k]).replace(',', '.'));
     if (!Number.isFinite(n) || n < 0 || n > 30) campos.push(k);
+    // MEI paga tudo no DAS: a nota sai sem imposto destacado (a Receita recusa).
+    else if (regime === 'MEI' && n > 0) campos.push(k);
+    // Simples: o Asaas nao aceita PIS, COFINS e CSLL na nota.
+    else if (regime === 'SIMPLES' && n > 0 && ['pis', 'cofins', 'csll'].includes(k)) campos.push(k);
     else impostos[k] = Math.round(n * 100) / 100;
+  }
+  const retemIss = regime !== 'MEI' && corpo?.retemIss === true;
+  // NBS: 9 digitos, guardado no formato do Asaas (1.1103.22.00).
+  const nbsDig = texto(corpo?.nbs, 20).replace(/\D/g, '');
+  let nbs = '';
+  if (nbsDig && nbsDig.length !== 9) campos.push('nbs');
+  else if (nbsDig) nbs = `${nbsDig[0]}.${nbsDig.slice(1, 5)}.${nbsDig.slice(5, 7)}.${nbsDig.slice(7, 9)}`;
+  // Grupo IBS/CBS: os tres juntos ou nenhum.
+  const cst = texto(corpo?.cst, 10).replace(/\D/g, '');
+  const classificacaoTributaria = texto(corpo?.classificacaoTributaria, 10).replace(/\D/g, '');
+  const indicadorOperacao = texto(corpo?.indicadorOperacao, 10).replace(/\D/g, '');
+  const grupo = [cst, classificacaoTributaria, indicadorOperacao];
+  if (grupo.some(Boolean)) {
+    if (!/^\d{3}$/.test(cst)) campos.push('cst');
+    if (!/^\d{6}$/.test(classificacaoTributaria) || (cst && !classificacaoTributaria.startsWith(cst))) campos.push('classificacaoTributaria');
+    if (!/^\d{6}$/.test(indicadorOperacao)) campos.push('indicadorOperacao');
   }
   if (campos.length) return { erro: 'Confira os campos da nota fiscal.', campos };
   return {
@@ -54,8 +88,11 @@ function validarConfig(corpo, anterior = PADRAO, agora = new Date()) {
       ativo,
       // Data de quando ligou: so faturas pagas depois disso ganham nota.
       ativadoEm: ativo ? (anterior?.ativo && anterior.ativadoEm ? anterior.ativadoEm : agora.toISOString()) : null,
-      servicoCodigo, servicoNome, descricao, observacoes,
-      retemIss: corpo?.retemIss === true,
+      regime,
+      servicoCodigo: regime === 'NORMAL' ? servicoCodigo : servicoCodigo.replace(/\D/g, ''),
+      servicoNome, descricao, observacoes,
+      nbs, cst, classificacaoTributaria, indicadorOperacao,
+      retemIss,
       ...impostos,
     },
   };
@@ -69,6 +106,7 @@ function corpoDaNota(config, fatura, cliente, agora = new Date()) {
     .replace('{plano}', NOME_PLANO[cliente?.plano] || cliente?.plano || '')
     .replace('{ciclo}', cliente?.cicloAssinatura === 'ANUAL' ? 'anual' : 'mensal')
     .replace('{competencia}', fatura.competencia || '');
+  const mei = (config.regime || 'MEI') === 'MEI';
   return {
     payment: fatura.cobrancaExternaId,
     serviceDescription: descricao,
@@ -79,8 +117,15 @@ function corpoDaNota(config, fatura, cliente, agora = new Date()) {
     municipalServiceCode: config.servicoCodigo,
     municipalServiceName: config.servicoNome,
     taxes: {
-      retainIss: Boolean(config.retemIss),
-      iss: config.iss || 0, pis: config.pis || 0, cofins: config.cofins || 0, csll: config.csll || 0, inss: config.inss || 0, ir: config.ir || 0,
+      retainIss: mei ? false : Boolean(config.retemIss),
+      ...Object.fromEntries(IMPOSTOS.map((k) => [k, mei ? 0 : (config[k] || 0)])),
+      ...(config.nbs ? { nbsCode: config.nbs } : {}),
+      // Grupo IBS/CBS so vai inteiro (validarConfig garante).
+      ...(config.cst && config.classificacaoTributaria && config.indicadorOperacao ? {
+        taxSituationCode: config.cst,
+        taxClassificationCode: config.classificacaoTributaria,
+        operationIndicatorCode: config.indicadorOperacao,
+      } : {}),
     },
   };
 }
@@ -125,7 +170,9 @@ async function emitirNotaDaFatura(faturaId, { agora = new Date(), config } = {})
   if (marcou.count !== 1) return false;
   try {
     const nota = await asaas.emitirNotaFiscal(corpoDaNota(cfg, f, f.cliente, agora));
-    await prisma.faturaAssinatura.update({ where: { id: f.id }, data: { notaFiscalId: nota?.id || null, notaFiscalStatus: nota?.status || 'SCHEDULED', notaFiscalErro: null } });
+    const depois = await prisma.faturaAssinatura.update({ where: { id: f.id }, data: { notaFiscalId: nota?.id || null, notaFiscalStatus: nota?.status || 'SCHEDULED', notaFiscalErro: null } });
+    // Estornou enquanto a nota era agendada: ja cancela.
+    if (depois?.status && depois.status !== 'PAGA') await cancelarNotaDaFatura(f.id);
     return true;
   } catch (e) {
     const definitivo = erroDefinitivo(e);
@@ -156,6 +203,104 @@ async function emitirNotasPendentes(agora = new Date()) {
 }
 
 /**
+ * Cancela a nota de uma fatura estornada. Falha (prazo vencido, prefeitura
+ * recusou) fica anotada na fatura pro suporte cancelar a mao.
+ * @returns {Promise<boolean>} se pediu o cancelamento
+ */
+async function cancelarNotaDaFatura(faturaId) {
+  const f = await prisma.faturaAssinatura.findUnique({ where: { id: faturaId }, select: { id: true, notaFiscalId: true, notaFiscalStatus: true } });
+  if (!f?.notaFiscalId || ['CANCELED', 'PROCESSING_CANCELLATION', 'ERROR'].includes(f.notaFiscalStatus)) return false;
+  try {
+    const nota = await asaas.cancelarNotaFiscal(f.notaFiscalId);
+    await prisma.faturaAssinatura.update({ where: { id: f.id }, data: { notaFiscalStatus: nota?.status || 'PROCESSING_CANCELLATION', notaFiscalErro: null } });
+    return true;
+  } catch (e) {
+    await prisma.faturaAssinatura.update({
+      where: { id: f.id },
+      data: { notaFiscalErro: `Estornada, mas a nota não foi cancelada: ${String(e?.message || 'erro no Asaas').slice(0, 250)}` },
+    });
+    console.error('[assinatura/nota] cancelar', f.id, e?.status, e?.message);
+    return false;
+  }
+}
+
+const NOTA_EM_ANDAMENTO = ['SCHEDULED', 'SYNCHRONIZED', 'PROCESSING_CANCELLATION'];
+
+/**
+ * Rotina: confere no Asaas as notas que ainda nao tem resposta final. Nota
+ * recusada (ERROR) ou cancelamento negado fica anotado na fatura pro suporte.
+ * @returns {Promise<number>} quantas mudaram de situacao
+ */
+async function atualizarNotasEmAndamento() {
+  if (!asaas.ativo()) return 0;
+  const abertas = await prisma.faturaAssinatura.findMany({
+    where: { notaFiscalId: { not: null }, notaFiscalStatus: { in: NOTA_EM_ANDAMENTO } },
+    select: { id: true, notaFiscalId: true, notaFiscalStatus: true }, take: 50,
+  });
+  let n = 0;
+  for (const f of abertas) {
+    try {
+      const nota = await asaas.consultarNotaFiscal(f.notaFiscalId);
+      if (!nota?.status || nota.status === f.notaFiscalStatus) continue;
+      const problema = nota.status === 'ERROR' ? 'Nota recusada'
+        : nota.status === 'CANCELLATION_DENIED' ? 'Cancelamento da nota negado' : null;
+      await prisma.faturaAssinatura.update({
+        where: { id: f.id },
+        data: {
+          notaFiscalStatus: nota.status,
+          ...(problema ? { notaFiscalErro: `${problema}: ${String(nota.statusDescription || 'sem detalhe do Asaas').slice(0, 250)}` } : {}),
+        },
+      });
+      n += 1;
+    } catch (e) {
+      console.error('[assinatura/nota] conferir', f.id, e?.status, e?.message);
+    }
+  }
+  return n;
+}
+
+/**
+ * Confere no Asaas se os codigos existem (e se a classificacao e do CST).
+ * So acusa o que o Asaas respondeu que nao existe; Asaas fora nao bloqueia.
+ * @returns {Promise<string[]>} campos com codigo desconhecido
+ */
+async function conferirCodigos(config) {
+  if (!asaas.ativo()) return [];
+  const ruins = [];
+  const confere = async (campo, tipo, codigo, extra) => {
+    if (!codigo) return;
+    const achou = await asaas.buscarCodigosFiscais(tipo, codigo).catch(() => null);
+    if (!achou) return;
+    const item = achou.find((x) => x.codigo === codigo);
+    if (!item || (extra && !extra(item))) ruins.push(campo);
+  };
+  await Promise.all([
+    config.regime !== 'NORMAL' ? confere('servicoCodigo', 'servico', config.servicoCodigo) : null,
+    confere('nbs', 'nbs', config.nbs),
+    confere('cst', 'cst', config.cst),
+    confere('classificacaoTributaria', 'classificacao', config.classificacaoTributaria, (x) => !x.cst || x.cst === config.cst),
+    confere('indicadorOperacao', 'indicador', config.indicadorOperacao),
+  ]);
+  return ruins;
+}
+
+/** Situacao da conta do Asaas pra tela do CRM (tipo de empresa e cadastro fiscal). */
+async function situacaoConta() {
+  if (!asaas.ativo()) return null;
+  const [conta, fiscal] = await Promise.all([
+    asaas.informacoesComerciais().catch(() => null),
+    asaas.informacoesFiscais().catch((e) => (Number(e?.status) === 404 ? null : undefined)),
+  ]);
+  return {
+    tipoEmpresa: conta?.companyType || null,
+    cidade: conta?.city?.name || null,
+    // undefined = nao deu pra consultar; null = nao fez o cadastro fiscal.
+    cadastroFiscal: fiscal === undefined ? null : Boolean(fiscal),
+    regimeNoAsaas: fiscal?.simpleNationalType || null,
+  };
+}
+
+/**
  * PDF da nota pro cliente (consulta ao vivo e atualiza o status).
  * @returns {Promise<{ url: string|null, status: string, mensagem?: string }>}
  */
@@ -175,7 +320,8 @@ async function notaDaFatura(clienteId, faturaId) {
 }
 
 module.exports = {
-  CHAVE, PADRAO, IMPOSTOS,
+  CHAVE, PADRAO, IMPOSTOS, REGIMES,
   validarConfig, corpoDaNota,
   lerConfig, salvarConfig, emitirNotaDaFatura, emitirNotasPendentes, notaDaFatura,
+  cancelarNotaDaFatura, situacaoConta, atualizarNotasEmAndamento, conferirCodigos,
 };

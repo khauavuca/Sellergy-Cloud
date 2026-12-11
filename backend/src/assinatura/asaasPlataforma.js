@@ -169,6 +169,37 @@ async function consultarNotaFiscal(notaId) {
   return chamar(`/invoices/${notaId}`);
 }
 
+/** Cancela a nota (agendada ou autorizada). A prefeitura pode negar. */
+async function cancelarNotaFiscal(notaId) {
+  return chamar(`/invoices/${notaId}/cancel`, { metodo: 'POST' });
+}
+
+/** Tipo de empresa (MEI etc.) e cidade da conta da plataforma. */
+async function informacoesComerciais() {
+  return chamar('/myAccount/commercialInfo');
+}
+
+/** Cadastro fiscal (404 = ainda nao fez). */
+async function informacoesFiscais() {
+  return chamar('/fiscalInfo');
+}
+
+/** Codigos de tributacao nacional ou NBS, pra ajudar a preencher no CRM. */
+const LISTA_FISCAL = {
+  servico: 'federalServiceCodes', cst: 'taxSituationCodes', classificacao: 'taxClassificationCodes', indicador: 'operationIndicatorCodes',
+};
+async function buscarCodigosFiscais(tipo, busca) {
+  const texto = String(busca || '').trim().slice(0, 80);
+  const q = encodeURIComponent(texto);
+  const caminho = tipo === 'nbs'
+    ? `/fiscalInfo/nbsCodes?limit=20&codeDescription=${q}`
+    : `/fiscalInfo/${LISTA_FISCAL[tipo] || LISTA_FISCAL.servico}?limit=20&${/^\d+$/.test(texto) ? 'code' : 'description'}=${q}`;
+  const r = await chamar(caminho);
+  return (r?.data || []).map((x) => (tipo === 'nbs'
+    ? { codigo: x.nbsCode, descricao: String(x.codeDescription || '').replace(/^[\d.]+\s*-\s*/, '') }
+    : { codigo: x.code, descricao: x.description, ...(x.taxSituation?.code ? { cst: x.taxSituation.code } : {}) }));
+}
+
 async function cancelarAssinatura(assinaturaId) {
   await chamar(`/subscriptions/${assinaturaId}`, { metodo: 'DELETE' });
 }
@@ -213,6 +244,10 @@ module.exports = {
   estornarCobranca,
   emitirNotaFiscal,
   consultarNotaFiscal,
+  cancelarNotaFiscal,
+  informacoesComerciais,
+  informacoesFiscais,
+  buscarCodigosFiscais,
   atualizarVencimentoCobranca,
   cancelarAssinatura,
   cobrancasDaAssinatura,

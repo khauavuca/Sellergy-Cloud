@@ -462,6 +462,8 @@ async function cancelarAssinatura(clienteId, { motivo = null, agora = new Date()
         // Ja tira o periodo pago (o webhook do estorno chega depois).
         await prisma.faturaAssinatura.update({ where: { id: f.id }, data: { status: 'CANCELADA', pagaEm: null } });
         await atualizarPeriodoPagoAte(clienteId);
+        // Dinheiro devolvido: a nota da fatura tambem cai.
+        await require('./notaFiscal').cancelarNotaDaFatura(f.id).catch((e) => console.error('[assinatura/nota] estorno', f.id, e?.message));
       } catch (e) {
         estorno = { ok: false, valor: f.valor, erro: e?.message || 'Asaas recusou o estorno.' };
         await prisma.faturaAssinatura.update({ where: { id: f.id }, data: { estornoErro: String(estorno.erro).slice(0, 300) } });
@@ -843,6 +845,10 @@ async function processarAssinaturas(agora = new Date()) {
   // 3d. Cancelamento agendado cujo periodo pago acabou.
   resumo.cancelamentosEncerrados = await encerrarCancelamentosAgendados(agora);
   // 3e. Nota fiscal das faturas pagas (quando ligada no CRM).
+  resumo.notasConferidas = await require('./notaFiscal').atualizarNotasEmAndamento().catch((e) => {
+    console.error('[assinatura/rotina] notas em andamento', e?.message);
+    return 0;
+  });
   resumo.notasEmitidas = await require('./notaFiscal').emitirNotasPendentes(agora).catch((e) => {
     console.error('[assinatura/nota] rotina', e?.message);
     return 0;

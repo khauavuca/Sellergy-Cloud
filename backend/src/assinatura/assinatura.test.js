@@ -172,7 +172,8 @@ test('nota fiscal: config e corpo do Asaas', () => {
   const agora = new Date('2027-01-05T12:00:00Z');
   const ruim = validarConfig({ ativo: true, iss: 'x' });
   assert.deepEqual(ruim.campos.sort(), ['iss', 'servicoCodigo', 'servicoNome']);
-  const { config } = validarConfig({ ativo: true, servicoCodigo: '1.05', servicoNome: 'Licenciamento de software', iss: '2,5' }, undefined, agora);
+  const { config } = validarConfig({ ativo: true, regime: 'SIMPLES', servicoCodigo: '01.05.01', servicoNome: 'Licenciamento de software', iss: '2,5' }, undefined, agora);
+  assert.equal(config.servicoCodigo, '010501');
   assert.equal(config.iss, 2.5);
   assert.equal(config.ativadoEm, agora.toISOString());
   // religar mantem a data de quando ligou
@@ -180,10 +181,41 @@ test('nota fiscal: config e corpo do Asaas', () => {
   assert.equal(validarConfig({ ativo: false }).config.ativadoEm, null);
   const corpo = corpoDaNota(config, { cobrancaExternaId: 'pay_1', valor: 119, competencia: '2027-01' }, { plano: 'PRO', cicloAssinatura: 'MENSAL' }, agora);
   assert.equal(corpo.payment, 'pay_1');
-  assert.equal(corpo.municipalServiceCode, '1.05');
+  assert.equal(corpo.municipalServiceCode, '010501');
   assert.equal(corpo.effectiveDate, '2027-01-05');
   assert.match(corpo.serviceDescription, /plano Pro|Pro \(mensal\), competência 2027-01/);
   assert.deepEqual(corpo.taxes, { retainIss: false, iss: 2.5, pis: 0, cofins: 0, csll: 0, inss: 0, ir: 0 });
+});
+
+test('nota fiscal: MEI, NBS e grupo IBS/CBS da reforma', () => {
+  const { validarConfig, corpoDaNota } = require('./notaFiscal');
+  const base = { ativo: true, servicoCodigo: '010501', servicoNome: 'Licenciamento de software' };
+  // MEI nao destaca imposto nem retem ISS
+  assert.deepEqual(validarConfig({ ...base, regime: 'MEI', iss: '2', pis: '0,65' }).campos.sort(), ['iss', 'pis']);
+  const mei = validarConfig({ ...base, retemIss: true }).config;
+  assert.equal(mei.regime, 'MEI');
+  assert.equal(mei.retemIss, false);
+  // Simples nao manda PIS, COFINS e CSLL; ISS pode
+  assert.deepEqual(validarConfig({ ...base, regime: 'SIMPLES', iss: '2', pis: '0,65', csll: '1' }).campos.sort(), ['csll', 'pis']);
+  assert.equal(validarConfig({ ...base, regime: 'SIMPLES', iss: '2' }).config.iss, 2);
+  // codigo nacional tem 6 digitos
+  assert.deepEqual(validarConfig({ ...base, servicoCodigo: '1.05' }).campos, ['servicoCodigo']);
+  // NBS normaliza pro formato do Asaas
+  assert.equal(validarConfig({ ...base, nbs: '111032200' }).config.nbs, '1.1103.22.00');
+  assert.deepEqual(validarConfig({ ...base, nbs: '1.1103.22' }).campos, ['nbs']);
+  // grupo IBS/CBS: os tres juntos, classificacao comeca com o CST
+  assert.deepEqual(validarConfig({ ...base, cst: '000' }).campos.sort(), ['classificacaoTributaria', 'indicadorOperacao']);
+  assert.deepEqual(validarConfig({ ...base, cst: '000', classificacaoTributaria: '200001', indicadorOperacao: '030101' }).campos, ['classificacaoTributaria']);
+  const cheia = validarConfig({ ...base, nbs: '1.1103.22.00', cst: '000', classificacaoTributaria: '000001', indicadorOperacao: '030101' }).config;
+  const corpo = corpoDaNota(cheia, { cobrancaExternaId: 'pay_1', valor: 119, competencia: '2027-03' }, { plano: 'PRO' });
+  assert.deepEqual(corpo.taxes, {
+    retainIss: false, iss: 0, pis: 0, cofins: 0, csll: 0, inss: 0, ir: 0,
+    nbsCode: '1.1103.22.00', taxSituationCode: '000', taxClassificationCode: '000001', operationIndicatorCode: '030101',
+  });
+  // sem o grupo, nada da reforma vai no corpo
+  const simples = corpoDaNota(validarConfig(base).config, { cobrancaExternaId: 'pay_1', valor: 119 }, {});
+  assert.equal('taxSituationCode' in simples.taxes, false);
+  assert.equal('nbsCode' in simples.taxes, false);
 });
 
 test('aviso do Asaas: lista os eventos que faltam', () => {

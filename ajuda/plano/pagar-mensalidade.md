@@ -50,7 +50,7 @@ Em **Meu plano**, na lista de **Faturas**, a fatura paga tem o botão **Recibo**
 
 <Pergunta titulo="Onde pego a nota fiscal da mensalidade?">
 
-Em **Meu plano**, na lista de **Faturas**, a fatura paga tem o botão **Nota fiscal**. A prefeitura pode levar algumas horas para emitir: se aparecer que a nota ainda está sendo emitida, tente de novo mais tarde.
+Em **Meu plano**, na lista de **Faturas**, a fatura paga tem o botão **Nota fiscal**. A prefeitura pode levar algumas horas para emitir: se aparecer que a nota ainda está sendo emitida, tente de novo mais tarde. Se o pagamento for estornado, a nota é cancelada junto.
 
 </Pergunta>
 
