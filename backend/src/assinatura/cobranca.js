@@ -436,6 +436,7 @@ async function cancelarAssinatura(clienteId, { motivo = null, agora = new Date()
     await avisar(clienteId, {
       titulo: 'Assinatura cancelada',
       mensagem: `Nada foi cobrado. Seu teste grátis continua até ${dataBr(c.trialAte)}.`,
+      emailExtra: { blocos: [{ linhas: [['Valor cobrado', 'R$ 0,00'], ['Teste grátis até', dataBr(c.trialAte)]] }] },
       whatsapp: false,
     });
     return cliente;
@@ -482,6 +483,7 @@ async function cancelarAssinatura(clienteId, { motivo = null, agora = new Date()
     await avisar(clienteId, {
       titulo: 'Cancelamento agendado',
       mensagem: `Nada mais será cobrado. Você continua usando o plano até ${dataBr(pagoAte)}; depois a conta fica só para consulta e exportação por 60 dias. Mudou de ideia? Em Meu plano, clique em Manter assinatura.`,
+      emailExtra: { blocos: [{ linhas: [['Próximas cobranças', 'Canceladas'], ['Usa o plano até', dataBr(pagoAte)], ['Depois disso', 'Só consulta e exportação por 60 dias']] }], botao: { texto: 'Manter assinatura', link: `${require('../utils/emailModelo').baseUrlApp()}/app/plano` } },
     });
     return { ...cliente, estorno };
   }
@@ -495,6 +497,7 @@ async function cancelarAssinatura(clienteId, { motivo = null, agora = new Date()
     ? {
       titulo: 'Assinatura cancelada e pagamento devolvido',
       mensagem: `Estornamos ${brlTexto(estorno.valor)}. O dinheiro volta pelo mesmo meio de pagamento (no cartão, pode aparecer só na fatura seguinte). A conta fica disponível só para consulta e exportação por 60 dias.`,
+      emailExtra: { blocos: [{ linhas: [['Valor devolvido', brlTexto(estorno.valor)], ['Acesso à conta', 'Só consulta por 60 dias']] }] },
     }
     : estorno ? {
       titulo: 'Assinatura cancelada',

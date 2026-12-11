@@ -85,6 +85,10 @@ async function avisarCartaoRecusado(clienteId, fatura) {
   await avisar(clienteId, {
     titulo: 'Cartão recusado',
     mensagem: `O pagamento de ${brl(fatura?.valor)} no cartão não foi aprovado. Nada foi cobrado.${link}`,
+    emailExtra: {
+      blocos: [{ linhas: [['Valor', brl(fatura?.valor)], ['Forma de pagamento', 'Cartão de crédito'], ['Situação', 'Não aprovado']] }],
+      ...(fatura?.linkPagamento ? { botao: { texto: 'Tentar de novo', link: fatura.linkPagamento }, links: [] } : {}),
+    },
     dados: fatura?.id ? { faturaId: fatura.id } : null,
   });
 }
