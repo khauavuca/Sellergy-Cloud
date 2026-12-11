@@ -106,6 +106,7 @@ async function gerarFatura(cliente, referencia) {
       titulo: 'Fatura do Sellergy disponível',
       mensagem: `Sua mensalidade de ${competencia} (${brl(fatura.valor)}) vence em ${dataBr(fatura.vencimento)}.`,
       whatsapp: false, // a regua manda o WhatsApp 3 dias antes
+      emailExtra: emailDaFatura(fatura, 'Aberta'),
       dados: { faturaId: fatura.id },
     });
   }
@@ -741,7 +742,23 @@ function diasEntre(a, b) {
   return Math.round((dia(a) - dia(b)) / DIA_MS);
 }
 
-function textoRegua(passo, fatura, { primeira = false } = {}) {
+/** Quadro de cobranca dos e-mails da regua: valor, vencimento e botao de pagar. */
+function emailDaFatura(fatura, situacao) {
+  return {
+    destaque: brl(fatura.valor),
+    blocos: [{ titulo: 'Fatura', linhas: [['Valor', brl(fatura.valor)], ['Vencimento', dataBr(fatura.vencimento)], ['Situação', situacao]] }],
+    ...(fatura.linkPagamento ? { botao: { texto: 'Pagar agora', link: fatura.linkPagamento }, links: [] } : {}),
+  };
+}
+
+function textoRegua(passo, fatura, opcoes = {}) {
+  const t = textoReguaBase(passo, fatura, opcoes);
+  if (!t) return t;
+  const situacao = passo < 0 ? 'A vencer' : passo === 0 ? 'Vence hoje' : 'Em atraso';
+  return { ...t, emailExtra: emailDaFatura(fatura, situacao) };
+}
+
+function textoReguaBase(passo, fatura, { primeira = false } = {}) {
   const link = fatura.linkPagamento ? `\nPague por aqui: ${fatura.linkPagamento}` : '\nVeja como pagar em Plano e cobrança, dentro do Sellergy.';
   const valor = brl(fatura.valor);
   if (primeira) {

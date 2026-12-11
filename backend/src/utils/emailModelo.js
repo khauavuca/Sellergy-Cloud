@@ -46,7 +46,9 @@ function montarEmail(c) {
   const tom = TONS[c.tom] || null;
   const base = baseUrlApp();
   const marca = c.marca || 'Sellergy Cloud';
-  const ano = new Date().getFullYear();
+  const agora = c.data ? new Date(c.data) : new Date();
+  const ano = agora.getFullYear();
+  const dataExtenso = agora.toLocaleDateString('pt-BR', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'America/Sao_Paulo' });
 
   const htmlTom = tom ? `
           <table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 0 18px;"><tr>
@@ -54,7 +56,7 @@ function montarEmail(c) {
           </tr></table>` : '';
 
   const htmlBlocos = blocos.map((b) => `
-        <tr><td style="padding:24px 40px 0;">
+        <tr><td colspan="2" style="padding:24px 40px 0;">
           <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#FAFBF9;border:1px solid ${LINHA};border-radius:10px;">
             ${b.titulo ? `<tr><td colspan="2" style="padding:14px 18px 4px;font-size:11px;font-weight:700;color:${SUAVE};letter-spacing:.8px;">${esc(String(b.titulo).toUpperCase())}</td></tr>` : ''}
             ${b.linhas.map(([rotulo, valor], i) => `
@@ -66,7 +68,7 @@ function montarEmail(c) {
         </td></tr>`).join('');
 
   const htmlBotao = c.botao?.link ? `
-        <tr><td style="padding:28px 40px 0;">
+        <tr><td colspan="2" style="padding:28px 40px 0;">
           <table role="presentation" cellpadding="0" cellspacing="0"><tr>
             <td style="border-radius:8px;background:${VERDE};">
               <a href="${esc(c.botao.link)}" style="display:inline-block;padding:13px 28px;font-size:15px;font-weight:600;color:#FFFFFF;text-decoration:none;border-radius:8px;">${esc(c.botao.texto || 'Abrir o Sellergy')}</a>
@@ -75,7 +77,7 @@ function montarEmail(c) {
         </td></tr>` : '';
 
   const htmlLinks = links.length ? `
-        <tr><td style="padding:16px 40px 0;font-size:14px;line-height:1.6;">
+        <tr><td colspan="2" style="padding:16px 40px 0;font-size:14px;line-height:1.6;">
           ${links.map((l) => `<a href="${esc(l.link)}" style="color:${VERDE};font-weight:600;text-decoration:none;">${esc(l.texto)} &rarr;</a>`).join('<br>')}
         </td></tr>` : '';
 
@@ -98,18 +100,18 @@ function montarEmail(c) {
             <td valign="middle"><img src="${esc(`${base}/logo-sellergy.png`)}" width="28" height="28" alt="" style="display:block;border:0;border-radius:7px;"></td>
             <td valign="middle" style="padding-left:10px;font-size:15px;font-weight:700;color:${TINTA};">${esc(marca)}</td>
           </tr></table>
-        </td></tr>
-        <tr><td style="padding:36px 40px 0;">${htmlTom}
+        </td><td align="right" valign="middle" style="padding:28px 40px 24px 0;border-bottom:1px solid ${LINHA};font-size:13px;color:${SUAVE};white-space:nowrap;">${esc(dataExtenso)}</td></tr>
+        <tr><td colspan="2" style="padding:36px 40px 0;">${htmlTom}
           ${c.selo ? `<p style="margin:0 0 8px;font-size:12px;font-weight:700;color:${SUAVE};letter-spacing:.8px;">${esc(String(c.selo).toUpperCase())}</p>` : ''}
           <h1 style="margin:0;font-size:24px;line-height:1.3;font-weight:700;color:${TINTA};letter-spacing:-.3px;">${esc(c.titulo)}</h1>
           ${c.destaque ? `<p style="margin:10px 0 0;font-size:36px;line-height:1.1;font-weight:800;color:${TINTA};letter-spacing:-.5px;">${esc(c.destaque)}</p>` : ''}
           ${c.saudacao ? `<p style="margin:24px 0 0;font-size:15px;line-height:1.65;color:${TEXTO};">${esc(c.saudacao)}</p>` : ''}
           ${paragrafos.map((p, i) => `<p style="margin:${i === 0 && !c.saudacao ? '24px' : '10px'} 0 0;font-size:15px;line-height:1.65;color:${TEXTO};">${esc(p)}</p>`).join('')}
         </td></tr>${htmlBlocos}${htmlBotao}${htmlLinks}
-        <tr><td style="padding:36px 40px 32px;">
+        <tr><td colspan="2" style="padding:36px 40px 32px;">
           <p style="margin:0;font-size:14px;line-height:1.65;color:${TEXTO};">Abraços,<br><strong style="color:${TINTA};">Equipe Sellergy Cloud</strong></p>
         </td></tr>
-        <tr><td style="padding:18px 40px;background:#FAFBF9;border-top:1px solid ${LINHA};border-radius:0 0 12px 12px;font-size:13px;line-height:1.6;color:${SUAVE};">
+        <tr><td colspan="2" style="padding:18px 40px;background:#FAFBF9;border-top:1px solid ${LINHA};border-radius:0 0 12px 12px;font-size:13px;line-height:1.6;color:${SUAVE};">
           Precisa de ajuda? Fale com o suporte pelo sistema ou acesse a <a href="https://ajuda.sellergycloud.com" style="color:${VERDE};text-decoration:none;font-weight:600;">Central de Ajuda</a>.
         </td></tr>
       </table>
@@ -155,7 +157,7 @@ function separarLinks(mensagem) {
       : /pag|pix|boleto|cart/i.test(antes) ? 'Pagar agora'
         : 'Abrir link';
     // Frase antes do link continua no texto, sem o "Recibo:" solto.
-    if (antes && !/^(recibo|link|pague aqui|pagar)$/i.test(antes)) paragrafos.push(antes.endsWith('.') ? antes : `${antes}.`);
+    if (antes && !/^(recibo|link|pague aqui|pague por aqui|pagar)$/i.test(antes)) paragrafos.push(antes.endsWith('.') ? antes : `${antes}.`);
     links.push({ texto: rotulo, link: url });
   }
   return { paragrafos, links };
