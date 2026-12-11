@@ -9,16 +9,7 @@ const VERDE = '#136F4D';
 const TINTA = '#16211B';
 const TEXTO = '#3D4842';
 const SUAVE = '#6B7670';
-const LINHA = '#E8ECE7';
 const FUNDO = '#F3F5F2';
-
-// Cor e simbolo do selo redondo acima do titulo.
-const TONS = {
-  sucesso: { fundo: '#E3F4EC', cor: '#136F4D', simbolo: '&#10003;' },
-  alerta: { fundo: '#FDF1DE', cor: '#A45B07', simbolo: '!' },
-  erro: { fundo: '#FBE6E4', cor: '#B3261E', simbolo: '&#10005;' },
-  info: { fundo: '#E7EFF9', cor: '#1F5FA8', simbolo: 'i' },
-};
 
 function baseUrlApp() {
   return (process.env.APP_URL_PUBLICA || process.env.VITE_URL_PUBLICA || 'http://localhost:5173').replace(/\/$/, '');
@@ -43,42 +34,37 @@ function montarEmail(c) {
   const paragrafos = (c.paragrafos || []).filter(Boolean);
   const blocos = (c.blocos || []).filter((b) => b && Array.isArray(b.linhas) && b.linhas.length > 0);
   const links = (c.links || []).filter((l) => l && l.link);
-  const tom = TONS[c.tom] || null;
   const base = baseUrlApp();
   const marca = c.marca || 'Sellergy Cloud';
   const agora = c.data ? new Date(c.data) : new Date();
   const ano = agora.getFullYear();
-  const dataExtenso = agora.toLocaleDateString('pt-BR', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'America/Sao_Paulo' });
 
-  const htmlTom = tom ? `
-          <table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 0 18px;"><tr>
-            <td width="44" height="44" align="center" valign="middle" style="width:44px;height:44px;border-radius:22px;background:${tom.fundo};color:${tom.cor};font-size:20px;font-weight:700;line-height:44px;">${tom.simbolo}</td>
-          </tr></table>` : '';
+  const empresa = {
+    nome: process.env.EMPRESA_RAZAO_SOCIAL || 'Sellergy Cloud',
+    cnpj: process.env.EMPRESA_CNPJ || '',
+    email: process.env.EMPRESA_EMAIL || 'contato@sellergycloud.com',
+    endereco: process.env.EMPRESA_ENDERECO || '',
+  };
 
+  // Dados no formato do recibo: "Rotulo: valor", um por linha.
   const htmlBlocos = blocos.map((b) => `
-        <tr><td colspan="2" style="padding:24px 40px 0;">
-          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#FAFBF9;border:1px solid ${LINHA};border-radius:10px;">
-            ${b.titulo ? `<tr><td colspan="2" style="padding:14px 18px 4px;font-size:11px;font-weight:700;color:${SUAVE};letter-spacing:.8px;">${esc(String(b.titulo).toUpperCase())}</td></tr>` : ''}
-            ${b.linhas.map(([rotulo, valor], i) => `
-            <tr>
-              <td style="padding:11px 18px;${i > 0 ? `border-top:1px solid ${LINHA};` : ''}font-size:14px;color:${SUAVE};">${esc(rotulo)}</td>
-              <td style="padding:11px 18px;${i > 0 ? `border-top:1px solid ${LINHA};` : ''}font-size:14px;font-weight:600;color:${TINTA};text-align:right;">${esc(valor)}</td>
-            </tr>`).join('')}
-          </table>
+        <tr><td style="padding:6px 44px 0;">
+          ${b.titulo ? `<p style="margin:14px 0 4px;font-size:13px;font-weight:700;color:${TINTA};">${esc(b.titulo)}</p>` : ''}
+          ${b.linhas.map(([rotulo, valor]) => `<p style="margin:0;padding:7px 0;font-size:15px;line-height:1.5;color:${TEXTO};"><strong style="color:${TINTA};">${esc(rotulo)}:</strong> ${esc(valor)}</p>`).join('')}
         </td></tr>`).join('');
 
-  const htmlBotao = c.botao?.link ? `
-        <tr><td colspan="2" style="padding:28px 40px 0;">
-          <table role="presentation" cellpadding="0" cellspacing="0"><tr>
-            <td style="border-radius:8px;background:${VERDE};">
-              <a href="${esc(c.botao.link)}" style="display:inline-block;padding:13px 28px;font-size:15px;font-weight:600;color:#FFFFFF;text-decoration:none;border-radius:8px;">${esc(c.botao.texto || 'Abrir o Sellergy')}</a>
-            </td>
-          </tr></table>
+  const htmlLinks = links.length ? `
+        <tr><td style="padding:14px 44px 0;font-size:15px;line-height:1.6;color:${TEXTO};">
+          ${links.map((l) => `<a href="${esc(l.link)}" style="color:${VERDE};font-weight:600;text-decoration:underline;">${esc(l.texto)}</a>`).join(' &nbsp;·&nbsp; ')}
         </td></tr>` : '';
 
-  const htmlLinks = links.length ? `
-        <tr><td colspan="2" style="padding:16px 40px 0;font-size:14px;line-height:1.6;">
-          ${links.map((l) => `<a href="${esc(l.link)}" style="color:${VERDE};font-weight:600;text-decoration:none;">${esc(l.texto)} &rarr;</a>`).join('<br>')}
+  const htmlBotao = c.botao?.link ? `
+        <tr><td align="center" style="padding:30px 44px 6px;">
+          <table role="presentation" cellpadding="0" cellspacing="0"><tr>
+            <td style="border-radius:999px;background:${VERDE};">
+              <a href="${esc(c.botao.link)}" style="display:inline-block;padding:14px 34px;font-size:16px;font-weight:700;color:#FFFFFF;text-decoration:none;border-radius:999px;">${esc(c.botao.texto || 'Abrir o Sellergy')}</a>
+            </td>
+          </tr></table>
         </td></tr>` : '';
 
   const html = `<!DOCTYPE html>
@@ -90,37 +76,40 @@ function montarEmail(c) {
 <meta name="supported-color-schemes" content="light">
 <title>${esc(c.assunto)}</title>
 </head>
-<body style="margin:0;padding:0;background:${FUNDO};font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;-webkit-font-smoothing:antialiased;">
+<body style="margin:0;padding:0;background:${FUNDO};font-family:Arial,Helvetica,sans-serif;">
   <div style="display:none;max-height:0;overflow:hidden;opacity:0;">${esc(paragrafos[0] || c.titulo)}</div>
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${FUNDO};">
-    <tr><td align="center" style="padding:40px 16px;">
-      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:580px;background:#FFFFFF;border:1px solid ${LINHA};border-radius:12px;">
-        <tr><td style="padding:28px 40px 24px;border-bottom:1px solid ${LINHA};">
+    <tr><td style="height:8px;background:${VERDE};font-size:0;line-height:0;">&nbsp;</td></tr>
+    <tr><td align="center" style="padding:24px 12px 40px;">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;background:#FFFFFF;border-radius:6px;overflow:hidden;">
+        <tr><td style="background:${VERDE};padding:26px 32px;">
           <table role="presentation" cellpadding="0" cellspacing="0"><tr>
-            <td valign="middle"><img src="${esc(`${base}/logo-sellergy.png`)}" width="28" height="28" alt="" style="display:block;border:0;border-radius:7px;"></td>
-            <td valign="middle" style="padding-left:10px;font-size:15px;font-weight:700;color:${TINTA};">${esc(marca)}</td>
+            <td valign="middle"><img src="${esc(`${base}/logo-sellergy.png`)}" width="44" height="44" alt="" style="display:block;border:0;border-radius:10px;background:#FFFFFF;"></td>
+            <td valign="middle" style="padding-left:14px;">
+              <p style="margin:0;font-size:22px;font-weight:700;color:#FFFFFF;">${esc(marca)}</p>
+              <p style="margin:4px 0 0;font-size:14px;font-weight:600;color:#CFEBDD;">${esc(empresa.cnpj ? `CNPJ ${empresa.cnpj}` : (c.selo || 'Gestão para clínicas e lojas'))}</p>
+            </td>
           </tr></table>
-        </td><td align="right" valign="middle" style="padding:28px 40px 24px 0;border-bottom:1px solid ${LINHA};font-size:13px;color:${SUAVE};white-space:nowrap;">${esc(dataExtenso)}</td></tr>
-        <tr><td colspan="2" style="padding:36px 40px 0;">${htmlTom}
-          ${c.selo ? `<p style="margin:0 0 8px;font-size:12px;font-weight:700;color:${SUAVE};letter-spacing:.8px;">${esc(String(c.selo).toUpperCase())}</p>` : ''}
-          <h1 style="margin:0;font-size:24px;line-height:1.3;font-weight:700;color:${TINTA};letter-spacing:-.3px;">${esc(c.titulo)}</h1>
-          ${c.destaque ? `<p style="margin:10px 0 0;font-size:36px;line-height:1.1;font-weight:800;color:${TINTA};letter-spacing:-.5px;">${esc(c.destaque)}</p>` : ''}
-          ${c.saudacao ? `<p style="margin:24px 0 0;font-size:15px;line-height:1.65;color:${TEXTO};">${esc(c.saudacao)}</p>` : ''}
-          ${paragrafos.map((p, i) => `<p style="margin:${i === 0 && !c.saudacao ? '24px' : '10px'} 0 0;font-size:15px;line-height:1.65;color:${TEXTO};">${esc(p)}</p>`).join('')}
-        </td></tr>${htmlBlocos}${htmlBotao}${htmlLinks}
-        <tr><td colspan="2" style="padding:36px 40px 32px;">
-          <p style="margin:0;font-size:14px;line-height:1.65;color:${TEXTO};">Abraços,<br><strong style="color:${TINTA};">Equipe Sellergy Cloud</strong></p>
         </td></tr>
-        <tr><td colspan="2" style="padding:18px 40px;background:#FAFBF9;border-top:1px solid ${LINHA};border-radius:0 0 12px 12px;font-size:13px;line-height:1.6;color:${SUAVE};">
-          Precisa de ajuda? Fale com o suporte pelo sistema ou acesse a <a href="https://ajuda.sellergycloud.com" style="color:${VERDE};text-decoration:none;font-weight:600;">Central de Ajuda</a>.
+        <tr><td style="padding:28px 44px 0;">
+          <h1 style="margin:0;padding-bottom:22px;border-bottom:1px solid #D9DDD8;font-size:21px;line-height:1.35;font-weight:700;color:${TINTA};text-align:center;">${esc(c.titulo)}${c.destaque ? ` - ${esc(c.destaque)}` : ''}</h1>
         </td></tr>
-      </table>
-      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:580px;">
-        <tr><td style="padding:22px 8px 0;font-size:12px;line-height:1.6;color:#98A29C;text-align:center;">
-          ${c.rodape ? `${esc(c.rodape)}<br>` : ''}
-          &copy; ${ano} Sellergy Cloud &middot; <a href="${esc(base)}" style="color:#98A29C;text-decoration:underline;">sellergycloud.com</a>
+        <tr><td style="padding:22px 44px 0;">
+          ${c.saudacao ? `<p style="margin:0 0 14px;font-size:15px;font-weight:700;color:${TINTA};">${esc(c.saudacao)}</p>` : ''}
+          ${paragrafos.map((p) => `<p style="margin:0 0 12px;font-size:15px;line-height:1.6;color:${TEXTO};">${esc(p)}</p>`).join('')}
+        </td></tr>${htmlBlocos}${htmlLinks}${htmlBotao}
+        <tr><td style="padding:26px 44px 30px;font-size:14px;line-height:1.6;color:${SUAVE};">
+          Ficou com dúvida? Fale com o suporte pelo sistema ou acesse a <a href="https://ajuda.sellergycloud.com" style="color:${VERDE};">Central de Ajuda</a>.
+        </td></tr>
+        <tr><td align="center" style="background:#F6F7F5;padding:24px 32px;font-size:13px;line-height:1.7;color:${TEXTO};text-align:center;">
+          <strong style="color:${TINTA};">${esc(empresa.nome)}</strong><br>
+          ${empresa.cnpj ? `${esc(empresa.cnpj)}<br>` : ''}
+          <a href="mailto:${esc(empresa.email)}" style="color:${TEXTO};text-decoration:none;">${esc(empresa.email)}</a><br>
+          ${empresa.endereco ? `${esc(empresa.endereco)}<br>` : ''}
+          <a href="${esc(base)}" style="color:${VERDE};">sellergycloud.com</a>
         </td></tr>
       </table>
+      <p style="max-width:600px;margin:16px auto 0;font-size:12px;line-height:1.6;color:#98A29C;text-align:center;">${c.rodape ? `${esc(c.rodape)} ` : ''}&copy; ${ano} ${esc(empresa.nome)}.</p>
     </td></tr>
   </table>
 </body>
