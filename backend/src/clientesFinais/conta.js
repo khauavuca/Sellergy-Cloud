@@ -399,7 +399,14 @@ async function resumo(sessao) {
   return { lugares, pedidos, horarios, presentes, pacotes };
 }
 
+/** Cancela (com devolucao) um pacote pago pelo site ha menos de 24 h. */
+async function cancelarPacote(sessao, id) {
+  const leads = await leadsDoTelefone(sessao.telefone);
+  return require('../agenda/pacotesPublico').cancelarCompraPaga({ leads, id });
+}
+
 module.exports = {
+  cancelarPacote,
   pedirCodigo, entrar, lerSessao, renovarSessao, minhaConta, salvarPerfil, resumo, completarCadastrosDaSessao,
   situacao, entrarComSenha, cadastrar, salvarEnderecos, lerEndereco,
   // puras

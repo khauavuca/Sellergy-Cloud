@@ -171,6 +171,16 @@ class PagarmeAdapter extends ProvedorPagamento {
     return { status: normalizarStatus(raw.status), pagoEm: raw.paid_at || undefined, refExterna: referenciaDe(raw) };
   }
 
+  /** Charge pendente e cancelada; link de pagamento e encerrado. */
+  async cancelarCobranca(provedorCobrancaId, { metodo } = {}) {
+    const id = encodeURIComponent(provedorCobrancaId);
+    const req = metodo === 'LINK'
+      ? { url: `${BASE}/paymentlinks/${id}/cancel`, metodo: 'PATCH', headers: this._headers() }
+      : { url: `${BASE}/charges/${id}`, metodo: 'DELETE', headers: this._headers() };
+    await this._executar(req, () => ({ id: provedorCobrancaId, status: 'canceled' }));
+    return { cancelada: true };
+  }
+
   async estornar(provedorCobrancaId) {
     const req = { url: `${BASE}/charges/${provedorCobrancaId}`, metodo: 'DELETE', headers: this._headers() };
     await this._executar(req, () => ({ id: provedorCobrancaId, status: 'refunded' }));

@@ -48,16 +48,17 @@ test('pacote ainda nao pago nao pode ser usado no agendamento', () => {
   assert.equal(podeUsarPacote({ pacote: { ...pacote, status: 'ATIVO' }, dataAgendamento: new Date(Date.now() + 864e5) }).ok, true);
 });
 
-test('compra com horario reservado: 4 h pra pagar, nunca depois do horario', () => {
+test('compra com horario reservado: 24 h pra pagar, nunca depois do horario', () => {
   const criadoEm = new Date('2026-12-10T12:00:00Z');
   const h = (n) => new Date(criadoEm.getTime() + n * 3600 * 1000);
   assert.equal(prazoDaCompra({ criadoEm }).getTime(), h(24).getTime());
-  assert.equal(prazoDaCompra({ criadoEm }, h(48)).getTime(), h(4).getTime());
+  assert.equal(prazoDaCompra({ criadoEm }, h(48)).getTime(), h(24).getTime());
   assert.equal(prazoDaCompra({ criadoEm }, h(2)).getTime(), h(2).getTime());
   const pacote = { status: 'AGUARDANDO', criadoEm };
   assert.equal(situacaoDaCompra(pacote, h(5)), 'PENDENTE');
-  assert.equal(situacaoDaCompra(pacote, h(5), h(48)), 'EXPIRADO');
-  assert.equal(situacaoDaCompra(pacote, h(3), h(48)), 'PENDENTE');
+  assert.equal(situacaoDaCompra(pacote, h(5), h(48)), 'PENDENTE');
+  assert.equal(situacaoDaCompra(pacote, h(25), h(48)), 'EXPIRADO');
+  assert.equal(situacaoDaCompra(pacote, h(3), h(2)), 'EXPIRADO');
 });
 
 test('onde paga o pacote: online por padrao, so aceita os tres modos', () => {
@@ -67,4 +68,28 @@ test('onde paga o pacote: online por padrao, so aceita os tres modos', () => {
   assert.equal(modoPagamento({ pacotePagamento: 'LOJA' }), 'LOJA');
   assert.equal(modoPagamento({ pacotePagamento: 'AMBOS' }), 'AMBOS');
   assert.equal(modoPagamento({ pacotePagamento: 'qualquer' }), 'ONLINE');
+});
+
+test('cancelar pelo site: so pago online, sem sessao usada e ate 24 h do pagamento', () => {
+  const { motivoNaoCancela } = require('./pacotesPublico');
+  const agora = new Date('2026-12-11T12:00:00Z');
+  const ha = (h) => new Date(agora.getTime() - h * 3600 * 1000);
+  const ativo = { status: 'ATIVO', sessoesUsadas: 0 };
+  assert.equal(motivoNaoCancela(ativo, { pagoEm: ha(2) }, agora), null);
+  assert.equal(motivoNaoCancela(ativo, { pagoEm: ha(23.9) }, agora), null);
+  assert.match(motivoNaoCancela(ativo, { pagoEm: ha(25) }, agora), /24 horas/);
+  assert.match(motivoNaoCancela(ativo, null, agora), /pago na loja/);
+  assert.match(motivoNaoCancela({ ...ativo, sessoesUsadas: 1 }, { pagoEm: ha(2) }, agora), /já usou/);
+  assert.match(motivoNaoCancela({ ...ativo, status: 'CANCELADO' }, { pagoEm: ha(2) }, agora), /não está ativo/);
+});
+
+test('provedores: cancelar cobranca aberta existe nos tres e no padrao nao quebra', async () => {
+  const { criarProvedor } = require('../adapters/pagamento');
+  const { ProvedorPagamento } = require('../adapters/pagamento/ProvedorPagamento');
+  assert.deepEqual(await ProvedorPagamento.prototype.cancelarCobranca('x'), { cancelada: false });
+  for (const nome of ['MERCADO_PAGO', 'ASAAS', 'PAGARME']) {
+    const psp = criarProvedor(nome, { credencial: null, modo: 'fixture' });
+    assert.deepEqual(await psp.cancelarCobranca('abc', { metodo: 'PIX' }), { cancelada: true }, nome);
+    assert.deepEqual(await psp.cancelarCobranca('abc', { metodo: 'LINK' }), { cancelada: true }, nome);
+  }
 });

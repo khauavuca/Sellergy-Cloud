@@ -57,4 +57,5 @@ export const contaApi = {
   eu: () => api.get('/publico/conta/eu', { headers: cabecalhoCliente() }),
   salvar: (dados, token) => api.put('/publico/conta/eu', dados, { headers: token ? { Authorization: `Cliente ${token}` } : cabecalhoCliente() }),
   resumo: () => api.get('/publico/conta/resumo', { headers: cabecalhoCliente() }),
+  cancelarPacote: (id) => api.post(`/publico/conta/pacotes/${id}/cancelar`, {}, { headers: cabecalhoCliente() }),
 };

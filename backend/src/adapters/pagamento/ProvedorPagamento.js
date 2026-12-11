@@ -112,6 +112,15 @@ class ProvedorPagamento {
   async estornar(_provedorCobrancaId, _opts) { throw new Error('not implemented'); }
 
   /**
+   * Cancela uma cobrança AINDA NÃO PAGA (Pix ou link aberto), pra ela não
+   * poder mais ser paga. Provedor sem suporte devolve cancelada:false.
+   * @param {string} _provedorCobrancaId
+   * @param {{metodo?:string}} [_opts]  metodo da Cobranca (PIX | LINK | CARTAO)
+   * @returns {Promise<{cancelada:boolean}>}
+   */
+  async cancelarCobranca(_provedorCobrancaId, _opts) { return { cancelada: false }; }
+
+  /**
    * Valida a assinatura HMAC do webhook do PSP (anti-spoofing).
    * @param {{headers:Object, rawBody:Buffer|string, segredo:string}} _req
    * @returns {boolean}

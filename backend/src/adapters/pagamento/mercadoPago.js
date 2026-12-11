@@ -166,6 +166,16 @@ class MercadoPagoAdapter extends ProvedorPagamento {
     };
   }
 
+  /** Pix pendente: payment vira "cancelled". Link: a preferencia expira agora. */
+  async cancelarCobranca(provedorCobrancaId, { metodo } = {}) {
+    const id = encodeURIComponent(provedorCobrancaId);
+    const req = metodo === 'LINK'
+      ? { url: `${BASE}/checkout/preferences/${id}`, metodo: 'PUT', headers: this._headers(), corpo: { expires: true, expiration_date_to: new Date().toISOString() } }
+      : { url: `${BASE}/v1/payments/${id}`, metodo: 'PUT', headers: this._headers(), corpo: { status: 'cancelled' } };
+    await this._executar(req, () => ({ id: provedorCobrancaId, status: 'cancelled' }));
+    return { cancelada: true };
+  }
+
   async estornar(provedorCobrancaId) {
     const req = { url: `${BASE}/v1/payments/${provedorCobrancaId}/refunds`, metodo: 'POST', headers: this._headers(`refund-${provedorCobrancaId}`) };
     await this._executar(req, () => ({ id: `refund_${provedorCobrancaId}`, status: 'approved' }));

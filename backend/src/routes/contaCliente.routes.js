@@ -128,4 +128,13 @@ roteador.get('/resumo', limitador, exigirSessao, async (req, res) => {
   }
 });
 
+// Cancelar a compra de um pacote pago pelo site (ate 24 h do pagamento).
+roteador.post('/pacotes/:id/cancelar', limitadorEntrar, exigirSessao, async (req, res) => {
+  try {
+    return res.json(await conta.cancelarPacote(req.sessaoCliente, req.params.id));
+  } catch (e) {
+    return responder(res, e, 'pacote/cancelar');
+  }
+});
+
 module.exports = roteador;

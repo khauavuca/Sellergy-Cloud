@@ -184,6 +184,13 @@ class AsaasAdapter extends ProvedorPagamento {
     };
   }
 
+  /** Cobranca pendente (Pix ou fatura do link) e removida no Asaas. */
+  async cancelarCobranca(provedorCobrancaId) {
+    const req = { url: `${this._base}/payments/${encodeURIComponent(provedorCobrancaId)}`, metodo: 'DELETE', headers: this._headers() };
+    await this._executar(req, () => ({ id: provedorCobrancaId, deleted: true }));
+    return { cancelada: true };
+  }
+
   async estornar(provedorCobrancaId) {
     const req = { url: `${this._base}/payments/${provedorCobrancaId}/refund`, metodo: 'POST', headers: this._headers() };
     await this._executar(req, () => ({ id: provedorCobrancaId, status: 'REFUNDED' }));

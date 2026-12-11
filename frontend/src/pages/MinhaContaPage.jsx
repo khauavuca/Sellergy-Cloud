@@ -8,6 +8,7 @@ import { ArrowLeft, Calendar, ChevronRight, Gift, Home, Loader2, LogOut, MapPin,
 import EntrarCliente from '../components/conta/EntrarCliente';
 import { contaApi, sair, useContaCliente, atualizarConta } from '../services/contaCliente';
 import api from '../services/api';
+import { Button } from '../components/ui';
 
 const fmtBRL = (v) => Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 const fmtDia = (d) => new Date(d).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', timeZone: 'America/Sao_Paulo' });
@@ -95,10 +96,25 @@ function Presente({ p }) {
 
 const SITUACAO_PACOTE = { ACABOU: 'Sessões usadas', VENCIDO: 'Venceu' };
 
-function Pacote({ p }) {
+function Pacote({ p, onCancelado }) {
   const ativo = p.situacao === 'ATIVO';
   const Tag = ativo && p.link ? 'a' : 'div';
+  const [confirmando, setConfirmando] = useState(false);
+  const [cancelando, setCancelando] = useState(false);
+  const [erro, setErro] = useState(null);
+  const cancelar = async () => {
+    setCancelando(true);
+    setErro(null);
+    try {
+      await contaApi.cancelarPacote(p.id);
+      onCancelado?.();
+    } catch (e) {
+      setErro(e.response?.data?.erro || 'Não foi possível cancelar agora. Tente de novo.');
+      setCancelando(false);
+    }
+  };
   return (
+    <div>
     <Tag {...(ativo && p.link ? { href: p.link } : {})} className={`${cartao} ${ativo ? '' : 'opacity-60'}`}>
       <div className="flex items-start justify-between gap-3">
         <span className="min-w-0">
@@ -121,6 +137,25 @@ function Pacote({ p }) {
           : SITUACAO_PACOTE[p.situacao] || 'Encerrado'}
       </span>
     </Tag>
+    {ativo && p.cancelaAte && (
+      <div className="px-1 pt-1.5 pb-1 text-xs text-[var(--text-muted)]">
+        {!confirmando ? (
+          <button type="button" className="min-h-[44px] font-semibold underline text-[var(--text-secondary)]" onClick={() => setConfirmando(true)}>
+            Cancelar a compra (até {fmtDia(p.cancelaAte)}, {new Date(p.cancelaAte).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })})
+          </button>
+        ) : (
+          <div className="flex flex-col gap-2 rounded-xl border border-[var(--border-main)] p-3">
+            <span className="text-[13px] text-[var(--text-main)]">Cancelar este pacote? O valor pago é devolvido e os horários marcados com ele são cancelados.</span>
+            {erro && <span role="alert" className="text-[var(--danger-text)]">{erro}</span>}
+            <span className="flex gap-2">
+              <Button variant="danger" className="min-h-[44px]" loading={cancelando} onClick={cancelar}>Cancelar a compra</Button>
+              <Button variant="secondary" className="min-h-[44px]" disabled={cancelando} onClick={() => { setConfirmando(false); setErro(null); }}>Manter o pacote</Button>
+            </span>
+          </div>
+        )}
+      </div>
+    )}
+    </div>
   );
 }
 
@@ -279,7 +314,7 @@ export default function MinhaContaPage() {
 
               {pacotes.length > 0 && (
                 <Secao icone={Ticket} titulo="Meus pacotes">
-                  {pacotes.map((p, i) => <Pacote key={`${p.lugar}-${p.nome}-${i}`} p={p} />)}
+                  {pacotes.map((p, i) => <Pacote key={p.id || `${p.lugar}-${p.nome}-${i}`} p={p} onCancelado={carregar} />)}
                 </Secao>
               )}
 

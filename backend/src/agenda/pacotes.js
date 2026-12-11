@@ -251,6 +251,18 @@ async function parcelaPaga(cobranca) {
   const pacote = await prisma.pacoteCliente.findFirst({ where: { id: cobranca.refId, clienteId: cobranca.clienteId }, include: INCLUDE_MODELO });
   if (!pacote) return;
   const pagas = await prisma.cobranca.count({ where: { clienteId: pacote.clienteId, origem: 'PACOTE', refId: pacote.id, status: 'PAGO' } });
+  // Pacote a vista pago duas vezes (Pix e cartao da mesma compra): o segundo
+  // pagamento volta sozinho e nao mexe no pacote.
+  if (pacote.parcelas === 1 && pagas > 1) {
+    const primeira = await prisma.cobranca.findFirst({
+      where: { clienteId: pacote.clienteId, origem: 'PACOTE', refId: pacote.id, status: 'PAGO' },
+      orderBy: [{ pagoEm: 'asc' }, { criadoEm: 'asc' }], select: { id: true },
+    });
+    if (primeira && primeira.id !== cobranca.id) {
+      await require('./pacotesPublico').devolverDuplicado(cobranca, pacote);
+      return;
+    }
+  }
   const parcelasPagas = Math.min(pacote.parcelas, pagas);
   await prisma.pacoteCliente.update({ where: { id: pacote.id }, data: { parcelasPagas } });
   // Compra pelo link: o pagamento libera o pacote e a validade conta daqui.
@@ -262,8 +274,20 @@ async function parcelaPaga(cobranca) {
       data: { status: 'ATIVO', validoAte: validoAteDe(new Date(), modelo?.validadeDias || 180) },
     });
     ativouAgora = r.count > 0;
-    // Pagou por um meio: o outro (Pix ou link de cartao ainda aberto) cai.
-    await prisma.cobranca.updateMany({ where: { clienteId: pacote.clienteId, origem: 'PACOTE', refId: pacote.id, status: 'PENDENTE' }, data: { status: 'CANCELADO' } });
+    // Pagou por um meio: o outro (Pix ou link de cartao ainda aberto) e
+    // cancelado, aqui e no provedor, pra nao ser pago tambem.
+    await require('./pacotesPublico').cancelarCobrancasAbertas(pacote.clienteId, pacote.id)
+      .catch((e) => console.error('[pacotes] cancelar cobrancas abertas', e?.message));
+    // O horario marcado junto com a compra fica confirmado (como no sinal pago).
+    if (ativouAgora) {
+      const ag = await prisma.agendamento.findFirst({ where: { clienteId: pacote.clienteId, pacoteClienteId: pacote.id, status: 'PENDING', data: { gte: new Date() } }, orderBy: { data: 'asc' }, select: { id: true } });
+      const confirmou = ag ? await prisma.agendamento.updateMany({ where: { id: ag.id, status: 'PENDING' }, data: { status: 'CONFIRMED', confirmadoEm: new Date(), confirmadoPor: 'PACOTE_PAGO' } }) : { count: 0 };
+      if (confirmou.count > 0) {
+        await prisma.historicoAgendamento.create({
+          data: { agendamentoId: ag.id, acao: 'STATUS_MUDADO', usuarioNome: 'Cliente', origem: 'PACOTE', alteracoes: { status: { de: 'PENDING', para: 'CONFIRMED' }, motivo: 'Pacote pago' } },
+        }).catch(() => {});
+      }
+    }
   }
 
   const lead = await prisma.lead.findUnique({ where: { id: pacote.leadId }, select: { nome: true, telefone: true } });
