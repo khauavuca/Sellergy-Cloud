@@ -123,6 +123,8 @@ model Cliente {
   // Pediu pra cancelar com periodo pago sobrando: usa ate essa data e ai vira
   // CANCELADA (rotina diaria). null = sem cancelamento marcado.
   cancelamentoAgendadoPara DateTime?
+  // Estorno integral de 7 dias ja usado (ou tentado): vale uma vez por conta.
+  arrependimentoUsadoEm  DateTime?
   faturasAssinatura      FaturaAssinatura[]
   // Cobranca automatica pelo Asaas da PLATAFORMA (ver src/assinatura/asaasPlataforma.js).
   // Quando asaasAssinaturaId existe, quem gera as faturas e o Asaas (webhook);

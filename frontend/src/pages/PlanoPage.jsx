@@ -137,7 +137,7 @@ export default function PlanoPage() {
     try {
       const { data } = await api.post('/conta/cancelar', { motivo: motivo || undefined });
       if (data?.estorno?.ok) toast.success(`Assinatura cancelada. Estornamos ${brl(data.estorno.valor)}.`);
-      else if (data?.estorno) toast.success('Cancelamento agendado. Não conseguimos devolver o pagamento automaticamente: nossa equipe vai fazer o estorno.');
+      else if (data?.estorno) toast.success('Assinatura cancelada. Não conseguimos devolver o pagamento automaticamente: nossa equipe vai fazer o estorno.');
       else if (data?.cancelamentoAgendadoPara) toast.success(`Cancelamento agendado. Você usa o plano até ${dataCurta(data.cancelamentoAgendadoPara)}.`);
       else toast.success('Assinatura cancelada. Seus dados continuam disponíveis para consulta.');
       recarregar();

@@ -119,7 +119,7 @@ roteador.get('/resumo', async (req, res) => {
         nome: true, segmento: true, plano: true, statusAssinatura: true, trialAte: true,
         slugPublico: true, caixaAutomatico: true, configLembrete: true,
         cicloAssinatura: true, formaPagamento: true, canceladoEm: true, cpfCnpj: true, asaasAssinaturaId: true,
-        periodoPagoAte: true, cupomPendente: true, bonusPendenteMeses: true, cancelamentoAgendadoPara: true,
+        periodoPagoAte: true, cupomPendente: true, bonusPendenteMeses: true, cancelamentoAgendadoPara: true, arrependimentoUsadoEm: true,
       },
     });
     if (!cliente) return res.status(404).json({ erro: 'Cliente nao encontrado.' });
@@ -128,7 +128,7 @@ roteador.get('/resumo', async (req, res) => {
       where: { clienteId, status: 'PAGA' }, orderBy: { pagaEm: 'asc' }, take: 2,
       select: { valor: true, pagaEm: true, cobrancaExternaId: true },
     });
-    const arrependimento = faturaDeArrependimento(pagas);
+    const arrependimento = cliente.arrependimentoUsadoEm ? null : faturaDeArrependimento(pagas);
 
     const situacao = situacaoAssinatura(cliente);
     const plano = planosPublicos().find((p) => p.codigo === situacao.planoEfetivo);

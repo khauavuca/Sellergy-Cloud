@@ -304,7 +304,9 @@ async function assinarPlano(clienteId, plano, { ciclo = 'MENSAL', formaPagamento
   const fimTeste = atual.statusAssinatura === 'TRIAL' && atual.trialAte && new Date(atual.trialAte) > agora ? new Date(atual.trialAte) : null;
   // Ainda tem periodo pago (ex.: desfez o cancelamento agendado): a proxima
   // cobranca so vence quando ele acabar.
-  const pagoAte = atual.periodoPagoAte && new Date(atual.periodoPagoAte) > agora ? new Date(atual.periodoPagoAte) : null;
+  // Conta CANCELADA paga de novo na hora (o periodo de quem foi estornado
+  // nao conta).
+  const pagoAte = atual.statusAssinatura !== 'CANCELADA' && atual.periodoPagoAte && new Date(atual.periodoPagoAte) > agora ? new Date(atual.periodoPagoAte) : null;
   const vencimento = fimTeste || pagoAte || new Date(agora);
   // Mensalidade negociada (cupom de %): passa a valer ja nesta assinatura.
   if (mensalidade !== undefined) {
@@ -408,7 +410,7 @@ function faturaDeArrependimento(pagas, agora = new Date()) {
 async function cancelarAssinatura(clienteId, { motivo = null, agora = new Date(), imediato = false } = {}) {
   const c = await prisma.cliente.findUnique({
     where: { id: clienteId },
-    select: { asaasAssinaturaId: true, statusAssinatura: true, trialAte: true, cupomPendente: true, periodoPagoAte: true },
+    select: { asaasAssinaturaId: true, statusAssinatura: true, trialAte: true, cupomPendente: true, periodoPagoAte: true, arrependimentoUsadoEm: true },
   });
   if (!c) throw Object.assign(new Error('Cliente nao encontrado.'), { code: 'P2025' });
   // Cupom de meses gratis que ainda nao virou acesso: volta pra conta poder usar.
@@ -439,19 +441,26 @@ async function cancelarAssinatura(clienteId, { motivo = null, agora = new Date()
   }
   const motivoCurto = motivo ? String(motivo).slice(0, 300) : null;
 
-  // Arrependimento: estorno integral pelo Asaas. Se o Asaas recusar (boleto,
-  // por exemplo), fica anotado na fatura pro suporte fazer.
+  // Arrependimento: estorno integral pelo Asaas, uma vez por conta. Se o
+  // Asaas recusar (boleto, por exemplo), fica anotado na fatura pro suporte
+  // fazer e a conta encerra do mesmo jeito (quem pediu o dinheiro de volta
+  // nao segue usando).
   let estorno = null;
-  if (!imediato) {
+  if (!imediato && !c.arrependimentoUsadoEm) {
     const pagas = await prisma.faturaAssinatura.findMany({
       where: { clienteId, status: 'PAGA' }, orderBy: { pagaEm: 'asc' }, take: 2,
       select: { id: true, valor: true, pagaEm: true, cobrancaExternaId: true },
     });
     const f = faturaDeArrependimento(pagas, agora);
-    if (f) {
+    // Marca antes de chamar o Asaas: dois pedidos juntos nao estornam 2 vezes.
+    const marcou = f ? await prisma.cliente.updateMany({ where: { id: clienteId, arrependimentoUsadoEm: null }, data: { arrependimentoUsadoEm: agora } }) : { count: 0 };
+    if (f && marcou.count === 1) {
       try {
         await asaas.estornarCobranca(f.cobrancaExternaId, { descricao: 'Cancelamento em até 7 dias (direito de arrependimento)' });
         estorno = { ok: true, valor: f.valor };
+        // Ja tira o periodo pago (o webhook do estorno chega depois).
+        await prisma.faturaAssinatura.update({ where: { id: f.id }, data: { status: 'CANCELADA', pagaEm: null } });
+        await atualizarPeriodoPagoAte(clienteId);
       } catch (e) {
         estorno = { ok: false, valor: f.valor, erro: e?.message || 'Asaas recusou o estorno.' };
         await prisma.faturaAssinatura.update({ where: { id: f.id }, data: { estornoErro: String(estorno.erro).slice(0, 300) } });
@@ -460,7 +469,7 @@ async function cancelarAssinatura(clienteId, { motivo = null, agora = new Date()
   }
 
   const pagoAte = c.periodoPagoAte && new Date(c.periodoPagoAte) > agora ? new Date(c.periodoPagoAte) : null;
-  if (!imediato && pagoAte && !estorno?.ok) {
+  if (!imediato && pagoAte && !estorno) {
     const cliente = await prisma.cliente.update({
       where: { id: clienteId },
       data: { asaasAssinaturaId: null, proximaCobrancaEm: null, canceladoEm: agora, motivoCancelamento: motivoCurto, cancelamentoAgendadoPara: pagoAte },
@@ -469,9 +478,7 @@ async function cancelarAssinatura(clienteId, { motivo = null, agora = new Date()
     await recalcularStatus(clienteId, agora);
     await avisar(clienteId, {
       titulo: 'Cancelamento agendado',
-      mensagem: estorno
-        ? `Não conseguimos devolver o pagamento de ${brlTexto(estorno.valor)} automaticamente. Nossa equipe vai fazer o estorno e avisar você. Nada mais será cobrado.`
-        : `Nada mais será cobrado. Você continua usando o plano até ${dataBr(pagoAte)}; depois a conta fica só para consulta e exportação por 60 dias. Mudou de ideia? Em Meu plano, clique em Manter assinatura.`,
+      mensagem: `Nada mais será cobrado. Você continua usando o plano até ${dataBr(pagoAte)}; depois a conta fica só para consulta e exportação por 60 dias. Mudou de ideia? Em Meu plano, clique em Manter assinatura.`,
     });
     return { ...cliente, estorno };
   }
@@ -485,6 +492,10 @@ async function cancelarAssinatura(clienteId, { motivo = null, agora = new Date()
     ? {
       titulo: 'Assinatura cancelada e pagamento devolvido',
       mensagem: `Estornamos ${brlTexto(estorno.valor)}. O dinheiro volta pelo mesmo meio de pagamento (no cartão, pode aparecer só na fatura seguinte). A conta fica disponível só para consulta e exportação por 60 dias.`,
+    }
+    : estorno ? {
+      titulo: 'Assinatura cancelada',
+      mensagem: `Não conseguimos devolver o pagamento de ${brlTexto(estorno.valor)} automaticamente. Nossa equipe vai fazer o estorno e avisar você. A conta fica disponível só para consulta e exportação por 60 dias.`,
     }
     : {
       titulo: 'Assinatura cancelada',

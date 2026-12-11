@@ -13,6 +13,11 @@ const fakePrisma = {
   cliente: {
     async findUnique() { return db.cliente ? { ...db.cliente } : null; },
     async update({ data }) { aplica(db.cliente, data); return { ...db.cliente }; },
+    async updateMany({ where, data }) {
+      const ok = where.arrependimentoUsadoEm === null ? !db.cliente.arrependimentoUsadoEm : true;
+      if (ok) aplica(db.cliente, data);
+      return { count: ok ? 1 : 0 };
+    },
     async findMany({ where }) {
       const c = db.cliente;
       const vence = c.cancelamentoAgendadoPara && c.cancelamentoAgendadoPara <= where.cancelamentoAgendadoPara.lte && c.statusAssinatura !== 'CANCELADA';
@@ -27,6 +32,10 @@ const fakePrisma = {
     },
     async findMany({ where }) { return db.faturas.filter((f) => f.status === where.status).map((f) => ({ ...f })); },
     async findFirst() { return null; },
+    async aggregate() {
+      const fins = db.faturas.filter((f) => f.status === 'PAGA' && f.periodoFim).map((f) => f.periodoFim.getTime());
+      return { _max: { periodoFim: fins.length ? new Date(Math.max(...fins)) : null } };
+    },
     async update({ where, data }) { const f = db.faturas.find((x) => x.id === where.id); aplica(f, data); return { ...f }; },
   },
 };
@@ -48,8 +57,8 @@ const AGORA = new Date('2027-03-10T15:00:00Z');
 const dias = (n) => new Date(AGORA.getTime() + n * 86400000);
 function preparar({ pagaHaDias, pagas = 1, periodoPagoAte = dias(20) }) {
   avisos.length = 0; estornos.length = 0; estornoFalha = null;
-  db.cliente = { id: 'c1', statusAssinatura: 'ATIVA', asaasAssinaturaId: 'sub_1', trialAte: null, cupomPendente: null, periodoPagoAte, cancelamentoAgendadoPara: null };
-  db.faturas = Array.from({ length: pagas }, (_, i) => ({ id: `f${i}`, status: 'PAGA', valor: 119, pagaEm: dias(-pagaHaDias - i * 30), cobrancaExternaId: `pay_${i}` }));
+  db.cliente = { id: 'c1', statusAssinatura: 'ATIVA', asaasAssinaturaId: 'sub_1', trialAte: null, cupomPendente: null, periodoPagoAte, cancelamentoAgendadoPara: null, arrependimentoUsadoEm: null };
+  db.faturas = Array.from({ length: pagas }, (_, i) => ({ id: `f${i}`, status: 'PAGA', valor: 119, pagaEm: dias(-pagaHaDias - i * 30), cobrancaExternaId: `pay_${i}`, periodoFim: periodoPagoAte }));
 }
 
 test('faturaDeArrependimento: so a 1a paga, pelo Asaas, ate 7 dias', () => {
@@ -85,15 +94,36 @@ test('ate 7 dias do 1o pagamento: estorna tudo e encerra na hora', async () => {
   assert.equal(db.cliente.statusAssinatura, 'CANCELADA');
   assert.equal(db.cliente.cancelamentoAgendadoPara, null);
   assert.match(avisos[0].titulo, /pagamento devolvido/);
+  // o periodo pago sai na hora (sem esperar o webhook do estorno)
+  assert.equal(db.faturas[0].status, 'CANCELADA');
+  assert.equal(db.cliente.periodoPagoAte, null);
+  assert.ok(db.cliente.arrependimentoUsadoEm);
 });
 
-test('Asaas recusa o estorno: agenda, anota na fatura e avisa', async () => {
+test('estorno de 7 dias vale uma vez por conta', async () => {
+  preparar({ pagaHaDias: 3 });
+  db.cliente.arrependimentoUsadoEm = dias(-40);
+  const r = await cancelarAssinatura('c1', { agora: AGORA });
+  assert.equal(r.estorno, null);
+  assert.deepEqual(estornos, []);
+  assert.ok(db.cliente.cancelamentoAgendadoPara);
+});
+
+test('dois pedidos juntos estornam uma vez so', async () => {
+  preparar({ pagaHaDias: 3 });
+  await Promise.all([cancelarAssinatura('c1', { agora: AGORA }), cancelarAssinatura('c1', { agora: AGORA })]);
+  assert.deepEqual(estornos, ['pay_0']);
+});
+
+test('Asaas recusa o estorno: encerra, anota na fatura e avisa', async () => {
   preparar({ pagaHaDias: 3 });
   estornoFalha = 'Boleto nao pode ser estornado';
   const r = await cancelarAssinatura('c1', { agora: AGORA });
   assert.equal(r.estorno.ok, false);
   assert.equal(db.faturas[0].estornoErro, 'Boleto nao pode ser estornado');
-  assert.ok(db.cliente.cancelamentoAgendadoPara);
+  // quem pediu o dinheiro de volta nao segue usando (nem da pra "manter")
+  assert.equal(db.cliente.statusAssinatura, 'CANCELADA');
+  assert.equal(db.cliente.cancelamentoAgendadoPara, null);
   assert.match(avisos[0].mensagem, /Nossa equipe vai fazer o estorno/);
 });
 
