@@ -407,7 +407,7 @@ function faturaDeArrependimento(pagas, agora = new Date()) {
  * - sem periodo pago, ou `imediato` (CRM): encerra na hora.
  * @returns cliente + { cancelamentoAgendadoPara, estorno: null|{ ok, valor, erro? } }
  */
-async function cancelarAssinatura(clienteId, { motivo = null, agora = new Date(), imediato = false } = {}) {
+async function cancelarAssinatura(clienteId, { motivo = null, agora = new Date(), imediato = false, semEstorno = false } = {}) {
   const c = await prisma.cliente.findUnique({
     where: { id: clienteId },
     select: { asaasAssinaturaId: true, statusAssinatura: true, trialAte: true, cupomPendente: true, periodoPagoAte: true, arrependimentoUsadoEm: true },
@@ -446,7 +446,7 @@ async function cancelarAssinatura(clienteId, { motivo = null, agora = new Date()
   // fazer e a conta encerra do mesmo jeito (quem pediu o dinheiro de volta
   // nao segue usando).
   let estorno = null;
-  if (!imediato && !c.arrependimentoUsadoEm) {
+  if (!imediato && !semEstorno && !c.arrependimentoUsadoEm) {
     const pagas = await prisma.faturaAssinatura.findMany({
       where: { clienteId, status: 'PAGA' }, orderBy: { pagaEm: 'asc' }, take: 2,
       select: { id: true, valor: true, pagaEm: true, cobrancaExternaId: true },
@@ -520,6 +520,49 @@ async function manterAssinatura(clienteId, { agora = new Date() } = {}) {
   }
   const r = await assinarPlano(clienteId, c.plano, { ciclo: c.cicloAssinatura || 'MENSAL', formaPagamento: c.formaPagamento || 'UNDEFINED', agora });
   await avisar(clienteId, { titulo: 'Assinatura mantida', mensagem: 'Cancelamento desfeito. A próxima cobrança vence quando o período pago acabar.', whatsapp: false });
+  return r;
+}
+
+/**
+ * Rotina: confere com o Asaas o que o aviso (webhook) pode nao ter contado.
+ * - assinatura apagada no Asaas: cancela aqui (sem estorno; volta ao teste
+ *   ou segue ate o fim do periodo pago, como um cancelamento normal);
+ * - fatura em aberto: busca a cobranca e aplica (paga, vencida, apagada).
+ * @returns {Promise<{ assinaturas: number, faturas: number }>} o que mudou
+ */
+async function conferirComAsaas(agora = new Date()) {
+  const r = { assinaturas: 0, faturas: 0 };
+  if (!asaas.ativo()) return r;
+  const contas = await prisma.cliente.findMany({
+    where: { asaasAssinaturaId: { not: null }, statusAssinatura: { in: ['AGUARDANDO_PAGAMENTO', 'ATIVA', 'ATRASADA', 'SUSPENSA'] } },
+    select: { id: true, asaasAssinaturaId: true }, take: 300,
+  });
+  for (const c of contas) {
+    const sub = await asaas.obterAssinatura(c.asaasAssinaturaId).catch((e) => (e?.status === 404 ? { deleted: true } : null));
+    if (!sub?.deleted) continue;
+    await cancelarAssinatura(c.id, { motivo: 'Assinatura apagada no Asaas', agora, semEstorno: true })
+      .then(() => { r.assinaturas += 1; })
+      .catch((e) => console.error('[assinatura/conferir] cancelar', c.id, e?.message));
+  }
+  const abertas = await prisma.faturaAssinatura.findMany({
+    where: { status: { in: ['ABERTA', 'VENCIDA'] }, cobrancaExternaId: { not: null } },
+    select: { id: true, clienteId: true, status: true, valor: true, vencimento: true, cobrancaExternaId: true }, take: 200,
+  });
+  const { aplicarCobranca } = require('./pagamentoFatura');
+  for (const f of abertas) {
+    try {
+      let pg = await asaas.obterCobranca(f.cobrancaExternaId).catch((e) => {
+        if (e?.status === 404) return null;
+        throw e;
+      });
+      // Sumiu do Asaas: trata como apagada.
+      if (!pg) pg = { id: f.cobrancaExternaId, value: f.valor, dueDate: asaas.dataIso(f.vencimento), status: 'DELETED', deleted: true };
+      const nova = await aplicarCobranca(f.clienteId, pg);
+      if (!nova.ignorada && nova.status !== f.status) r.faturas += 1;
+    } catch (e) {
+      console.error('[assinatura/conferir] fatura', f.id, e?.status, e?.message);
+    }
+  }
   return r;
 }
 
@@ -624,7 +667,10 @@ function escolherFatura({ porId, porCompetencia, status }) {
 async function sincronizarCobranca(clienteId, pg, { tentouDeNovo = false } = {}) {
   const vencimento = new Date(`${pg.dueDate}T12:00:00-03:00`);
   const competencia = competenciaDe(vencimento);
-  const status = ['RECEIVED', 'CONFIRMED', 'RECEIVED_IN_CASH'].includes(pg.status) ? 'PAGA'
+  // Cobranca apagada no Asaas volta com deleted: true e o status de antes
+  // (ex.: PENDING): conta como cancelada.
+  const status = pg.deleted === true ? 'CANCELADA'
+    : ['RECEIVED', 'CONFIRMED', 'RECEIVED_IN_CASH'].includes(pg.status) ? 'PAGA'
     : pg.status === 'OVERDUE' ? 'VENCIDA'
       // Contestacao (chargeback) conta como estorno; se o Asaas ganhar a
       // disputa a cobranca volta a RECEIVED e a fatura volta a PAGA.
@@ -732,7 +778,7 @@ async function rodarRegua(agora = new Date()) {
 
 /** Rotina diaria. Devolve um resumo pra log. */
 async function processarAssinaturas(agora = new Date()) {
-  const resumo = { faturasGeradas: 0, faturasVencidas: 0, statusAlterados: 0, avisosTrial: 0, avisosRegua: 0, descontosEncerrados: 0, bonusAplicados: 0, cancelamentosEncerrados: 0, notasEmitidas: 0 };
+  const resumo = { faturasGeradas: 0, faturasVencidas: 0, statusAlterados: 0, avisosTrial: 0, avisosRegua: 0, descontosEncerrados: 0, bonusAplicados: 0, cancelamentosEncerrados: 0, notasEmitidas: 0, conferidosNoAsaas: 0 };
 
   // 1. Faturas a gerar (so modo manual: no automatico quem gera e o Asaas).
   const limite = new Date(agora.getTime() + DIAS_ANTES_PARA_FATURAR * DIA_MS);
@@ -763,6 +809,12 @@ async function processarAssinaturas(agora = new Date()) {
   resumo.descontosEncerrados = await reverterDescontosVencidos(agora);
   // 3c. Mes gratis do cupom anual que nao chegou ao Asaas.
   resumo.bonusAplicados = await aplicarBonusPendentes(agora);
+  // 3c2. O que o aviso do Asaas nao contou (assinatura apagada, fatura paga ou apagada).
+  const conferido = await conferirComAsaas(agora).catch((e) => {
+    console.error('[assinatura/conferir]', e?.message);
+    return { assinaturas: 0, faturas: 0 };
+  });
+  resumo.conferidosNoAsaas = conferido.assinaturas + conferido.faturas;
   // 3d. Cancelamento agendado cujo periodo pago acabou.
   resumo.cancelamentosEncerrados = await encerrarCancelamentosAgendados(agora);
   // 3e. Nota fiscal das faturas pagas (quando ligada no CRM).
@@ -840,6 +892,7 @@ module.exports = {
   faturaDeArrependimento,
   manterAssinatura,
   encerrarCancelamentosAgendados,
+  conferirComAsaas,
   DIAS_ARREPENDIMENTO,
   cicloDaFatura,
   aplicarBonusPendentes,

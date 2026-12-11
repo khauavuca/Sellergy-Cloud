@@ -47,3 +47,11 @@ test('vencido chegando depois de pago nao despaga', async () => {
   const f = await sincronizarCobranca('c1', { id: 'pay_1', value: 119, dueDate: '2026-12-13', status: 'OVERDUE' });
   assert.strictEqual(f.status, 'PAGA');
 });
+
+test('cobranca apagada no Asaas (deleted, status PENDING) cancela a fatura em aberto', async () => {
+  linhas.length = 0;
+  linhas.push({ id: 'f9', clienteId: 'c9', competencia: '2026-12', status: 'ABERTA', cobrancaExternaId: 'pay_9', pagaEm: null });
+  const f = await sincronizarCobranca('c9', { id: 'pay_9', value: 119, dueDate: '2026-12-13', status: 'PENDING', deleted: true });
+  assert.strictEqual(f.status, 'CANCELADA');
+  assert.strictEqual(linhas[0].status, 'CANCELADA');
+});

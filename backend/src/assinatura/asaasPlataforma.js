@@ -179,6 +179,10 @@ async function cobrancasDaAssinatura(assinaturaId) {
   return (r?.data || []).sort((a, b) => String(a.dueDate).localeCompare(String(b.dueDate)));
 }
 
+async function obterAssinatura(assinaturaId) {
+  return chamar(`/subscriptions/${assinaturaId}`);
+}
+
 async function obterCobranca(pagamentoId) {
   return chamar(`/payments/${pagamentoId}`);
 }
@@ -213,6 +217,7 @@ module.exports = {
   cancelarAssinatura,
   cobrancasDaAssinatura,
   obterCobranca,
+  obterAssinatura,
   pixDaCobranca,
   boletoDaCobranca,
   dataIso,
