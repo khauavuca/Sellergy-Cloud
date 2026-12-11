@@ -41,18 +41,33 @@ async function avisarNoWhatsapp(clienteId, texto) {
   }
 }
 
-/** O mesmo aviso por e-mail, pro dono da conta. Nunca derruba o fluxo. */
-async function avisarPorEmail(clienteId, titulo, mensagem) {
+function tomDoAviso(titulo) {
+  const t = String(titulo || '').toLowerCase();
+  if (/confirmad|recebid|mantida|ativ|bem-vind/.test(t)) return 'sucesso';
+  if (/recusad|encerrad|somente leitura|limitar/.test(t)) return 'erro';
+  if (/atraso|vence|acabando|cancelad|agendado|último/.test(t)) return 'alerta';
+  return 'info';
+}
+
+/**
+ * O mesmo aviso por e-mail, pro dono da conta. `extra` deixa o aviso mandar
+ * destaque, blocos e links proprios. Nunca derruba o fluxo.
+ */
+async function avisarPorEmail(clienteId, titulo, mensagem, extra = {}) {
   try {
     const { enviarAoDono } = require('../utils/emailDono');
-    const { baseUrlApp } = require('../utils/emailModelo');
+    const { baseUrlApp, separarLinks } = require('../utils/emailModelo');
+    const { paragrafos, links } = separarLinks(mensagem);
     return await enviarAoDono(clienteId, {
       assunto: titulo,
       selo: 'Seu plano',
+      tom: tomDoAviso(titulo),
       titulo,
-      paragrafos: String(mensagem || '').split(/\n+/).filter(Boolean),
+      paragrafos,
+      links,
       botao: { texto: 'Ver meu plano', link: `${baseUrlApp()}/app/plano` },
       rodape: 'Você recebe este aviso porque é o titular da conta no Sellergy Cloud.',
+      ...extra,
     });
   } catch (e) {
     console.error('[assinatura/email]', e?.message);
@@ -63,11 +78,12 @@ async function avisarPorEmail(clienteId, titulo, mensagem) {
 /**
  * Aviso no sistema, no WhatsApp e por e-mail. `whatsapp` pode ser um texto
  * diferente (mais curto); `whatsapp: false` ou `email: false` pulam o canal.
+ * `emailExtra` sobrescreve partes do e-mail (destaque, blocos, links...).
  */
-async function avisar(clienteId, { titulo, mensagem, whatsapp = null, email = true, dados = null }) {
+async function avisar(clienteId, { titulo, mensagem, whatsapp = null, email = true, emailExtra = {}, dados = null }) {
   await avisarNoSistema(clienteId, titulo, mensagem, dados);
   if (whatsapp !== false) await avisarNoWhatsapp(clienteId, whatsapp || `*${titulo}*\n${mensagem}`);
-  if (email !== false) await avisarPorEmail(clienteId, titulo, mensagem);
+  if (email !== false) await avisarPorEmail(clienteId, titulo, mensagem, emailExtra);
 }
 
 module.exports = { avisar, avisarNoSistema, avisarNoWhatsapp, avisarPorEmail };

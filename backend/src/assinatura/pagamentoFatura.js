@@ -66,6 +66,12 @@ function textoPagamentoConfirmado({ valor, periodoPagoAte = null, reciboUrl = nu
   return {
     titulo: 'Pagamento confirmado',
     mensagem: partes.join('\n'),
+    emailExtra: {
+      destaque: brl(valor),
+      paragrafos: ['Recebemos o pagamento da sua assinatura do Sellergy. Obrigado por continuar com a gente!'],
+      blocos: [{ titulo: 'Resumo', linhas: [['Valor pago', brl(valor)], ...(periodoPagoAte ? [['Plano pago até', dataBr(periodoPagoAte)]] : [])] }],
+      links: reciboUrl ? [{ texto: 'Ver recibo', link: reciboUrl }] : [],
+    },
     whatsapp: `*Pagamento confirmado*\nRecebemos ${brl(valor)} da sua assinatura do Sellergy.${periodoPagoAte ? ` Plano pago até ${dataBr(periodoPagoAte)}.` : ''}`,
   };
 }
