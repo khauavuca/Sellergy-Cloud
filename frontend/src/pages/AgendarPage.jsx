@@ -313,6 +313,13 @@ export default function AgendarPage() {
     api.get(`/publico/agenda/${slug}`)
       .then((r) => {
         setDados(r.data);
+        // Voltou de "Meus pacotes" pra pagar uma compra pendente (?compra=id).
+        const compraId = new URLSearchParams(window.location.search).get('compra');
+        if (compraId && /^[0-9a-f-]{36}$/i.test(compraId)) {
+          api.get(`/publico/agenda/${slug}/pacote-compra/${compraId}`)
+            .then((c) => { if (['PENDENTE', 'PAGO'].includes(c.data.status)) setConfirmado({ compraPacote: c.data }); })
+            .catch(() => {});
+        }
         const pedido = new URLSearchParams(window.location.search).get('pacote');
         const achado = pedido && r.data.pacotePagamento !== 'LOJA' && (r.data.pacotes || []).find((p) => p.id === pedido);
         if (achado) setPacoteCompra(achado);

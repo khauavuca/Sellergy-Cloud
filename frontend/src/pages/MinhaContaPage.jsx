@@ -96,6 +96,30 @@ function Presente({ p }) {
 
 const SITUACAO_PACOTE = { ACABOU: 'Sessões usadas', VENCIDO: 'Venceu' };
 
+/** Compra de pacote ainda sem pagamento: mostra o prazo e leva de volta ao pagamento. */
+function PacotePendente({ p }) {
+  const ate = new Date(p.pagarAte);
+  return (
+    <div className={cartao}>
+      <div className="flex items-start justify-between gap-3">
+        <span className="min-w-0">
+          <strong className="block text-sm text-[var(--text-main)] [overflow-wrap:anywhere]">{p.nome}</strong>
+          <span className="block text-xs text-[var(--text-muted)]">{p.lugar}</span>
+        </span>
+        <strong className="flex-none text-base tabular-nums text-[var(--text-main)]">{fmtBRL(p.valor)}</strong>
+      </div>
+      <span className="inline-block mt-2 rounded-full bg-[var(--warning-soft)] px-2 py-0.5 text-xs font-semibold text-[var(--warning-text)]">Aguardando pagamento</span>
+      <span className="block mt-1.5 text-xs text-[var(--text-muted)]">
+        Pague até {fmtDia(p.pagarAte)}, {ate.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}
+        {p.horario ? '. Depois disso o horário reservado volta pra agenda.' : '.'}
+      </span>
+      {p.pagarLink && (
+        <a href={p.pagarLink} className="mt-3 flex min-h-[44px] items-center justify-center rounded-xl bg-[var(--primary)] px-4 text-sm font-semibold text-[var(--text-on-primary)]">Pagar agora</a>
+      )}
+    </div>
+  );
+}
+
 function Pacote({ p, onCancelado }) {
   const ativo = p.situacao === 'ATIVO';
   const Tag = ativo && p.link ? 'a' : 'div';
@@ -314,7 +338,9 @@ export default function MinhaContaPage() {
 
               {pacotes.length > 0 && (
                 <Secao icone={Ticket} titulo="Meus pacotes">
-                  {pacotes.map((p, i) => <Pacote key={p.id || `${p.lugar}-${p.nome}-${i}`} p={p} onCancelado={carregar} />)}
+                  {pacotes.map((p, i) => (p.situacao === 'PENDENTE'
+                    ? <PacotePendente key={p.id} p={p} />
+                    : <Pacote key={p.id || `${p.lugar}-${p.nome}-${i}`} p={p} onCancelado={carregar} />))}
                 </Secao>
               )}
 

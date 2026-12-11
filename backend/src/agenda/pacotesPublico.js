@@ -355,7 +355,8 @@ async function meusPacotes(leads, nomeDe, linkAgenda) {
   const reservados = await pacotes.reservadosPorPacote(lista.map((p) => p.id));
   const pagas = await cobrancasPagasPor(lista.map((p) => p.id)).catch(() => new Map());
   const agora = new Date();
-  return lista
+  const pendentes = await comprasPendentes(leads, nomeDe, linkAgenda, agora).catch((e) => { console.error('[pacotes/publico] pendentes', e?.message); return []; });
+  const prontos = lista
     .map((p) => {
       const situacao = pacotes.situacaoPacote(p, agora);
       const saldo = pacotes.saldoPacote(p);
@@ -374,6 +375,31 @@ async function meusPacotes(leads, nomeDe, linkAgenda) {
     .filter((p) => p.situacao === 'ATIVO' || agora.getTime() - new Date(p.validoAte).getTime() < 60 * 24 * 3600 * 1000 || p.situacao === 'ACABOU')
     .sort((a, b) => (a.situacao === 'ATIVO' ? 0 : 1) - (b.situacao === 'ATIVO' ? 0 : 1))
     .slice(0, 20);
+  return [...pendentes, ...prontos];
+}
+
+/**
+ * Compras ainda esperando pagamento (dentro do prazo), com o link pra voltar
+ * a tela de pagamento: quem fechou a pagina consegue pagar depois.
+ */
+async function comprasPendentes(leads, nomeDe, linkAgenda, agora = new Date()) {
+  const abertas = await prisma.pacoteCliente.findMany({
+    where: { leadId: { in: leads.map((l) => l.id) }, status: AGUARDANDO },
+    include: { modelo: { select: { nome: true, servico: true } } }, orderBy: { criadoEm: 'desc' }, take: 10,
+  });
+  const saida = [];
+  for (const p of abertas) {
+    const horario = await horarioDaCompra(p);
+    if (situacaoDaCompra(p, agora, horario?.data) !== 'PENDENTE') continue;
+    const link = linkAgenda(p.clienteId);
+    saida.push({
+      id: p.id, situacao: 'PENDENTE', lugar: nomeDe(p.clienteId), nome: p.modelo.nome, servico: p.modelo.servico,
+      sessoesTotal: p.sessoesTotal, sessoesUsadas: 0, saldo: p.sessoesTotal, marcadas: 0, livres: 0,
+      valor: p.valor, pagarAte: prazoDaCompra(p, horario?.data), horario: horario ? horario.data : null,
+      pagarLink: link ? `${link}?compra=${p.id}` : null, validoAte: p.validoAte, cancelaAte: null, link: null,
+    });
+  }
+  return saida;
 }
 
 async function enviarWhats(msg) {
