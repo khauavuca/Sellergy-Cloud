@@ -3,8 +3,10 @@
 //
 // Compra pelo link nasce AGUARDANDO (nao da pra usar sessao sem pagar). O
 // pagamento confirmado ativa o pacote e a validade passa a contar dali
-// (pacotes.parcelaPaga). Compra abandonada some sozinha em 24 h
-// (limparComprasAbandonadas, chamada na rotina de vencimento).
+// (pacotes.parcelaPaga). Compra sem pagamento em 24 h vira EXPIRADO
+// (limparComprasAbandonadas, na rotina de vencimento). Ela NAO e apagada: o
+// Pix ou o link de cartao podem ser pagos depois do prazo, e ai o pagamento
+// precisa achar a compra pra liberar o pacote.
 
 const prisma = require('../prisma');
 const pacotes = require('./pacotes');
@@ -12,6 +14,7 @@ const { temRecurso } = require('../planos/recursos');
 const { mesmoTelefone, round2 } = require('./utilAgenda');
 
 const AGUARDANDO = 'AGUARDANDO';
+const EXPIRADO = 'EXPIRADO';
 const PRAZO_COMPRA_MS = 24 * 3600 * 1000;
 
 const falha = (status, erro, codigo, campos) => Object.assign(new Error(erro), { status, codigo, campos });
@@ -34,6 +37,7 @@ function paraVitrine(modelo, precoAvulso) {
 function situacaoDaCompra(pacote, agora = new Date()) {
   if (!pacote) return 'INEXISTENTE';
   if (pacote.status === 'CANCELADO') return 'CANCELADO';
+  if (pacote.status === EXPIRADO) return 'EXPIRADO';
   if (pacote.status !== AGUARDANDO) return 'PAGO';
   return agora.getTime() - new Date(pacote.criadoEm).getTime() > PRAZO_COMPRA_MS ? 'EXPIRADO' : 'PENDENTE';
 }
@@ -155,24 +159,21 @@ async function meusPacotes(leads, nomeDe, linkAgenda) {
     .slice(0, 20);
 }
 
-/** Compra pelo link que ninguem pagou em 24 h: some (e o Pix aberto cai). */
+/**
+ * Compra pelo link que ninguem pagou em 24 h vira EXPIRADO. As cobrancas
+ * ficam como estao: se o banco avisar um pagamento atrasado, o gancho acha a
+ * compra e libera o pacote (pacotes.parcelaPaga).
+ */
 async function limparComprasAbandonadas(agora = new Date()) {
-  const velhas = await prisma.pacoteCliente.findMany({
-    where: { status: AGUARDANDO, criadoEm: { lt: new Date(agora.getTime() - PRAZO_COMPRA_MS) } }, select: { id: true, clienteId: true }, take: 500,
+  const r = await prisma.pacoteCliente.updateMany({
+    where: { status: AGUARDANDO, criadoEm: { lt: new Date(agora.getTime() - PRAZO_COMPRA_MS) } },
+    data: { status: EXPIRADO },
   });
-  let removidas = 0;
-  for (const p of velhas) {
-    const paga = await prisma.cobranca.findFirst({ where: { clienteId: p.clienteId, origem: 'PACOTE', refId: p.id, status: 'PAGO' }, select: { id: true } });
-    if (paga) continue; // pagou e o gancho ainda nao rodou: nao mexe
-    await prisma.cobranca.updateMany({ where: { clienteId: p.clienteId, origem: 'PACOTE', refId: p.id, status: 'PENDENTE' }, data: { status: 'CANCELADO' } });
-    const r = await prisma.pacoteCliente.deleteMany({ where: { id: p.id, status: AGUARDANDO } });
-    removidas += r.count;
-  }
-  return { removidas };
+  return { expiradas: r.count };
 }
 
 module.exports = {
-  AGUARDANDO, PRAZO_COMPRA_MS,
+  AGUARDANDO, EXPIRADO, PRAZO_COMPRA_MS,
   paraVitrine, situacaoDaCompra,
   vitrine, comprar, compraPorId, compraParaTela, gerarPix, meusPacotes, limparComprasAbandonadas,
 };

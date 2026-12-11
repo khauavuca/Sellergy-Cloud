@@ -37,7 +37,9 @@ function validoAteDe(inicio, validadeDias) {
 function situacaoPacote(p, agora = new Date()) {
   if (p.status === 'CANCELADO') return 'CANCELADO';
   // Comprado pelo link e ainda nao pago (agenda/pacotesPublico.js).
-  if (p.status === 'AGUARDANDO') return 'AGUARDANDO';
+  // EXPIRADO = a compra passou do prazo sem pagamento (fica guardada: se o
+  // pagamento chegar atrasado, o pacote e liberado do mesmo jeito).
+  if (p.status === 'AGUARDANDO' || p.status === 'EXPIRADO') return 'AGUARDANDO';
   if (saldoPacote(p) === 0) return 'ACABOU';
   if (new Date(p.validoAte).getTime() < agora.getTime()) return 'VENCIDO';
   return 'ATIVO';
@@ -206,9 +208,9 @@ async function vencerPacotes(agora = new Date()) {
       link: '/app/pacotes', dados: { pacoteClienteId: p.id },
     }).catch(() => {});
   }
-  // Compra pelo link que ninguem pagou em 24 h some junto.
-  const { removidas } = await require('./pacotesPublico').limparComprasAbandonadas(agora).catch((e) => { console.error('[pacotes] compras abandonadas', e?.message); return { removidas: 0 }; });
-  return { vencidos: vencidos.length, comprasAbandonadas: removidas };
+  // Compra pelo link que ninguem pagou em 24 h vira EXPIRADO.
+  const { expiradas } = await require('./pacotesPublico').limparComprasAbandonadas(agora).catch((e) => { console.error('[pacotes] compras abandonadas', e?.message); return { expiradas: 0 }; });
+  return { vencidos: vencidos.length, comprasAbandonadas: expiradas };
 }
 
 async function enviarWhats(msg) {
@@ -253,10 +255,10 @@ async function parcelaPaga(cobranca) {
   await prisma.pacoteCliente.update({ where: { id: pacote.id }, data: { parcelasPagas } });
   // Compra pelo link: o pagamento libera o pacote e a validade conta daqui.
   let ativouAgora = false;
-  if (pacote.status === 'AGUARDANDO' && parcelasPagas >= 1) {
+  if (['AGUARDANDO', 'EXPIRADO'].includes(pacote.status) && parcelasPagas >= 1) {
     const modelo = await prisma.pacoteModelo.findUnique({ where: { id: pacote.modeloId }, select: { validadeDias: true } });
     const r = await prisma.pacoteCliente.updateMany({
-      where: { id: pacote.id, status: 'AGUARDANDO' },
+      where: { id: pacote.id, status: { in: ['AGUARDANDO', 'EXPIRADO'] } },
       data: { status: 'ATIVO', validoAte: validoAteDe(new Date(), modelo?.validadeDias || 180) },
     });
     ativouAgora = r.count > 0;

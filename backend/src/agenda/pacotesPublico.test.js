@@ -32,6 +32,10 @@ test('compra pelo link: pendente por 24 h, depois expira; paga vira PAGO', () =>
   assert.equal(situacaoDaCompra({ status: 'ATIVO', criadoEm: criada(30) }, agora), 'PAGO');
   assert.equal(situacaoDaCompra({ status: 'CANCELADO', criadoEm: criada(1) }, agora), 'CANCELADO');
   assert.equal(situacaoDaCompra(null, agora), 'INEXISTENTE');
+  // Vencida fica guardada como EXPIRADO (nao e apagada) e continua sem uso.
+  assert.equal(situacaoDaCompra({ status: 'EXPIRADO', criadoEm: criada(30) }, agora), 'EXPIRADO');
+  assert.equal(situacaoPacote({ status: 'EXPIRADO', sessoesTotal: 4, sessoesUsadas: 0, validoAte: agora }), 'AGUARDANDO');
+  assert.equal(podeUsarPacote({ pacote: { status: 'EXPIRADO', sessoesTotal: 4, sessoesUsadas: 0, validoAte: new Date(agora.getTime() + 864e5) }, dataAgendamento: agora }).ok, false);
   assert.equal(PRAZO_COMPRA_MS, 24 * 3600 * 1000);
 });
 
