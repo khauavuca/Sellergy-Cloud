@@ -66,6 +66,25 @@ roteador.delete('/', async (req, res) => {
   } catch (e) { responderErro(res, e, 'remover'); }
 });
 
+// Nota fiscal da mensalidade (NFS-e pelo Asaas). Ver assinatura/notaFiscal.js.
+roteador.get('/nota-fiscal', async (req, res) => {
+  try {
+    res.json(await require('../assinatura/notaFiscal').lerConfig());
+  } catch (e) { responderErro(res, e, 'nota-fiscal'); }
+});
+
+roteador.put('/nota-fiscal', limiteEscrita, async (req, res) => {
+  try {
+    const nf = require('../assinatura/notaFiscal');
+    const anterior = await nf.lerConfig();
+    const v = nf.validarConfig(req.body || {}, anterior);
+    if (v.erro) return res.status(422).json({ erro: v.erro, campos: v.campos });
+    const salvo = await nf.salvarConfig(v.config);
+    await registrarAuditoria(req, { acao: 'NOTA_FISCAL_PLATAFORMA_SALVAR', alvoTipo: 'INTEGRACAO', alvoId: 'ASAAS', detalhes: salvo });
+    res.json(salvo);
+  } catch (e) { responderErro(res, e, 'nota-fiscal/salvar'); }
+});
+
 // Cadastra (ou corrige) o aviso de pagamento na conta do Asaas.
 roteador.post('/webhook', limiteEscrita, async (req, res) => {
   try {

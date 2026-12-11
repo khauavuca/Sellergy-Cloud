@@ -166,3 +166,28 @@ test('cicloDaFatura: conta anual so conta ano quando o valor e de ano', () => {
   assert.equal(cicloDaFatura(v('PREMIUM', 'MENSAL'), anual), 'MENSAL');
   assert.equal(cicloDaFatura(v('PRO', 'ANUAL'), { ...anual, cicloAssinatura: 'MENSAL' }), 'MENSAL');
 });
+
+test('nota fiscal: config e corpo do Asaas', () => {
+  const { validarConfig, corpoDaNota } = require('./notaFiscal');
+  const agora = new Date('2027-01-05T12:00:00Z');
+  const ruim = validarConfig({ ativo: true, iss: 'x' });
+  assert.deepEqual(ruim.campos.sort(), ['iss', 'servicoCodigo', 'servicoNome']);
+  const { config } = validarConfig({ ativo: true, servicoCodigo: '1.05', servicoNome: 'Licenciamento de software', iss: '2,5' }, undefined, agora);
+  assert.equal(config.iss, 2.5);
+  assert.equal(config.ativadoEm, agora.toISOString());
+  // religar mantem a data de quando ligou
+  assert.equal(validarConfig({ ...config }, config, new Date('2027-02-01')).config.ativadoEm, agora.toISOString());
+  assert.equal(validarConfig({ ativo: false }).config.ativadoEm, null);
+  const corpo = corpoDaNota(config, { cobrancaExternaId: 'pay_1', valor: 119, competencia: '2027-01' }, { plano: 'PRO', cicloAssinatura: 'MENSAL' }, agora);
+  assert.equal(corpo.payment, 'pay_1');
+  assert.equal(corpo.municipalServiceCode, '1.05');
+  assert.equal(corpo.effectiveDate, '2027-01-05');
+  assert.match(corpo.serviceDescription, /plano Pro|Pro \(mensal\), competência 2027-01/);
+  assert.deepEqual(corpo.taxes, { retainIss: false, iss: 2.5, pis: 0, cofins: 0, csll: 0, inss: 0, ir: 0 });
+});
+
+test('aviso do Asaas: lista os eventos que faltam', () => {
+  const { eventosFaltando, EVENTOS } = require('./configAsaas');
+  assert.deepEqual(eventosFaltando(EVENTOS), []);
+  assert.ok(eventosFaltando(EVENTOS.slice(0, 8)).includes('PAYMENT_CREDIT_CARD_CAPTURE_REFUSED'));
+});

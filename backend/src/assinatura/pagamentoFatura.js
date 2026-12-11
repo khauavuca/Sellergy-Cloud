@@ -38,6 +38,8 @@ async function aplicarCobranca(clienteId, pg) {
   if (estornada) await atualizarPeriodoPagoAte(clienteId);
   await recalcularStatus(clienteId);
   if (pagaAgora) await avisar(clienteId, { ...textoPagamentoConfirmado({ valor: pg.value, periodoPagoAte, reciboUrl: fatura.reciboUrl }), dados: { faturaId: fatura.id } });
+  // Nota fiscal (se ligada no CRM). Falha nao segura o pagamento: a rotina repete.
+  if (pagaAgora) await require('./notaFiscal').emitirNotaDaFatura(fatura.id).catch((e) => console.error('[assinatura/nota] pagamento', fatura.id, e?.message));
   if (estornada) {
     await avisar(clienteId, {
       titulo: 'Pagamento estornado',

@@ -120,6 +120,9 @@ model Cliente {
   bonusPendenteMeses     Int      @default(0)
   // Cupom de % que gerou a mensalidade (null = preco cheio ou negociado no CRM).
   cupomDescontoCodigo    String?
+  // Pediu pra cancelar com periodo pago sobrando: usa ate essa data e ai vira
+  // CANCELADA (rotina diaria). null = sem cancelamento marcado.
+  cancelamentoAgendadoPara DateTime?
   faturasAssinatura      FaturaAssinatura[]
   // Cobranca automatica pelo Asaas da PLATAFORMA (ver src/assinatura/asaasPlataforma.js).
   // Quando asaasAssinaturaId existe, quem gera as faturas e o Asaas (webhook);
@@ -183,6 +186,13 @@ model FaturaAssinatura {
   cupomCodigo       String?
   bonusMeses        Int           @default(0)
   bonusAplicadoEm   DateTime?
+  // Estorno automatico (arrependimento em 7 dias) que o Asaas recusou: o
+  // suporte faz pelo Asaas.
+  estornoErro       String?
+  // Nota fiscal de servico emitida pelo Asaas (quando ligada no CRM).
+  notaFiscalId      String?
+  notaFiscalStatus  String?
+  notaFiscalErro    String?
   criadoEm          DateTime      @default(now())
   atualizadoEm      DateTime      @updatedAt
 

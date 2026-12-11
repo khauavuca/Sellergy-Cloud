@@ -289,7 +289,7 @@ async function assinarPlano(clienteId, plano, { ciclo = 'MENSAL', formaPagamento
     select: {
       id: true, nome: true, email: true, telefone: true, cpfCnpj: true, plano: true, mensalidade: true,
       statusAssinatura: true, trialAte: true, asaasCustomerId: true, asaasAssinaturaId: true, cicloAssinatura: true,
-      cupomPendente: true, bonusPendenteMeses: true,
+      cupomPendente: true, bonusPendenteMeses: true, periodoPagoAte: true,
     },
   });
   if (!atual) throw Object.assign(new Error('Cliente nao encontrado.'), { code: 'P2025' });
@@ -302,7 +302,10 @@ async function assinarPlano(clienteId, plano, { ciclo = 'MENSAL', formaPagamento
   // Assinou no teste: a primeira cobranca so vence quando o teste acaba (os
   // dias gratis que sobram continuam valendo). Fora do teste: vence hoje.
   const fimTeste = atual.statusAssinatura === 'TRIAL' && atual.trialAte && new Date(atual.trialAte) > agora ? new Date(atual.trialAte) : null;
-  const vencimento = fimTeste || new Date(agora);
+  // Ainda tem periodo pago (ex.: desfez o cancelamento agendado): a proxima
+  // cobranca so vence quando ele acabar.
+  const pagoAte = atual.periodoPagoAte && new Date(atual.periodoPagoAte) > agora ? new Date(atual.periodoPagoAte) : null;
+  const vencimento = fimTeste || pagoAte || new Date(agora);
   // Mensalidade negociada (cupom de %): passa a valer ja nesta assinatura.
   if (mensalidade !== undefined) {
     await prisma.cliente.update({ where: { id: clienteId }, data: { mensalidade, ...(cupomDesconto !== undefined ? { cupomDescontoCodigo: cupomDesconto } : {}) } });
@@ -340,7 +343,7 @@ async function assinarPlano(clienteId, plano, { ciclo = 'MENSAL', formaPagamento
         plano, cicloAssinatura: ciclo, formaPagamento, cpfCnpj: documento,
         asaasCustomerId: customerId, asaasAssinaturaId: assinaturaId,
         statusAssinatura,
-        proximaCobrancaEm: null, canceladoEm: null, motivoCancelamento: null,
+        proximaCobrancaEm: null, canceladoEm: null, motivoCancelamento: null, cancelamentoAgendadoPara: null,
         cupomPendente: bonus.cupomPendente, bonusPendenteMeses: bonus.bonusPendenteMeses,
       },
       select: { id: true, plano: true, cicloAssinatura: true, statusAssinatura: true },
@@ -363,7 +366,7 @@ async function assinarPlano(clienteId, plano, { ciclo = 'MENSAL', formaPagamento
     where: { id: clienteId },
     data: {
       plano, cicloAssinatura: ciclo, formaPagamento, cpfCnpj: documento || undefined,
-      statusAssinatura, proximaCobrancaEm: vencimento, canceladoEm: null, motivoCancelamento: null,
+      statusAssinatura, proximaCobrancaEm: vencimento, canceladoEm: null, motivoCancelamento: null, cancelamentoAgendadoPara: null,
       cupomPendente: bonus.cupomPendente, bonusPendenteMeses: bonus.bonusPendenteMeses,
     },
     select: { id: true, plano: true, mensalidade: true, cicloAssinatura: true, statusAssinatura: true },
@@ -378,8 +381,35 @@ function statusAoAssinar(statusAtual) {
 }
 
 /** Cancela a assinatura. A conta fica so pra consulta; nada e apagado. */
-async function cancelarAssinatura(clienteId, { motivo = null, agora = new Date() } = {}) {
-  const c = await prisma.cliente.findUnique({ where: { id: clienteId }, select: { asaasAssinaturaId: true, statusAssinatura: true, trialAte: true, cupomPendente: true } });
+/** Prazo do direito de arrependimento (CDC art. 49): estorno integral. */
+const DIAS_ARREPENDIMENTO = 7;
+
+/**
+ * Fatura que da direito ao estorno integral: a unica paga, pelo Asaas, ha no
+ * maximo 7 dias. PURA. `pagas` = faturas PAGA da conta (ate 2 bastam).
+ */
+function faturaDeArrependimento(pagas, agora = new Date()) {
+  if (!Array.isArray(pagas) || pagas.length !== 1) return null;
+  const f = pagas[0];
+  if (!f?.cobrancaExternaId || !f.pagaEm) return null;
+  const passou = agora.getTime() - new Date(f.pagaEm).getTime();
+  return passou >= 0 && passou <= DIAS_ARREPENDIMENTO * DIA_MS ? f : null;
+}
+
+/**
+ * Cancela a assinatura. Para de cobrar na hora; o acesso:
+ * - antes do 1o pagamento, com teste sobrando: volta ao teste;
+ * - ate 7 dias do 1o pagamento: estorno integral e encerra na hora;
+ * - com periodo pago sobrando: segue ate o fim dele (cancelamentoAgendadoPara)
+ *   e a rotina diaria encerra;
+ * - sem periodo pago, ou `imediato` (CRM): encerra na hora.
+ * @returns cliente + { cancelamentoAgendadoPara, estorno: null|{ ok, valor, erro? } }
+ */
+async function cancelarAssinatura(clienteId, { motivo = null, agora = new Date(), imediato = false } = {}) {
+  const c = await prisma.cliente.findUnique({
+    where: { id: clienteId },
+    select: { asaasAssinaturaId: true, statusAssinatura: true, trialAte: true, cupomPendente: true, periodoPagoAte: true },
+  });
   if (!c) throw Object.assign(new Error('Cliente nao encontrado.'), { code: 'P2025' });
   // Cupom de meses gratis que ainda nao virou acesso: volta pra conta poder usar.
   if (c.cupomPendente) {
@@ -407,16 +437,95 @@ async function cancelarAssinatura(clienteId, { motivo = null, agora = new Date()
     });
     return cliente;
   }
+  const motivoCurto = motivo ? String(motivo).slice(0, 300) : null;
+
+  // Arrependimento: estorno integral pelo Asaas. Se o Asaas recusar (boleto,
+  // por exemplo), fica anotado na fatura pro suporte fazer.
+  let estorno = null;
+  if (!imediato) {
+    const pagas = await prisma.faturaAssinatura.findMany({
+      where: { clienteId, status: 'PAGA' }, orderBy: { pagaEm: 'asc' }, take: 2,
+      select: { id: true, valor: true, pagaEm: true, cobrancaExternaId: true },
+    });
+    const f = faturaDeArrependimento(pagas, agora);
+    if (f) {
+      try {
+        await asaas.estornarCobranca(f.cobrancaExternaId, { descricao: 'Cancelamento em até 7 dias (direito de arrependimento)' });
+        estorno = { ok: true, valor: f.valor };
+      } catch (e) {
+        estorno = { ok: false, valor: f.valor, erro: e?.message || 'Asaas recusou o estorno.' };
+        await prisma.faturaAssinatura.update({ where: { id: f.id }, data: { estornoErro: String(estorno.erro).slice(0, 300) } });
+      }
+    }
+  }
+
+  const pagoAte = c.periodoPagoAte && new Date(c.periodoPagoAte) > agora ? new Date(c.periodoPagoAte) : null;
+  if (!imediato && pagoAte && !estorno?.ok) {
+    const cliente = await prisma.cliente.update({
+      where: { id: clienteId },
+      data: { asaasAssinaturaId: null, proximaCobrancaEm: null, canceladoEm: agora, motivoCancelamento: motivoCurto, cancelamentoAgendadoPara: pagoAte },
+      select: { id: true, statusAssinatura: true, canceladoEm: true, cancelamentoAgendadoPara: true },
+    });
+    await recalcularStatus(clienteId, agora);
+    await avisar(clienteId, {
+      titulo: 'Cancelamento agendado',
+      mensagem: estorno
+        ? `Não conseguimos devolver o pagamento de ${brlTexto(estorno.valor)} automaticamente. Nossa equipe vai fazer o estorno e avisar você. Nada mais será cobrado.`
+        : `Nada mais será cobrado. Você continua usando o plano até ${dataBr(pagoAte)}; depois a conta fica só para consulta e exportação por 60 dias. Mudou de ideia? Em Meu plano, clique em Manter assinatura.`,
+    });
+    return { ...cliente, estorno };
+  }
+
   const cliente = await prisma.cliente.update({
     where: { id: clienteId },
-    data: { statusAssinatura: 'CANCELADA', asaasAssinaturaId: null, proximaCobrancaEm: null, canceladoEm: agora, motivoCancelamento: motivo ? String(motivo).slice(0, 300) : null },
-    select: { id: true, statusAssinatura: true, canceladoEm: true },
+    data: { statusAssinatura: 'CANCELADA', asaasAssinaturaId: null, proximaCobrancaEm: null, canceladoEm: agora, motivoCancelamento: motivoCurto, cancelamentoAgendadoPara: null },
+    select: { id: true, statusAssinatura: true, canceladoEm: true, cancelamentoAgendadoPara: true },
   });
-  await avisar(clienteId, {
-    titulo: 'Assinatura cancelada',
-    mensagem: 'Sua conta fica disponível só para consulta e exportação por 60 dias. Para voltar, é só escolher um plano.',
+  await avisar(clienteId, estorno?.ok
+    ? {
+      titulo: 'Assinatura cancelada e pagamento devolvido',
+      mensagem: `Estornamos ${brlTexto(estorno.valor)}. O dinheiro volta pelo mesmo meio de pagamento (no cartão, pode aparecer só na fatura seguinte). A conta fica disponível só para consulta e exportação por 60 dias.`,
+    }
+    : {
+      titulo: 'Assinatura cancelada',
+      mensagem: 'Sua conta fica disponível só para consulta e exportação por 60 dias. Para voltar, é só escolher um plano.',
+    });
+  return { ...cliente, estorno };
+}
+
+function brlTexto(v) {
+  return `R$ ${Number(v || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+}
+
+/** Desfaz o cancelamento agendado: volta a cobrar no fim do periodo pago. */
+async function manterAssinatura(clienteId, { agora = new Date() } = {}) {
+  const c = await prisma.cliente.findUnique({
+    where: { id: clienteId },
+    select: { plano: true, cicloAssinatura: true, formaPagamento: true, cancelamentoAgendadoPara: true },
   });
-  return cliente;
+  if (!c) throw Object.assign(new Error('Cliente nao encontrado.'), { code: 'P2025' });
+  if (!c.cancelamentoAgendadoPara || new Date(c.cancelamentoAgendadoPara) <= agora) {
+    throw Object.assign(new Error('Não há cancelamento agendado.'), { code: 'SEM_CANCELAMENTO' });
+  }
+  const r = await assinarPlano(clienteId, c.plano, { ciclo: c.cicloAssinatura || 'MENSAL', formaPagamento: c.formaPagamento || 'UNDEFINED', agora });
+  await avisar(clienteId, { titulo: 'Assinatura mantida', mensagem: 'Cancelamento desfeito. A próxima cobrança vence quando o período pago acabar.', whatsapp: false });
+  return r;
+}
+
+/** Rotina: quem pediu pra cancelar e o periodo pago acabou vira CANCELADA. */
+async function encerrarCancelamentosAgendados(agora = new Date()) {
+  const lista = await prisma.cliente.findMany({
+    where: { cancelamentoAgendadoPara: { lte: agora }, statusAssinatura: { not: 'CANCELADA' } },
+    select: { id: true }, take: 200,
+  });
+  for (const c of lista) {
+    await prisma.cliente.update({ where: { id: c.id }, data: { statusAssinatura: 'CANCELADA', cancelamentoAgendadoPara: null } });
+    await avisar(c.id, {
+      titulo: 'Assinatura encerrada',
+      mensagem: 'O período pago terminou. A conta fica disponível só para consulta e exportação por 60 dias. Para voltar, é só escolher um plano.',
+    });
+  }
+  return lista.length;
 }
 
 // ---------- cupom com prazo ----------
@@ -612,7 +721,7 @@ async function rodarRegua(agora = new Date()) {
 
 /** Rotina diaria. Devolve um resumo pra log. */
 async function processarAssinaturas(agora = new Date()) {
-  const resumo = { faturasGeradas: 0, faturasVencidas: 0, statusAlterados: 0, avisosTrial: 0, avisosRegua: 0, descontosEncerrados: 0, bonusAplicados: 0 };
+  const resumo = { faturasGeradas: 0, faturasVencidas: 0, statusAlterados: 0, avisosTrial: 0, avisosRegua: 0, descontosEncerrados: 0, bonusAplicados: 0, cancelamentosEncerrados: 0, notasEmitidas: 0 };
 
   // 1. Faturas a gerar (so modo manual: no automatico quem gera e o Asaas).
   const limite = new Date(agora.getTime() + DIAS_ANTES_PARA_FATURAR * DIA_MS);
@@ -643,6 +752,13 @@ async function processarAssinaturas(agora = new Date()) {
   resumo.descontosEncerrados = await reverterDescontosVencidos(agora);
   // 3c. Mes gratis do cupom anual que nao chegou ao Asaas.
   resumo.bonusAplicados = await aplicarBonusPendentes(agora);
+  // 3d. Cancelamento agendado cujo periodo pago acabou.
+  resumo.cancelamentosEncerrados = await encerrarCancelamentosAgendados(agora);
+  // 3e. Nota fiscal das faturas pagas (quando ligada no CRM).
+  resumo.notasEmitidas = await require('./notaFiscal').emitirNotasPendentes(agora).catch((e) => {
+    console.error('[assinatura/nota] rotina', e?.message);
+    return 0;
+  });
 
   // 4a. Regua de cobranca.
   resumo.avisosRegua = await rodarRegua(agora);
@@ -710,6 +826,10 @@ module.exports = {
   periodoDaFatura,
   registrarPeriodoPago,
   aplicarBonusNoAsaas,
+  faturaDeArrependimento,
+  manterAssinatura,
+  encerrarCancelamentosAgendados,
+  DIAS_ARREPENDIMENTO,
   cicloDaFatura,
   aplicarBonusPendentes,
   bonusAoAssinar,

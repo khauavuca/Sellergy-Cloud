@@ -28,6 +28,11 @@ const nomePlano = (codigo, planos) => planos.find((p) => p.codigo === codigo)?.n
 const emAberto = (c) => (c.faturasAssinatura || []).reduce((t, f) => t + Number(f.valor || 0), 0);
 const temVencida = (c) => (c.faturasAssinatura || []).some((f) => f.status === 'VENCIDA');
 
+const ROTULO_NOTA = {
+  EMITINDO: 'enviando', SCHEDULED: 'agendada', SYNCHRONIZED: 'na prefeitura', AUTHORIZED: 'emitida',
+  PROCESSING_CANCELLATION: 'cancelando', CANCELED: 'cancelada', CANCELLATION_DENIED: 'cancelamento negado', ERROR: 'erro',
+};
+
 function marco(c) {
   if (c.statusAssinatura === 'TRIAL') {
     const dias = c.situacao?.diasRestantesTrial;
@@ -39,6 +44,7 @@ function marco(c) {
     const bonus = c.bonusPendenteMeses > 0 ? ` + ${c.bonusPendenteMeses} ${c.bonusPendenteMeses === 1 ? 'mês grátis' : 'meses grátis'}` : '';
     return { rotulo: '1ª cobrança', valor: primeira ? dataCurta(primeira.vencimento) : '—', extra: primeira ? `${brl(primeira.valor)}${bonus}` : null };
   }
+  if (c.cancelamentoAgendadoPara) return { rotulo: 'Encerra em', valor: dataCurta(c.cancelamentoAgendadoPara), extra: 'cancelamento pedido' };
   if (c.periodoPagoAte) return { rotulo: 'Pago até', valor: dataCurta(c.periodoPagoAte) };
   return { rotulo: 'Próxima cobrança', valor: dataCurta(c.proximaCobrancaEm) };
 }
@@ -169,7 +175,14 @@ function PainelCliente({ cliente, planos, onFechar, onMudou }) {
                         {f.bonusMeses > 0 ? ` · inclui ${f.bonusMeses} ${f.bonusMeses === 1 ? 'mês grátis' : 'meses grátis'}${f.cupomCodigo ? ` (cupom ${f.cupomCodigo})` : ''}` : ''}
                         {f.bonusMeses > 0 && !f.bonusAplicadoEm ? ' · renovação ainda não ajustada no Asaas (tenta de novo na rotina)' : ''}
                         {f.formaPagamento ? ` · ${FORMA_PAGAMENTO[f.formaPagamento] || f.formaPagamento}` : ''}
+                        {f.notaFiscalStatus ? ` · nota fiscal: ${ROTULO_NOTA[f.notaFiscalStatus] || f.notaFiscalStatus}` : ''}
                       </p>
+                      {(f.estornoErro || f.notaFiscalErro) && (
+                        <p className="text-xs text-[var(--danger-text)]">
+                          {f.estornoErro ? `Estorno automático recusado pelo Asaas (${f.estornoErro}): faça o estorno pelo Asaas. ` : ''}
+                          {f.notaFiscalErro ? `Nota fiscal com erro: ${f.notaFiscalErro}` : ''}
+                        </p>
+                      )}
                     </div>
                     <Badge variant={sf.variante} size="sm">{sf.rotulo}</Badge>
                     {f.reciboUrl && (

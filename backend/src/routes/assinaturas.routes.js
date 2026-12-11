@@ -39,7 +39,7 @@ roteador.get('/', requerPapelAdmin('clientes.ver'), async (req, res) => {
       select: {
         id: true, nome: true, email: true, telefone: true, segmento: true, plano: true, mensalidade: true, statusAssinatura: true,
         trialAte: true, proximaCobrancaEm: true, criadoEm: true, cicloAssinatura: true, formaPagamento: true,
-        canceladoEm: true, motivoCancelamento: true, asaasAssinaturaId: true, periodoPagoAte: true, cupomPendente: true, bonusPendenteMeses: true,
+        canceladoEm: true, motivoCancelamento: true, asaasAssinaturaId: true, periodoPagoAte: true, cupomPendente: true, bonusPendenteMeses: true, cancelamentoAgendadoPara: true,
         faturasAssinatura: {
           where: { status: { in: ['ABERTA', 'VENCIDA'] } },
           select: { id: true, competencia: true, valor: true, vencimento: true, status: true },
@@ -115,7 +115,7 @@ roteador.get('/:clienteId/faturas', requerPapelAdmin('clientes.ver'), async (req
   try {
     const faturas = await prisma.faturaAssinatura.findMany({
       where: { clienteId: req.params.clienteId }, orderBy: { vencimento: 'desc' }, take: 36,
-      select: { id: true, competencia: true, valor: true, vencimento: true, status: true, linkPagamento: true, formaPagamento: true, pagaEm: true, periodoInicio: true, periodoFim: true, reciboUrl: true, bonusMeses: true, cupomCodigo: true, bonusAplicadoEm: true },
+      select: { id: true, competencia: true, valor: true, vencimento: true, status: true, linkPagamento: true, formaPagamento: true, pagaEm: true, periodoInicio: true, periodoFim: true, reciboUrl: true, bonusMeses: true, cupomCodigo: true, bonusAplicadoEm: true, estornoErro: true, notaFiscalStatus: true, notaFiscalErro: true },
     });
     res.json(faturas);
   } catch (e) {
@@ -143,7 +143,8 @@ roteador.post('/:clienteId/estender-teste', requerPapelAdmin('cobranca.estenderT
 roteador.post('/:clienteId/cancelar', requerPapelAdmin('conta.cancelar'), async (req, res) => {
   try {
     const motivo = typeof req.body?.motivo === 'string' ? req.body.motivo.trim().slice(0, 500) || null : null;
-    const cliente = await cancelarAssinatura(req.params.clienteId, { motivo });
+    // Pelo CRM encerra na hora (sem estorno automatico): o estorno, se houver, e pelo Asaas.
+    const cliente = await cancelarAssinatura(req.params.clienteId, { motivo, imediato: true });
     await registrarAuditoria(req, { acao: 'ASSINATURA_CANCELAR', alvoTipo: 'CLIENTE', alvoId: req.params.clienteId, detalhes: { motivo } });
     res.json(cliente);
   } catch (e) {

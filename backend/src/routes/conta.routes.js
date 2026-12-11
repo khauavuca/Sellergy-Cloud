@@ -22,7 +22,7 @@ const { limiteDo } = require('../planos/recursos');
 const { contarNotasDoMes } = require('../fiscal/limiteNotas');
 const rateLimit = require('express-rate-limit');
 const { lerCupons, validarCupomParaAssinatura, reservarCupom, liberarCupom, mensalidadeComCupom, cupomPublico, ciclosDoCupom } = require('../admin/planos');
-const { assinarPlano, cancelarAssinatura } = require('../assinatura/cobranca');
+const { assinarPlano, cancelarAssinatura, manterAssinatura, faturaDeArrependimento, DIAS_ARREPENDIMENTO } = require('../assinatura/cobranca');
 const { validarDocumento } = require('../utils/validacaoFiscal');
 const asaasPlataforma = require('../assinatura/asaasPlataforma');
 
@@ -119,10 +119,16 @@ roteador.get('/resumo', async (req, res) => {
         nome: true, segmento: true, plano: true, statusAssinatura: true, trialAte: true,
         slugPublico: true, caixaAutomatico: true, configLembrete: true,
         cicloAssinatura: true, formaPagamento: true, canceladoEm: true, cpfCnpj: true, asaasAssinaturaId: true,
-        periodoPagoAte: true, cupomPendente: true, bonusPendenteMeses: true,
+        periodoPagoAte: true, cupomPendente: true, bonusPendenteMeses: true, cancelamentoAgendadoPara: true,
       },
     });
     if (!cliente) return res.status(404).json({ erro: 'Cliente nao encontrado.' });
+    // Cancelar ainda devolve o dinheiro? (ate 7 dias do 1o pagamento)
+    const pagas = await prisma.faturaAssinatura.findMany({
+      where: { clienteId, status: 'PAGA' }, orderBy: { pagaEm: 'asc' }, take: 2,
+      select: { valor: true, pagaEm: true, cobrancaExternaId: true },
+    });
+    const arrependimento = faturaDeArrependimento(pagas);
 
     const situacao = situacaoAssinatura(cliente);
     const plano = planosPublicos().find((p) => p.codigo === situacao.planoEfetivo);
@@ -142,6 +148,11 @@ roteador.get('/resumo', async (req, res) => {
         formaPagamento: cliente.formaPagamento,
         canceladoEm: cliente.canceladoEm,
         periodoPagoAte: cliente.periodoPagoAte,
+        cancelamentoAgendadoPara: cliente.cancelamentoAgendadoPara,
+        // Ate 7 dias do 1o pagamento: cancelar devolve tudo (CDC art. 49).
+        estornoSeCancelar: arrependimento
+          ? { valor: arrependimento.valor, ate: new Date(new Date(arrependimento.pagaEm).getTime() + DIAS_ARREPENDIMENTO * 24 * 60 * 60 * 1000) }
+          : null,
         // Cupom de meses gratis esperando o 1o pagamento (so anual).
         bonusPendente: cliente.bonusPendenteMeses > 0 ? { cupom: cliente.cupomPendente, meses: cliente.bonusPendenteMeses } : null,
         temDocumento: Boolean(cliente.cpfCnpj),
@@ -353,10 +364,29 @@ roteador.post('/cancelar', limitadorCancelar, async (req, res) => {
     if (req.usuario.perfil !== 'CLIENT') return res.status(403).json({ erro: 'Só o dono da conta pode cancelar.' });
     const motivo = typeof req.body?.motivo === 'string' ? req.body.motivo.trim().slice(0, 300) : null;
     const cliente = await cancelarAssinatura(req.usuario.clienteId, { motivo });
-    res.json(cliente);
+    if (cliente.estorno && !cliente.estorno.ok) console.error('[conta/cancelar] estorno recusado', req.usuario.clienteId, cliente.estorno.erro);
+    // O erro do Asaas fica so no CRM.
+    res.json({ ...cliente, estorno: cliente.estorno ? { ok: cliente.estorno.ok, valor: cliente.estorno.valor } : null });
   } catch (e) {
     console.error('[conta/cancelar]', e?.message);
     res.status(500).json({ erro: 'Erro ao cancelar a assinatura.' });
+  }
+});
+
+// Desfaz o cancelamento agendado: volta a cobrar no fim do periodo pago.
+roteador.post('/manter', limitadorCancelar, async (req, res) => {
+  try {
+    if (req.usuario.perfil !== 'CLIENT') return res.status(403).json({ erro: 'Só o dono da conta pode mudar a assinatura.' });
+    const r = await manterAssinatura(req.usuario.clienteId);
+    res.json({ ok: true, statusAssinatura: r.cliente?.statusAssinatura, primeiraCobranca: r.primeiraCobranca || null });
+  } catch (e) {
+    if (e.code === 'SEM_CANCELAMENTO') return res.status(409).json({ erro: 'Não há cancelamento agendado nesta conta.' });
+    if (e.status) {
+      console.error('[conta/manter] asaas', e.status, e.message);
+      return res.status(502).json({ erro: 'O sistema de pagamento não respondeu. Tente de novo em alguns minutos.' });
+    }
+    console.error('[conta/manter]', e?.message);
+    res.status(500).json({ erro: 'Erro ao manter a assinatura.' });
   }
 });
 
@@ -404,6 +434,22 @@ roteador.get('/faturas/:id/recibo', requerPapelPrivilegiado, limitadorPagamento,
   }
 });
 
+// PDF da nota fiscal da fatura (quando a plataforma emite pelo Asaas).
+roteador.get('/faturas/:id/nota', requerPapelPrivilegiado, limitadorPagamento, async (req, res) => {
+  try {
+    const clienteId = clienteIdDe(req);
+    if (!clienteId) return res.status(400).json({ erro: 'clienteId obrigatorio.' });
+    const r = await require('../assinatura/notaFiscal').notaDaFatura(clienteId, String(req.params.id));
+    if (!r.url) return res.status(409).json({ erro: r.mensagem, codigo: 'NOTA_PENDENTE', status: r.status });
+    res.json({ url: r.url });
+  } catch (e) {
+    if (e.code === 'P2025') return res.status(404).json({ erro: e.message });
+    if (e.code === 'NOTA_INDISPONIVEL') return res.status(404).json({ erro: e.message, codigo: e.code });
+    console.error('[conta/nota]', e?.status, e?.message);
+    res.status(503).json({ erro: 'Não conseguimos buscar a nota agora. Tente de novo em alguns minutos.' });
+  }
+});
+
 roteador.get('/faturas', requerPapelPrivilegiado, async (req, res) => {
   try {
     const clienteId = clienteIdDe(req);
@@ -415,10 +461,16 @@ roteador.get('/faturas', requerPapelPrivilegiado, async (req, res) => {
       select: {
         id: true, competencia: true, valor: true, vencimento: true, status: true, linkPagamento: true, pagaEm: true, formaPagamento: true,
         periodoInicio: true, periodoFim: true, cobrancaExternaId: true, bonusMeses: true, cupomCodigo: true,
+        notaFiscalId: true, notaFiscalStatus: true,
       },
     });
     // temRecibo: so faturas pagas pelo Asaas (baixa manual nao tem comprovante).
-    res.json(faturas.map(({ cobrancaExternaId, ...f }) => ({ ...f, temRecibo: f.status === 'PAGA' && Boolean(cobrancaExternaId) })));
+    // temNota: nota agendada ou autorizada (o PDF e consultado ao clicar).
+    res.json(faturas.map(({ cobrancaExternaId, notaFiscalId, notaFiscalStatus, ...f }) => ({
+      ...f,
+      temRecibo: f.status === 'PAGA' && Boolean(cobrancaExternaId),
+      temNota: Boolean(notaFiscalId) && !['ERROR', 'CANCELED'].includes(notaFiscalStatus),
+    })));
   } catch (e) {
     console.error('[conta/faturas]', e);
     res.status(500).json({ erro: 'Erro ao listar faturas.' });

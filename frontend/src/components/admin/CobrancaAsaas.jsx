@@ -229,6 +229,12 @@ export default function CobrancaAsaas() {
               <p className="m-0 mb-3 text-[13px] text-[var(--text-secondary)] leading-relaxed">
                 É por aqui que o Asaas conta ao Sellergy que um cliente pagou. Sem isso a assinatura não ativa sozinha.
               </p>
+              {avisoOk && w?.eventosFaltando?.length > 0 && (
+                <p role="alert" className="m-0 mb-3 text-[13px] text-[var(--warning-text)] bg-[var(--warning-soft)] rounded-lg px-3 py-2">
+                  O aviso cadastrado não manda {w.eventosFaltando.length === 1 ? '1 evento novo' : `${w.eventosFaltando.length} eventos novos`} (cartão recusado e contestação).
+                  Clique em <strong>Cadastrar de novo</strong> para atualizar.
+                </p>
+              )}
               <dl className="m-0 mb-3">
                 <Dado rotulo="Último aviso">{w?.ultimoEm ? haQuanto(w.ultimoEm) : 'Nunca recebido'}</Dado>
                 <Dado rotulo="Hoje">{w?.hoje ?? 0} recebido(s)</Dado>

@@ -19,6 +19,9 @@ import {
 
 function proximoPasso(a, faturas) {
   const pendente = faturas.find((f) => f.status === 'VENCIDA') || faturas.find((f) => f.status === 'ABERTA');
+  if (a.cancelamentoAgendadoPara) {
+    return `Cancelamento agendado: nada mais será cobrado e você usa o plano até ${dataCurta(a.cancelamentoAgendadoPara)}. Depois, a conta fica só para consulta e exportação por 60 dias. Mudou de ideia? Clique em Manter assinatura.`;
+  }
   switch (a.aviso || a.status) {
     case 'TRIAL_VENCIDO':
       return 'Seu teste terminou. Escolha um plano para voltar a registrar vendas e agendamentos. Nada foi apagado.';
@@ -132,8 +135,11 @@ export default function PlanoPage() {
 
   const cancelar = async (motivo) => {
     try {
-      await api.post('/conta/cancelar', { motivo: motivo || undefined });
-      toast.success('Assinatura cancelada. Seus dados continuam disponíveis para consulta.');
+      const { data } = await api.post('/conta/cancelar', { motivo: motivo || undefined });
+      if (data?.estorno?.ok) toast.success(`Assinatura cancelada. Estornamos ${brl(data.estorno.valor)}.`);
+      else if (data?.estorno) toast.success('Cancelamento agendado. Não conseguimos devolver o pagamento automaticamente: nossa equipe vai fazer o estorno.');
+      else if (data?.cancelamentoAgendadoPara) toast.success(`Cancelamento agendado. Você usa o plano até ${dataCurta(data.cancelamentoAgendadoPara)}.`);
+      else toast.success('Assinatura cancelada. Seus dados continuam disponíveis para consulta.');
       recarregar();
       carregarFaturas();
       return true;
@@ -145,7 +151,32 @@ export default function PlanoPage() {
 
   const status = a ? STATUS_ASSINATURA[a.status] || { rotulo: a.status, variante: 'neutral' } : null;
   const podeTrocar = Boolean(ehDono && a && ['TRIAL', 'AGUARDANDO_PAGAMENTO', 'ATIVA', 'ATRASADA', 'CANCELADA'].includes(a.status));
-  const podeCancelar = Boolean(ehDono && a && ['TRIAL', 'AGUARDANDO_PAGAMENTO', 'ATIVA', 'ATRASADA'].includes(a.status));
+  const agendado = Boolean(a?.cancelamentoAgendadoPara);
+  const podeCancelar = Boolean(ehDono && a && !agendado && ['TRIAL', 'AGUARDANDO_PAGAMENTO', 'ATIVA', 'ATRASADA'].includes(a.status));
+  const [mantendo, setMantendo] = useState(false);
+  const manter = async () => {
+    setMantendo(true);
+    try {
+      await api.post('/conta/manter');
+      toast.success('Assinatura mantida. A próxima cobrança vence quando o período pago acabar.');
+      recarregar();
+      carregarFaturas();
+    } catch (e) {
+      toast.error(e.response?.data?.erro || 'Não foi possível manter a assinatura agora.');
+    } finally {
+      setMantendo(false);
+    }
+  };
+  // Texto do que acontece ao cancelar (estorno, periodo pago ou na hora).
+  const pagoAteFuturo = a?.periodoPagoAte && new Date(a.periodoPagoAte) > new Date() ? a.periodoPagoAte : null;
+  let efeitoCancelar = 'Depois de cancelar, a conta fica só para consulta e exportação por 60 dias.';
+  if (a?.status === 'TRIAL' || (a?.status === 'AGUARDANDO_PAGAMENTO' && a?.trialAte && new Date(a.trialAte) > new Date())) {
+    efeitoCancelar = 'Nada foi cobrado. O teste grátis continua até o fim; depois, a conta fica só para consulta e exportação por 60 dias.';
+  } else if (a?.estornoSeCancelar) {
+    efeitoCancelar = `Você está nos 7 dias do primeiro pagamento: devolvemos ${brl(a.estornoSeCancelar.valor)} e a conta fica só para consulta e exportação por 60 dias.`;
+  } else if (pagoAteFuturo) {
+    efeitoCancelar = `Nada mais será cobrado e você continua usando o plano até ${dataCurta(pagoAteFuturo)}. Depois, a conta fica só para consulta e exportação por 60 dias.`;
+  }
   const rotuloEscolher = a && (a.status === 'TRIAL' || a.status === 'CANCELADA') ? 'Escolher plano' : 'Trocar plano';
 
   useAcaoTopo(
@@ -168,19 +199,19 @@ export default function PlanoPage() {
   const [pagando, setPagando] = useState(null);
   const [buscandoRecibo, setBuscandoRecibo] = useState(null);
 
-  // O recibo e o comprovante do Asaas. A aba abre no clique (senao o
-  // navegador bloqueia) e recebe o endereco quando a API responde.
-  const abrirRecibo = async (f) => {
+  // Recibo (comprovante do Asaas) e nota fiscal. A aba abre no clique (senao
+  // o navegador bloqueia) e recebe o endereco quando a API responde.
+  const abrirDocumento = async (f, tipo) => {
     const aba = window.open('', '_blank');
     if (aba) aba.opener = null;
-    setBuscandoRecibo(f.id);
+    setBuscandoRecibo(`${tipo}-${f.id}`);
     try {
-      const r = await api.get(`/conta/faturas/${f.id}/recibo`);
+      const r = await api.get(`/conta/faturas/${f.id}/${tipo}`);
       if (aba) aba.location.assign(r.data.url);
       else window.location.assign(r.data.url);
     } catch (e) {
       aba?.close();
-      toast.error(e.response?.data?.erro || 'Não foi possível abrir o recibo.');
+      toast.error(e.response?.data?.erro || (tipo === 'nota' ? 'Não foi possível abrir a nota fiscal.' : 'Não foi possível abrir o recibo.'));
     } finally {
       setBuscandoRecibo(null);
     }
@@ -241,7 +272,8 @@ export default function PlanoPage() {
             valor={`${a.bonusPendente.cupom}: ${a.bonusPendente.meses} ${a.bonusPendente.meses === 1 ? 'mês grátis' : 'meses grátis'} depois do 1º pagamento`}
           />
         )}
-        {a.canceladoEm && <LinhaInfo rotulo="Cancelada em" valor={dataCurta(a.canceladoEm)} />}
+        {a.canceladoEm && <LinhaInfo rotulo={agendado ? 'Cancelamento pedido em' : 'Cancelada em'} valor={dataCurta(a.canceladoEm)} />}
+        {agendado && <LinhaInfo rotulo="Usa o plano até" valor={dataCurta(a.cancelamentoAgendadoPara)} forte />}
         {proxima && <LinhaInfo rotulo={['TRIAL', 'AGUARDANDO_PAGAMENTO'].includes(a.status) ? 'Primeira cobrança' : 'Próxima cobrança'} valor={dataCurta(proxima.vencimento)} />}
         {proxima
           ? <LinhaInfo rotulo="Valor" valor={brl(proxima.valor)} forte />
@@ -268,7 +300,16 @@ export default function PlanoPage() {
 
       <section aria-label="Cancelamento" className="rounded-[10px] border border-[var(--border-main)] bg-[var(--bg-card)] p-4 flex flex-col gap-2 text-[13px] text-[var(--text-secondary)]">
         <strong className="text-sm text-[var(--text-main)]">Só o dono troca ou cancela o plano</strong>
-        <span>Cancelando, a conta fica só para consulta e exportação por 60 dias. Nada é apagado.</span>
+        {agendado ? (
+          <span>Cancelamento agendado: você usa o plano até {dataCurta(a.cancelamentoAgendadoPara)} e nada mais é cobrado.</span>
+        ) : (
+          <span>Cancelando, nada mais é cobrado; você usa o que já pagou até o fim. Nos 7 dias depois do primeiro pagamento, devolvemos tudo. Nada é apagado.</span>
+        )}
+        {agendado && ehDono && (
+          <Button size="sm" icon={RefreshCw} className="self-start mt-1" loading={mantendo} onClick={manter}>
+            Manter assinatura
+          </Button>
+        )}
         {podeCancelar && (
           <Button variant="secondary" size="sm" icon={XCircle} className="self-start mt-1" onClick={() => setConfirmarCancelar(true)}>
             Cancelar assinatura
@@ -438,11 +479,21 @@ export default function PlanoPage() {
                               Pagar
                               <span className="sr-only">fatura de {competencia(f.competencia)}</span>
                             </button>
-                          ) : f.temRecibo ? (
-                            <Button variant="secondary" size="sm" onClick={() => abrirRecibo(f)} loading={buscandoRecibo === f.id}>
-                              Recibo
-                              <span className="sr-only">da fatura de {competencia(f.competencia)} (abre em nova aba)</span>
-                            </Button>
+                          ) : f.temRecibo || f.temNota ? (
+                            <span className="inline-flex flex-wrap gap-1.5">
+                              {f.temRecibo && (
+                                <Button variant="secondary" size="sm" onClick={() => abrirDocumento(f, 'recibo')} loading={buscandoRecibo === `recibo-${f.id}`}>
+                                  Recibo
+                                  <span className="sr-only">da fatura de {competencia(f.competencia)} (abre em nova aba)</span>
+                                </Button>
+                              )}
+                              {f.temNota && (
+                                <Button variant="secondary" size="sm" onClick={() => abrirDocumento(f, 'nota')} loading={buscandoRecibo === `nota-${f.id}`}>
+                                  Nota fiscal
+                                  <span className="sr-only">da fatura de {competencia(f.competencia)} (abre em nova aba)</span>
+                                </Button>
+                              )}
+                            </span>
                           ) : (
                             <span className="text-xs text-[var(--text-muted)]">—</span>
                           )}
@@ -472,8 +523,8 @@ export default function PlanoPage() {
         rotuloMotivo="Conte o motivo para a gente melhorar"
         onConfirmar={cancelar}
       >
-        <p>Nada é apagado. Depois de cancelar, a conta fica só para consulta e exportação por 60 dias.</p>
-        <p>Nesse período você não registra vendas nem agendamentos. Para voltar, é só escolher um plano.</p>
+        <p>Nada é apagado. {efeitoCancelar}</p>
+        <p>Só para consulta, você não registra vendas nem agendamentos. Para voltar, é só escolher um plano.</p>
       </ConfirmarAcao>
     </Pagina>
   );

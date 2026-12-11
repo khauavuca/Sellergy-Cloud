@@ -155,6 +155,20 @@ async function atualizarVencimentoCobranca(pagamentoId, data) {
   await chamar(`/payments/${pagamentoId}`, { metodo: 'POST', corpo: { dueDate: dataIso(data) } });
 }
 
+/** Estorno integral da cobranca (Pix e cartao; boleto o Asaas pode recusar). */
+async function estornarCobranca(pagamentoId, { descricao } = {}) {
+  return chamar(`/payments/${pagamentoId}/refund`, { metodo: 'POST', corpo: { description: descricao || undefined } });
+}
+
+/** Agenda a nota fiscal de servico da cobranca (exige o cadastro na prefeitura no Asaas). */
+async function emitirNotaFiscal(corpo) {
+  return chamar('/invoices', { metodo: 'POST', corpo });
+}
+
+async function consultarNotaFiscal(notaId) {
+  return chamar(`/invoices/${notaId}`);
+}
+
 async function cancelarAssinatura(assinaturaId) {
   await chamar(`/subscriptions/${assinaturaId}`, { metodo: 'DELETE' });
 }
@@ -192,6 +206,9 @@ module.exports = {
   criarAssinatura,
   atualizarAssinatura,
   atualizarProximoVencimento,
+  estornarCobranca,
+  emitirNotaFiscal,
+  consultarNotaFiscal,
   atualizarVencimentoCobranca,
   cancelarAssinatura,
   cobrancasDaAssinatura,

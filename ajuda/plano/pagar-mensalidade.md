@@ -48,6 +48,12 @@ Em **Meu plano**, na lista de **Faturas**, a fatura paga tem o botão **Recibo**
 
 </Pergunta>
 
+<Pergunta titulo="Onde pego a nota fiscal da mensalidade?">
+
+Em **Meu plano**, na lista de **Faturas**, a fatura paga tem o botão **Nota fiscal**. A prefeitura pode levar algumas horas para emitir: se aparecer que a nota ainda está sendo emitida, tente de novo mais tarde.
+
+</Pergunta>
+
 <Pergunta titulo="Até quando meu plano está pago?">
 
 Veja **Pago até** no **Resumo da assinatura**, em **Meu plano**. Cada fatura paga cobre um mês (plano mensal) ou um ano (plano anual) a partir do vencimento dela. Pagar antes do vencimento não encurta o período.

@@ -27,6 +27,8 @@ const BASE = { producao: 'https://api.asaas.com/v3', sandbox: 'https://api-sandb
 const EVENTOS = [
   'PAYMENT_CREATED', 'PAYMENT_UPDATED', 'PAYMENT_CONFIRMED', 'PAYMENT_RECEIVED',
   'PAYMENT_OVERDUE', 'PAYMENT_DELETED', 'PAYMENT_REFUNDED', 'PAYMENT_RESTORED',
+  // Cartao recusado e contestacao (ver webhookAsaas.js).
+  'PAYMENT_CREDIT_CARD_CAPTURE_REFUSED', 'PAYMENT_REPROVED_BY_RISK_ANALYSIS', 'PAYMENT_CHARGEBACK_REQUESTED',
 ];
 const NOME_WEBHOOK = 'Sellergy - mensalidade dos planos';
 const INTERVALO_MS = 60_000;
@@ -96,6 +98,12 @@ function contaDoAsaas(info) {
 function acharWebhook(lista, url) {
   const alvo = String(url || '').replace(/\/$/, '');
   return (lista || []).find((w) => String(w?.url || '').split('?')[0].replace(/\/$/, '') === alvo) || null;
+}
+
+/** Eventos nossos que o aviso cadastrado nao tem. PURA. */
+function eventosFaltando(eventos) {
+  const tem = new Set(Array.isArray(eventos) ? eventos : []);
+  return EVENTOS.filter((e) => !tem.has(e));
 }
 
 /** Corpo do aviso de pagamento que cadastramos no Asaas. PURA. */
@@ -359,6 +367,8 @@ async function situacao(baseApi) {
       hoje,
       cadastrado: null,
       ativo: null,
+      // Eventos que o aviso cadastrado no Asaas ainda nao manda (cadastrar de novo corrige).
+      eventosFaltando: null,
     },
   };
   if (!cred) return base;
@@ -380,6 +390,7 @@ async function situacao(baseApi) {
     const w = acharWebhook(lista.value.data, url);
     base.webhook.cadastrado = Boolean(w);
     base.webhook.ativo = w ? Boolean(w.enabled) && !w.interrupted : false;
+    base.webhook.eventosFaltando = w ? eventosFaltando(w.events) : null;
   }
   return base;
 }
@@ -400,6 +411,7 @@ module.exports = {
   ambienteAtual,
   ErroConfigAsaas,
   EVENTOS,
+  eventosFaltando,
   // puras
   ambienteDaChave,
   mascararChave,
