@@ -55,3 +55,15 @@ test('cobranca apagada no Asaas (deleted, status PENDING) cancela a fatura em ab
   assert.strictEqual(f.status, 'CANCELADA');
   assert.strictEqual(linhas[0].status, 'CANCELADA');
 });
+
+test('fatura do mes reaproveitada por outra cobranca zera periodo, bonus e recibo da anterior', async () => {
+  linhas.length = 0;
+  linhas.push({ id: 'f8', clienteId: 'c8', competencia: '2026-12', status: 'CANCELADA', cobrancaExternaId: 'pay_velha', pagaEm: null,
+    periodoInicio: new Date('2026-12-11'), periodoFim: new Date('2028-01-11'), bonusMeses: 1, cupomCodigo: 'X', reciboUrl: 'https://velho' });
+  const f = await sincronizarCobranca('c8', { id: 'pay_nova', value: 119, dueDate: '2026-12-20', status: 'PENDING' });
+  assert.strictEqual(f.cobrancaExternaId, 'pay_nova');
+  assert.strictEqual(linhas[0].periodoInicio, null);
+  assert.strictEqual(linhas[0].periodoFim, null);
+  assert.strictEqual(linhas[0].bonusMeses, 0);
+  assert.strictEqual(linhas[0].reciboUrl, null);
+});

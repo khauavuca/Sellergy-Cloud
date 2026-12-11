@@ -687,9 +687,17 @@ async function sincronizarCobranca(clienteId, pg, { tentouDeNovo = false } = {})
     return { ...escolha.fatura, ignorada: true, statusAnterior: escolha.fatura.status };
   }
   const existente = escolha.fatura;
+  // A fatura do mes passou a ser de outra cobranca (ex.: cancelou e assinou
+  // de novo no mesmo mes): o que era da cobranca anterior (periodo, bonus,
+  // recibo, estorno, nota) nao vale pra nova.
+  const trocouDeCobranca = Boolean(existente?.cobrancaExternaId && existente.cobrancaExternaId !== pg.id);
   const dados = {
     valor: Number(pg.value), vencimento, cobrancaExternaId: pg.id,
     linkPagamento: pg.invoiceUrl || null, formaPagamento: pg.billingType || null,
+    ...(trocouDeCobranca ? {
+      periodoInicio: null, periodoFim: null, bonusMeses: 0, cupomCodigo: null, bonusAplicadoEm: null,
+      reciboUrl: null, estornoErro: null, notaFiscalId: null, notaFiscalStatus: null, notaFiscalErro: null,
+    } : {}),
     ...(pg.transactionReceiptUrl ? { reciboUrl: pg.transactionReceiptUrl } : {}),
   };
   if (existente) {
