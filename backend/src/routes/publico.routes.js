@@ -64,6 +64,7 @@ roteador.get('/agenda/:slug', limitadorLeitura, async (req, res) => {
       aparencia: aparenciaPublica('agenda', (await prisma.cliente.findUnique({ where: { id: cliente.id }, select: { aparenciaAgenda: true } }))?.aparenciaAgenda),
       servicos: await ap.servicosDoNegocio(cliente.id),
       pacotes: await require('../agenda/pacotesPublico').vitrine(cliente).catch(() => []),
+      pacotePagamento: require('../agenda/pacotesPublico').modoPagamento(cliente),
     });
   } catch (e) {
     console.error('[publico/agenda]', e);
@@ -141,27 +142,35 @@ roteador.post('/agenda/:slug/agendamentos', limitadorEscrita, async (req, res) =
     const cliente = await negocioComAgendaOnline(req.params.slug);
     if (!cliente) return indisponivel(res);
     const { variacaoId, inicio, nome, telefone, especialistaId, presente } = req.body || {};
+    const pacoteModeloId = typeof req.body?.pacoteModeloId === 'string' ? req.body.pacoteModeloId : null;
     // Agendar pelo link exige a conta (codigo pelo WhatsApp): o negocio
     // capta o cliente com numero confirmado, aniversario e e-mail. O
     // telefone do agendamento e sempre o verificado, nunca o digitado.
     const contaCliente = require('../clientesFinais/conta');
     const sessao = contaCliente.lerSessao(req);
     if (!sessao) return res.status(401).json({ erro: 'Entre com seu WhatsApp pra agendar.', codigo: 'SEM_SESSAO' });
-    const r = await ap.criarAgendamento({ cliente, variacaoId, especialistaId, inicio, nome, telefone: sessao.telefone || telefone, origem: 'LINK_PUBLICO', presente, telefoneVerificado: sessao.telefone });
+    const r = await ap.criarAgendamento({ cliente, variacaoId, especialistaId, inicio, nome, telefone: sessao.telefone || telefone, origem: 'LINK_PUBLICO', presente, telefoneVerificado: sessao.telefone, pacoteModeloId, sessao, pacoteNaLoja: req.body?.pacoteNaLoja === true });
     contaCliente.completarCadastrosDaSessao(sessao).catch(() => {});
     const sinalPublico = r.sinal ? await sinalParaTela({ ...r.sinal, qrCode: r.sinal.qrCode }, r.sinal.qrCodeBase64) : null;
     const { leadId: _l, clienteId: _c, tokenConfirmacao: _t, nomeCliente: _n, telefoneCliente: _f, ...publicoAg } = r.agendamento; // eslint-disable-line no-unused-vars
     res.status(201).json({
       agendamento: publicoAg,
       pacote: r.pacote,
+      compraPacote: r.compraPacote || null,
+      pedidoPacote: r.pedidoPacote || null,
       sinal: sinalPublico,
-      mensagem: sinalPublico
+      mensagem: r.compraPacote
+        ? 'Pague o pacote para garantir o horário. A confirmação chega aqui e no seu WhatsApp.'
+        : r.pedidoPacote && !sinalPublico
+        ? `Avisamos a equipe que você quer o pacote de ${r.pedidoPacote.sessoes} sessões. O pagamento é feito na loja, no dia do atendimento.`
+        : sinalPublico
         ? 'Pague o sinal por Pix para garantir o horário. A confirmação chega aqui e no seu WhatsApp.'
         : 'Você vai receber um lembrete no WhatsApp antes do atendimento.',
     });
   } catch (e) {
     if (e?.codigo === 'HORARIO_OCUPADO') return res.status(409).json({ erro: 'Esse horário acabou de ser ocupado. Escolha outro.', codigo: 'HORARIO_OCUPADO' });
     if (e?.status === 422) return res.status(422).json({ erro: e.message, campos: e.campos });
+    if (e?.status === 404 || (e?.status === 409 && e?.codigo)) return res.status(409).json({ erro: e.message, codigo: e.codigo || 'PACOTE_INDISPONIVEL' });
     console.error('[publico/agendar]', e);
     res.status(500).json({ erro: 'Erro ao agendar. Tente de novo.' });
   }
@@ -287,8 +296,7 @@ roteador.post('/agenda/:slug/pacotes/:modeloId/comprar', limitadorEscrita, async
 /** Compra pendente (id que so quem comprou conhece) ou null. */
 async function compraPendente(slug, id) {
   const cliente = await negocioComAgendaOnline(slug);
-  const pacote = cliente ? await pacotesPublico.compraPorId(cliente, id) : null;
-  return pacote && pacotesPublico.situacaoDaCompra(pacote) === 'PENDENTE' ? pacote : null;
+  return cliente ? pacotesPublico.compraPendentePorId(cliente, id) : null;
 }
 
 roteador.get('/agenda/:slug/pacote-compra/:id', limitadorLeitura, async (req, res) => {
@@ -309,8 +317,9 @@ roteador.post('/agenda/:slug/pacote-compra/:id/pix', limitadorCartao, async (req
     if (!pacote) return res.status(409).json({ erro: 'Essa compra não está esperando pagamento.' });
     const lead = await prisma.lead.findFirst({ where: { id: pacote.leadId, clienteId: pacote.clienteId }, select: { nome: true, telefone: true } });
     const cpfCnpj = typeof req.body?.cpfCnpj === 'string' ? req.body.cpfCnpj : null;
-    const ok = await pacotesPublico.gerarPix(pacote, pacote.modelo, lead, cpfCnpj);
-    if (!ok) return res.status(409).json({ erro: 'O Pix não está disponível agora. Tente de novo em instantes ou pague com cartão.', codigo: 'PIX_INDISPONIVEL' });
+    const pix = await pacotesPublico.gerarPix(pacote, pacote.modelo, lead, cpfCnpj, pacote.prazo);
+    if (pix.pedeCpf) return res.status(422).json({ erro: pix.erro || 'Informe o CPF ou CNPJ de quem paga.', campos: ['cpfCnpj'], codigo: 'PEDE_CPF' });
+    if (!pix.ok) return res.status(409).json({ erro: 'O Pix não está disponível agora. Tente de novo em instantes ou pague com cartão.', codigo: 'PIX_INDISPONIVEL' });
     return res.json(await pacotesPublico.compraParaTela(pacote, pacote.modelo.nome));
   } catch (e) {
     return responderPacote(res, e, 'pacote-pix');

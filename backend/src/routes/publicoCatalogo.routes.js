@@ -330,7 +330,14 @@ roteador.get('/:slug', limitadorLeitura, async (req, res) => {
     const fazEntrega = Boolean(config.aceitaEntrega && (!porEnvio || temTransportadora));
     const propriaLigada = fazEntrega && !porEnvio;
 
+    // Pacotes de sessoes na vitrine da loja (com a foto do servico): a compra
+    // e o agendamento acontecem no link da agenda, se ele estiver no ar.
+    const negocioAgenda = await require('../agenda/agendamentoPublico').negocioPorSlug(req.params.slug).catch(() => null);
+    const pacotesDaLoja = negocioAgenda ? await require('../agenda/pacotesPublico').vitrine(negocioAgenda).catch(() => []) : [];
+
     res.json({
+      pacotes: pacotesDaLoja,
+      pacotePagamento: require('../agenda/pacotesPublico').modoPagamento(negocioAgenda),
       negocio: {
         nome: cliente.brandNome || cliente.nome, logo: cliente.brandLogo || null, corDestaque: config.corDestaque || null,
         temWhatsapp: Boolean(await whatsappDoNegocio(cliente.id)),

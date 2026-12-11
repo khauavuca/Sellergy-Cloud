@@ -20,6 +20,7 @@ const QUALQUER = 'qualquer';
 const CAMPOS_NEGOCIO = {
   id: true, nome: true, brandNome: true, brandLogo: true, status: true,
   plano: true, statusAssinatura: true, trialAte: true, modulosLiberados: true,
+  pacotePagamento: true,
 };
 
 /** Negocio pode receber agendamento online (ativo, em dia, Agenda liberada). */
@@ -140,7 +141,7 @@ function erroCampos(erro, campos, status = 422) {
  * configurou. Lanca erro com .status (422 campos, 409 HORARIO_OCUPADO).
  * @returns {Promise<{agendamento:Object, pacote:Object|null, sinal:Object|null}>}
  */
-async function criarAgendamento({ cliente, variacaoId, especialistaId, inicio, nome, telefone, origem = 'LINK_PUBLICO', presente = null, telefoneVerificado = null }) {
+async function criarAgendamento({ cliente, variacaoId, especialistaId, inicio, nome, telefone, origem = 'LINK_PUBLICO', presente = null, telefoneVerificado = null, pacoteModeloId = null, sessao = null, pacoteNaLoja = false }) {
   const nomeLimpo = typeof nome === 'string' ? nome.trim().slice(0, 80) : '';
   const telefoneDigitos = typeof telefone === 'string' ? telefone.replace(/\D/g, '') : '';
   const campos = [];
@@ -251,13 +252,32 @@ async function criarAgendamento({ cliente, variacaoId, especialistaId, inicio, n
       }
     }
   }
+  // Escolheu levar o pacote na confirmacao: este horario vira a 1a sessao e
+  // fica reservado ate o pagamento (agenda/pacotesPublico.js). Sem sinal.
+  let compraPacote = null;
+  let pedidoPacote = null;
+  const pp = require('./pacotesPublico');
+  const modo = pp.modoPagamento(cliente);
+  const naLoja = modo === 'LOJA' || (modo === 'AMBOS' && pacoteNaLoja);
+  if (!pacoteUsado && pacoteModeloId && naLoja) {
+    // Paga o pacote na loja: o horario fica como sessao comum e a equipe e avisada.
+    pedidoPacote = await pp.pedirNaLoja({ cliente, modeloId: pacoteModeloId, agendamento, produtoId: variacao.produtoId }).catch((e) => { console.error('[agendar] pacote na loja', e?.message); return null; });
+  } else if (!pacoteUsado && pacoteModeloId && sessao) {
+    try {
+      compraPacote = await require('./pacotesPublico').comprar({ cliente, modeloId: pacoteModeloId, sessao, agendamento, produtoId: variacao.produtoId });
+    } catch (e) {
+      // Sem a compra o horario nao fica preso: solta e devolve o erro.
+      await prisma.agendamento.updateMany({ where: { id: agendamento.id, status: 'PENDING' }, data: { status: 'CANCELED', pacoteClienteId: null } }).catch(() => {});
+      throw e;
+    }
+  }
   let sinalCobrado = null;
-  if (!pacoteUsado) {
+  if (!pacoteUsado && !compraPacote) {
     const r = await sinal.cobrarSinal({ agendamento, produtoId: variacao.produtoId });
     if (r.cobrado) sinalCobrado = r.sinal;
   }
 
-  return { agendamento, pacote: pacoteUsado, sinal: sinalCobrado };
+  return { agendamento, pacote: pacoteUsado, sinal: sinalCobrado, compraPacote, pedidoPacote };
 }
 
 module.exports = {

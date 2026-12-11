@@ -1,6 +1,9 @@
-// Pacotes na pagina publica de agendamento: a vitrine (cartoes com preco e
-// economia) e a compra, paga na propria pagina. O pacote so fica utilizavel
-// depois do pagamento (servidor: agenda/pacotesPublico.js).
+// Pacotes na pagina publica de agendamento (servidor: agenda/pacotesPublico.js).
+//   - EscolhaPacote: na confirmacao do horario, "so esta sessao" ou o pacote
+//     (o horario escolhido vira a 1a sessao);
+//   - CompraPacote: a tela de pagamento. Abre ja com a compra feita junto do
+//     agendamento (compraInicial) ou sozinha, vinda da loja (?pacote=).
+// O pacote so fica utilizavel depois do pagamento.
 import { useEffect, useState } from 'react';
 import { CheckCircle2, AlertCircle, ChevronLeft, Ticket } from 'lucide-react';
 import api from '../../services/api';
@@ -13,40 +16,50 @@ import { formatarCpfCnpj, erroCpfCnpj, limparCpfCnpj } from '../../utils/cpfCnpj
 const fmtBRL = (v) => Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 const textoValidade = (dias) => (dias % 30 === 0 ? `${dias / 30} ${dias / 30 === 1 ? 'mês' : 'meses'}` : `${dias} dias`);
 
-/** Cartoes dos pacotes a venda, abaixo da lista de servicos. */
-export function VitrinePacotes({ pacotes, onComprar }) {
+/**
+ * Na confirmacao do horario: pagar so esta sessao ou levar um pacote do
+ * servico. `valor` e o id do pacote escolhido (null = so esta sessao).
+ */
+export function EscolhaPacote({ pacotes, precoSessao, valor, onChange, modo = 'ONLINE', naLoja = false, onNaLoja }) {
   if (!pacotes?.length) return null;
+  const ondePaga = modo === 'LOJA' || (modo === 'AMBOS' && naLoja) ? 'você paga na loja' : 'este horário já é a 1ª';
+  const opcao = (id, titulo, preco, detalhe, selo) => (
+    <label key={id || 'avulso'} className={`flex items-start gap-3 rounded-xl border px-3.5 py-3 cursor-pointer min-h-[44px] ${valor === id ? 'border-[var(--primary)] bg-[var(--bg-subtle)]' : 'border-[var(--border-main)]'}`}>
+      <input type="radio" name="como-pagar-sessao" checked={valor === id} onChange={() => onChange(id)} className="mt-1" />
+      <span className="flex-1 min-w-0">
+        <span className="flex items-baseline justify-between gap-3">
+          <span className="text-sm font-semibold text-[var(--text-main)] [overflow-wrap:anywhere]">{titulo}</span>
+          <span className="shrink-0 text-sm font-bold tabular-nums text-[var(--text-main)]">{fmtBRL(preco)}</span>
+        </span>
+        <span className="block text-xs text-[var(--text-muted)] mt-0.5">{detalhe}</span>
+        {selo && <span className="inline-block mt-1.5 rounded-full bg-[var(--success-soft)] px-2 py-0.5 text-xs font-semibold text-[var(--success-text)]">{selo}</span>}
+      </span>
+    </label>
+  );
   return (
-    <section aria-labelledby="titulo-pacotes" className="space-y-3">
-      <div>
-        <h2 id="titulo-pacotes" className="text-sm font-semibold text-[var(--text-main)]">Pacotes</h2>
-        <p className="text-xs text-[var(--text-muted)] mt-0.5">Pague uma vez e agende as sessões quando quiser. Cada sessão sai mais barata.</p>
-      </div>
-      <ul className="m-0 grid list-none gap-2 p-0">
-        {pacotes.map((p) => (
-          <li key={p.id} className="rounded-xl border border-[var(--border-main)] bg-[var(--bg-card)] p-3.5">
-            <div className="flex items-start gap-3">
-              <span className="flex-1 min-w-0">
-                <span className="block text-sm font-semibold text-[var(--text-main)] [overflow-wrap:anywhere]">{p.nome}</span>
-                <span className="block text-xs text-[var(--text-muted)] mt-0.5">
-                  {p.sessoes} sessões de {p.servico} · vale por {textoValidade(p.validadeDias)}
-                </span>
-              </span>
-              <span className="shrink-0 text-right">
-                <span className="block text-base font-bold tabular-nums text-[var(--text-main)]">{fmtBRL(p.preco)}</span>
-                <span className="block text-xs text-[var(--text-muted)] tabular-nums">{fmtBRL(p.valorSessao)} a sessão</span>
-              </span>
-            </div>
-            <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-              {p.economia > 0
-                ? <span className="inline-flex items-center gap-1 rounded-full bg-[var(--success-soft)] px-2.5 py-1 text-xs font-semibold text-[var(--success-text)]">Economize {fmtBRL(p.economia)}</span>
-                : <span />}
-              <Button variant="secondary" size="sm" className="min-h-[40px]" onClick={() => onComprar(p)} aria-label={`Comprar o pacote ${p.nome}`}>Comprar pacote</Button>
-            </div>
-          </li>
-        ))}
-      </ul>
-    </section>
+    <fieldset className="space-y-2">
+      <legend className="text-sm font-semibold text-[var(--text-main)] mb-1">Como você quer levar</legend>
+      {opcao(null, 'Só esta sessão', precoSessao, 'Sem pacote: vale só para este horário.')}
+      {pacotes.map((p) => opcao(
+        p.id, `Pacote de ${p.sessoes} sessões`, p.preco,
+        `${fmtBRL(p.valorSessao)} cada · ${ondePaga} · vale por ${textoValidade(p.validadeDias)}`,
+        p.economia > 0 ? `Economize ${fmtBRL(p.economia)}` : null,
+      ))}
+      {valor && modo === 'AMBOS' && (
+        <div role="radiogroup" aria-label="Onde pagar o pacote" className="grid grid-cols-2 gap-2 pt-1">
+          {[[false, 'Pagar agora', 'Pix ou cartão'], [true, 'Pagar na loja', 'No dia do atendimento']].map(([v, titulo, detalhe]) => (
+            <button key={titulo} type="button" role="radio" aria-checked={naLoja === v} onClick={() => onNaLoja(v)}
+              className={`rounded-xl border px-3 py-2 text-left min-h-[44px] ${naLoja === v ? 'border-[var(--primary)] bg-[var(--bg-subtle)]' : 'border-[var(--border-main)]'}`}>
+              <span className="block text-sm font-semibold text-[var(--text-main)]">{titulo}</span>
+              <span className="block text-xs text-[var(--text-muted)]">{detalhe}</span>
+            </button>
+          ))}
+        </div>
+      )}
+      {valor && (modo === 'LOJA' || (modo === 'AMBOS' && naLoja)) && (
+        <p className="text-xs text-[var(--text-muted)]">O horário fica marcado e a equipe é avisada. O pacote é pago e liberado na loja.</p>
+      )}
+    </fieldset>
   );
 }
 
@@ -84,13 +97,14 @@ function Resumo({ p }) {
 
 /**
  * Compra de um pacote: entrar na conta -> conferir -> pagar -> liberado.
- * @param {{ slug: string, pacote: object, sessao: object|null, onFechar: () => void }} props
+ * Com `compraInicial` (feita junto do agendamento) abre direto no pagamento.
+ * @param {{ slug: string, pacote?: object, sessao: object|null, onFechar: () => void, compraInicial?: object }} props
  */
-export default function CompraPacote({ slug, pacote, sessao, onFechar }) {
-  const [compra, setCompra] = useState(null);
+export default function CompraPacote({ slug, pacote, sessao, onFechar, compraInicial = null }) {
+  const [compra, setCompra] = useState(compraInicial);
   const [enviando, setEnviando] = useState(false);
   const [erro, setErro] = useState(null);
-  const [pedeCpf, setPedeCpf] = useState(false);
+  const [pedeCpf, setPedeCpf] = useState(!!compraInicial?.pedeCpf);
   const [cpf, setCpf] = useState('');
   const rota = compra ? `/publico/agenda/${slug}/pacote-compra/${compra.id}` : null;
 
@@ -107,17 +121,15 @@ export default function CompraPacote({ slug, pacote, sessao, onFechar }) {
 
   const comprar = async (e) => {
     e?.preventDefault();
-    if (pedeCpf && erroCpfCnpj(cpf, true)) { setErro(erroCpfCnpj(cpf, true)); return; }
     setErro(null);
     setEnviando(true);
     try {
-      const r = await api.post(`/publico/agenda/${slug}/pacotes/${pacote.id}/comprar`, pedeCpf ? { cpfCnpj: limparCpfCnpj(cpf) } : {}, { headers: cabecalhoCliente() });
+      const r = await api.post(`/publico/agenda/${slug}/pacotes/${pacote.id}/comprar`, {}, { headers: cabecalhoCliente() });
       setCompra(r.data);
+      setPedeCpf(!!r.data.pedeCpf);
     } catch (err) {
       const d = err.response?.data;
       if (d?.codigo === 'SEM_SESSAO') { sairDaConta(); return; }
-      // O banco pede CPF de quem paga: mostra o campo e tenta de novo.
-      if (err.response?.status === 422) setPedeCpf(true);
       setErro(d?.erro || 'Não foi possível iniciar a compra. Tente de novo.');
     } finally {
       setEnviando(false);
@@ -125,11 +137,25 @@ export default function CompraPacote({ slug, pacote, sessao, onFechar }) {
   };
 
   const gerarPix = async () => {
-    const r = await api.post(`${rota}/pix`, {});
-    setCompra((c) => ({ ...c, ...r.data, pixFalhou: false }));
+    const r = await api.post(`${rota}/pix`, pedeCpf && cpf ? { cpfCnpj: limparCpfCnpj(cpf) } : {});
+    setCompra((c) => ({ ...c, ...r.data, pixFalhou: false, pedeCpf: false }));
+    setPedeCpf(false);
   };
 
-  if (!sessao?.conta) {
+  // O banco pediu o CPF de quem paga: com ele, gera o Pix.
+  const gerarPixComCpf = async (e) => {
+    e.preventDefault();
+    if (erroCpfCnpj(cpf, true)) { setErro(erroCpfCnpj(cpf, true)); return; }
+    setErro(null);
+    setEnviando(true);
+    try { await gerarPix(); } catch (err) { setErro(err.response?.data?.erro || 'Não foi possível gerar o Pix.'); } finally { setEnviando(false); }
+  };
+
+  const quandoHorario = compra?.horario
+    ? `${new Date(compra.horario.data).toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: '2-digit' })} às ${new Date(compra.horario.data).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`
+    : null;
+
+  if (!compra && !sessao?.conta) {
     return (
       <Moldura onVoltar={onFechar}>
         <Resumo p={pacote} />
@@ -145,12 +171,13 @@ export default function CompraPacote({ slug, pacote, sessao, onFechar }) {
       <div className="min-h-screen grid place-items-center bg-[var(--bg-app)] px-4">
         <div className="text-center max-w-sm space-y-2">
           <CheckCircle2 size={40} className="mx-auto text-[var(--success)]" />
-          <h1 className="text-xl font-semibold text-[var(--text-main)]">Pagamento confirmado · pacote liberado</h1>
+          <h1 className="text-xl font-semibold text-[var(--text-main)]">{quandoHorario ? 'Pagamento confirmado · horário garantido' : 'Pagamento confirmado · pacote liberado'}</h1>
+          {quandoHorario && <p className="text-sm text-[var(--text-secondary)]">{compra.horario.servico}, {quandoHorario}. É a 1ª sessão do pacote.</p>}
           <p className="text-sm text-[var(--text-secondary)]">
             {compra.nome}: {compra.sessoes} sessões{compra.validoAte ? `, válidas até ${new Date(compra.validoAte).toLocaleDateString('pt-BR')}` : ''}.
           </p>
-          <p className="text-sm text-[var(--text-muted)]">Ao agendar esse serviço, a sessão desconta do pacote sozinha.</p>
-          <Button variant="primary" fullWidth className="mt-4 min-h-[44px]" onClick={onFechar}>Agendar a primeira sessão</Button>
+          <p className="text-sm text-[var(--text-muted)]">{quandoHorario ? 'Nas próximas vezes, é só agendar: a sessão desconta do pacote sozinha.' : 'Ao agendar esse serviço, a sessão desconta do pacote sozinha.'}</p>
+          <Button variant="primary" fullWidth className="mt-4 min-h-[44px]" onClick={onFechar}>{quandoHorario ? 'Agendar outra sessão' : 'Agendar a primeira sessão'}</Button>
         </div>
       </div>
     );
@@ -162,7 +189,7 @@ export default function CompraPacote({ slug, pacote, sessao, onFechar }) {
         <div className="text-center max-w-sm space-y-2">
           <AlertCircle size={36} className="mx-auto text-[var(--text-muted)]" />
           <h1 className="text-xl font-semibold text-[var(--text-main)]">O prazo desta compra acabou</h1>
-          <p className="text-sm text-[var(--text-secondary)]">Nada foi cobrado. Se ainda quiser o pacote, é só comprar de novo.</p>
+          <p className="text-sm text-[var(--text-secondary)]">{compraInicial ? 'O horário voltou pra agenda e nada foi cobrado. Se ainda quiser, é só marcar de novo.' : 'Nada foi cobrado. Se ainda quiser o pacote, é só comprar de novo.'}</p>
           <Button variant="primary" className="min-h-[44px]" onClick={onFechar}>Voltar</Button>
         </div>
       </div>
@@ -171,11 +198,23 @@ export default function CompraPacote({ slug, pacote, sessao, onFechar }) {
 
   if (compra) {
     return (
-      <Moldura onVoltar={onFechar}>
+      <Moldura onVoltar={compraInicial ? undefined : onFechar}>
+        {pedeCpf && !compra.qrCode && (
+          <form onSubmit={gerarPixComCpf} className="space-y-3 rounded-2xl border border-[var(--border-main)] bg-[var(--bg-card)] p-4">
+            <Input
+              label="CPF ou CNPJ de quem paga" inputMode="numeric" placeholder="000.000.000-00"
+              value={cpf} onChange={(e) => setCpf(formatarCpfCnpj(e.target.value))}
+              hint="O banco pede esse dado para gerar o Pix." error={erro || undefined} required
+            />
+            <Button type="submit" variant="secondary" fullWidth className="min-h-[44px]" loading={enviando}>Gerar o Pix</Button>
+          </form>
+        )}
         <TelaPagamento
           valor={compra.valor}
           rotulo={`Pacote · ${compra.nome}`}
-          detalhe={`${compra.sessoes} sessões. O pacote é liberado assim que o pagamento cair.`}
+          detalhe={quandoHorario
+            ? `${compra.sessoes} sessões. A 1ª é ${quandoHorario}: o horário fica reservado até o pagamento.`
+            : `${compra.sessoes} sessões. O pacote é liberado assim que o pagamento cair.`}
           pix={{ copiaECola: compra.qrCode, qrImagem: compra.qrImagem, expiraEm: compra.expiraEm }}
           cartao={compra.cartao}
           rotaCartao={rota}
@@ -195,13 +234,6 @@ export default function CompraPacote({ slug, pacote, sessao, onFechar }) {
           <span className="min-w-0 truncate text-[var(--text-secondary)]">Comprando como <strong className="text-[var(--text-main)]">{sessao.conta.nome || sessao.conta.telefone}</strong></span>
           <button type="button" onClick={sairDaConta} className="min-h-11 shrink-0 font-semibold text-[var(--text-main)]">Trocar</button>
         </div>
-        {pedeCpf && (
-          <Input
-            label="CPF ou CNPJ de quem paga" inputMode="numeric" placeholder="000.000.000-00"
-            value={cpf} onChange={(e) => setCpf(formatarCpfCnpj(e.target.value))}
-            hint="O banco pede esse dado para gerar a cobrança." required
-          />
-        )}
         {erro && (
           <div role="alert" className="flex items-start gap-2 px-3 py-2.5 rounded-xl bg-[var(--danger-soft)]">
             <AlertCircle size={16} className="text-[var(--danger)] mt-0.5" />

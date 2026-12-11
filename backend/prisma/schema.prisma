@@ -108,7 +108,8 @@ model Cliente {
 
   // ---- Assinatura do Sellergy (ver src/assinatura/) ----
   // Clientes criados pelo admin nascem ATIVA; os que se cadastram sozinhos
-  // nascem TRIAL com trialAte preenchido.
+  // nascem TRIAL com trialAte preenchido. Ao assinar viram AGUARDANDO_PAGAMENTO
+  // e so viram ATIVA quando o primeiro pagamento e confirmado.
   statusAssinatura       StatusAssinatura @default(ATIVA)
   trialAte               DateTime?
   proximaCobrancaEm      DateTime?
@@ -141,6 +142,8 @@ model Cliente {
   sinalPadraoPct         Int?
   // Oferece horario vago pra fila de encaixe sem perguntar (vagas com +2 h).
   encaixeAutomatico      Boolean  @default(false)
+  // Onde a cliente paga o pacote escolhido no link: ONLINE | LOJA | AMBOS.
+  pacotePagamento        String   @default("ONLINE")
 
   @@map("clientes")
 }
@@ -1696,6 +1699,8 @@ enum OrigemAgendamento {
 
 enum StatusAssinatura {
   TRIAL
+  // Contratou, mas o primeiro pagamento ainda nao foi confirmado.
+  AGUARDANDO_PAGAMENTO
   ATIVA
   ATRASADA
   SUSPENSA

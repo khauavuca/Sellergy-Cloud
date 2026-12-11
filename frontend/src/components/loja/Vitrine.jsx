@@ -221,7 +221,45 @@ export function DetalheProduto({ p, sacola, onFechar, onDefinir }) {
 }
 
 /** Lista das categorias (destaques primeiro), cada uma com banner e fileira. */
-export default function Vitrine({ loja, ap, sacola, ordenar, onAbrir, onAdicionar }) {
+/**
+ * Pacotes de sessoes na vitrine, com a foto do servico. A compra e o
+ * agendamento acontecem no link da agenda (/agendar/:slug?pacote=id).
+ */
+function SecaoPacotes({ pacotes, slug, ap, modo = 'ONLINE' }) {
+  if (!pacotes?.length) return null;
+  // Pago na loja: o cartao leva pra agenda (escolhe o pacote ao confirmar o horario).
+  const naLoja = modo === 'LOJA';
+  return (
+    <section id="cat-pacotes" className="scroll-mt-28 mt-6 first:mt-4">
+      <h2 className="px-4 text-base font-semibold text-[var(--text-main)]">Pacotes de sessões</h2>
+      <p className="px-4 mt-0.5 text-xs text-[var(--text-muted)]">{naLoja ? 'Agende a primeira sessão e pague o pacote na loja.' : 'Compre agora e agende as sessões quando quiser.'}</p>
+      <div className="flex gap-3 overflow-x-auto px-4 scroll-px-4 pt-3 pb-1 snap-x snap-mandatory [scrollbar-width:none]">
+        {pacotes.map((p) => (
+          <a key={p.id} href={naLoja ? `/agendar/${slug}` : `/agendar/${slug}?pacote=${p.id}`} className="group block w-[46%] sm:w-48 shrink-0 snap-start text-left">
+            <span className={clsx('relative block w-full overflow-hidden rounded-2xl bg-[var(--bg-subtle)]', FOTO[ap.fotos] || FOTO.retrato)}>
+              {p.imagemUrl
+                ? <img src={p.imagemUrl} alt="" loading="lazy" decoding="async" className="w-full h-full object-cover transition duration-300 group-hover:scale-[1.03]" />
+                : (
+                  <span className="absolute inset-0 flex items-end bg-[var(--primary)] p-3">
+                    <span className="text-lg font-semibold leading-tight text-[var(--text-on-primary)] [overflow-wrap:anywhere]">{p.servico}</span>
+                  </span>
+                )}
+              <span className="absolute left-2 top-2 px-2 py-0.5 rounded-full bg-white/95 text-[11px] font-semibold text-neutral-800">{p.sessoes} sessões</span>
+            </span>
+            <span className="block pt-2 px-0.5">
+              <span className="block text-[13px] text-[var(--text-main)] truncate">{p.servico}</span>
+              <span className="block text-sm font-semibold text-[var(--text-main)] tabular-nums">{fmtBRL(p.preco)}</span>
+              <span className="block text-xs text-[var(--text-muted)] tabular-nums">{fmtBRL(p.valorSessao)} por sessão</span>
+              {p.economia > 0 && <span className="inline-block mt-1 whitespace-nowrap rounded-full bg-[var(--success-soft)] px-2 py-0.5 text-[11px] font-semibold text-[var(--success-text)]">Economize {fmtBRL(p.economia)}</span>}
+            </span>
+          </a>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+export default function Vitrine({ loja, ap, sacola, ordenar, onAbrir, onAdicionar, slug }) {
   const porCategoria = useMemo(() => {
     const m = new Map();
     for (const p of ordenar(loja.produtos)) {
@@ -232,7 +270,7 @@ export default function Vitrine({ loja, ap, sacola, ordenar, onAbrir, onAdiciona
   }, [loja.produtos, ordenar]);
   const destaques = (ap.destaques || []).map((id) => loja.produtos.find((p) => p.id === id)).filter(Boolean);
 
-  if (!loja.produtos.length) return <p className="text-sm text-[var(--text-muted)] mt-16 text-center">Nenhum produto disponível agora.</p>;
+  if (!loja.produtos.length && !loja.pacotes?.length) return <p className="text-sm text-[var(--text-muted)] mt-16 text-center">Nenhum produto disponível agora.</p>;
   return (
     <div className="max-w-3xl mx-auto pb-6">
       {destaques.length > 0 && (
@@ -241,6 +279,7 @@ export default function Vitrine({ loja, ap, sacola, ordenar, onAbrir, onAdiciona
       {porCategoria.map(([cat, lista]) => (
         <SecaoCategoria key={cat} id={`cat-${encodeURIComponent(cat)}`} titulo={cat} banner={ap.banners?.[cat]} produtos={lista} ap={ap} sacola={sacola} onAbrir={onAbrir} onAdicionar={onAdicionar} />
       ))}
+      <SecaoPacotes pacotes={loja.pacotes} slug={slug} ap={ap} modo={loja.pacotePagamento} />
     </div>
   );
 }

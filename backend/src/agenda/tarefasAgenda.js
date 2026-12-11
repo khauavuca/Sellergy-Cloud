@@ -15,6 +15,11 @@ module.exports = [
     rodar: () => require('./sinal').expirarSinais(),
   },
   {
+    nome: 'pacote-horario-expirar',
+    intervaloMs: MINUTO,
+    rodar: () => require('./pacotesPublico').expirarHorariosReservados(),
+  },
+  {
     nome: 'pacotes-vencer',
     intervaloMs: 60 * MINUTO,
     rodar: () => require('./pacotes').vencerPacotes(),

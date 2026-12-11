@@ -713,6 +713,23 @@ function BlocoAgendaSinal({ toast }) {
               Vale pra todos os serviços, menos os que têm sinal próprio (Catálogo › editar serviço). A cliente tem {config.prazoSinalHoras} h pra pagar (nunca depois do horário); sem pagamento, o horário volta pra agenda. O sinal desconta do total no atendimento.
             </p>
           </div>
+          {config.pacotesNoPlano && (
+            <div className="p-4 flex flex-col gap-2 border-b border-[var(--border-subtle)]">
+              <span id="rotulo-pacote-pagamento" className="text-[13px] font-semibold text-[var(--text-main)]">Pacote escolhido no link: onde a cliente paga</span>
+              <div role="radiogroup" aria-labelledby="rotulo-pacote-pagamento" className="flex flex-wrap gap-2">
+                {[['ONLINE', 'Online'], ['LOJA', 'Na loja'], ['AMBOS', 'A cliente escolhe']].map(([valor, rotulo]) => (
+                  <button key={valor} type="button" role="radio" aria-checked={config.pacotePagamento === valor} disabled={salvando}
+                    onClick={() => config.pacotePagamento !== valor && salvar({ pacotePagamento: valor })}
+                    className={`min-h-[44px] rounded-[10px] border px-4 text-[13px] font-semibold ${config.pacotePagamento === valor ? 'border-[var(--primary)] bg-[var(--bg-subtle)] text-[var(--text-main)]' : 'border-[var(--border-main)] text-[var(--text-secondary)]'}`}>
+                    {rotulo}
+                  </button>
+                ))}
+              </div>
+              <p className="m-0 text-xs text-[var(--text-muted)] leading-relaxed">
+                Online: paga por Pix ou cartão ao agendar e o pacote já fica liberado. Na loja: o horário é marcado como sessão comum e você recebe um aviso para vender o pacote quando a cliente chegar.
+              </p>
+            </div>
+          )}
           <LinhaOpcao
             titulo="Oferecer horário vago pra fila sozinho"
             descricao="Quando alguém cancela ou remarca com mais de 2 h de antecedência, a oferta vai pras 3 primeiras da fila sem perguntar."

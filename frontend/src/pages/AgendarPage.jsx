@@ -10,7 +10,7 @@ import { usePresente, descontoDoPresente } from '../components/visual/usePresent
 import TelaPagamento from '../components/pagamento/TelaPagamento';
 import EntrarCliente from '../components/conta/EntrarCliente';
 import PortaoConta from '../components/loja/PortaoConta';
-import CompraPacote, { VitrinePacotes } from '../components/agenda/CompraPacote';
+import CompraPacote, { EscolhaPacote } from '../components/agenda/CompraPacote';
 import { Abertura } from '../components/loja/Vitrine';
 import { cabecalhoCliente, useContaCliente, sair as sairDaConta } from '../services/contaCliente';
 
@@ -301,13 +301,22 @@ export default function AgendarPage() {
   const entrarNaAgenda = () => { try { sessionStorage.setItem(`agenda:${slug}:entrou`, '1'); } catch { /* sem storage: segue */ } setAbertura(false); };
   // Brinde de produto se resgata na loja, nao aqui.
   const presente = presenteHook.presente?.brinde && presenteHook.presente.brinde.tipoProduto !== 'SERVICO' ? null : presenteHook.presente;
-  // Pacote que a cliente esta comprando (abre a tela de compra por cima).
+  // Pacote comprado direto (vem da loja, ?pacote=id): abre a tela de compra por cima.
   const [pacoteCompra, setPacoteCompra] = useState(null);
+  // Pacote escolhido na confirmacao do horario (null = so esta sessao).
+  const [pacoteModeloId, setPacoteModeloId] = useState(null);
+  // Parametro do negocio "os dois": a cliente escolhe pagar agora ou na loja.
+  const [pacoteNaLoja, setPacoteNaLoja] = useState(false);
   const [statusDias, setStatusDias] = useState({}); // { 'AAAA-MM-DD': 'livre'|'poucos'|'lotado'|'fechado' }
 
   useEffect(() => {
     api.get(`/publico/agenda/${slug}`)
-      .then((r) => setDados(r.data))
+      .then((r) => {
+        setDados(r.data);
+        const pedido = new URLSearchParams(window.location.search).get('pacote');
+        const achado = pedido && r.data.pacotePagamento !== 'LOJA' && (r.data.pacotes || []).find((p) => p.id === pedido);
+        if (achado) setPacoteCompra(achado);
+      })
       .catch(() => setIndisponivel(true))
       .finally(() => setCarregando(false));
   }, [slug]);
@@ -352,6 +361,7 @@ export default function AgendarPage() {
   const escolherVariacao = (servico, v) => {
     recomecarHorario();
     setPasso('horario');
+    setPacoteModeloId(null);
     setVariacaoId(v.id);
     setEspecialistaId(servico.profissionais.length === 1 ? servico.profissionais[0].id : null);
   };
@@ -367,7 +377,7 @@ export default function AgendarPage() {
   // A janela tem 2 passos: 'horario' (profissional, dia e horario) e 'dados'.
   const [passo, setPasso] = useState('horario');
   const fecharAgendamento = useCallback(() => {
-    setVariacaoId(null); setEspecialistaId(null); setInicio(null); setHorarios([]); setErro(null); setPasso('horario');
+    setVariacaoId(null); setEspecialistaId(null); setInicio(null); setHorarios([]); setErro(null); setPasso('horario'); setPacoteModeloId(null);
   }, []);
 
   // O brinde vale so pro servico dele; o desconto vale pra qualquer um.
@@ -381,7 +391,7 @@ export default function AgendarPage() {
     setErro(null);
     setEnviando(true);
     try {
-      const r = await api.post(`/publico/agenda/${slug}/agendamentos`, { variacaoId, especialistaId, inicio, nome: nome.trim() || contaPronta?.nome || sessaoCliente?.conta?.nome || '', telefone: contaPronta?.telefone || sessaoCliente?.conta?.telefone || telefone, presente: presenteValeAqui ? presente.codigo : undefined }, { headers: cabecalhoCliente() });
+      const r = await api.post(`/publico/agenda/${slug}/agendamentos`, { variacaoId, especialistaId, inicio, nome: nome.trim() || contaPronta?.nome || sessaoCliente?.conta?.nome || '', telefone: contaPronta?.telefone || sessaoCliente?.conta?.telefone || telefone, presente: presenteValeAqui ? presente.codigo : undefined, pacoteModeloId: !presenteValeAqui && pacoteModeloId ? pacoteModeloId : undefined, pacoteNaLoja: pacoteNaLoja || undefined }, { headers: cabecalhoCliente() });
       setConfirmado(r.data);
     } catch (err) {
       if (err.response?.data?.codigo === 'SEM_SESSAO') { sairDaConta(); return; }
@@ -419,6 +429,13 @@ export default function AgendarPage() {
   const apSemCapa = { ...ap, capa: null, banner: null, aviso: '' };
 
   if (confirmado) {
+    if (confirmado.compraPacote) {
+      return (
+        <VisualPublico aparencia={apSemCapa}>
+          <CompraPacote slug={slug} sessao={sessaoCliente} compraInicial={confirmado.compraPacote} onFechar={() => { fecharAgendamento(); setConfirmado(null); window.scrollTo(0, 0); }} />
+        </VisualPublico>
+      );
+    }
     if (confirmado.sinal) return <VisualPublico aparencia={apSemCapa}><TelaSinal slug={slug} confirmado={confirmado} /></VisualPublico>;
     return (
       <VisualPublico aparencia={apSemCapa}>
@@ -511,6 +528,9 @@ export default function AgendarPage() {
                           <span className="flex-1 min-w-0">
                             <span className="block text-sm font-semibold text-[var(--text-main)]">{s.nome}{s.variacoes.length > 1 ? ` · ${v.nome}` : ''}</span>
                             {ap.mostrarDuracao !== false && <span className="flex items-center gap-1 text-xs text-[var(--text-muted)] mt-0.5"><Clock size={12} />{v.duracaoMin} min</span>}
+                            {(dados.pacotes || []).some((p) => p.produtoId === s.id) && (
+                              <span className="inline-block mt-1 rounded-full bg-[var(--success-soft)] px-2 py-0.5 text-xs font-semibold text-[var(--success-text)]">Pacote com desconto</span>
+                            )}
                           </span>
                           <span className="text-sm font-semibold text-[var(--text-main)] tabular-nums">{fmtBRL(v.preco)}</span>
                         </button>
@@ -536,8 +556,6 @@ export default function AgendarPage() {
           </Etapa>
         )}
 
-        <VitrinePacotes pacotes={dados.pacotes} onComprar={(p) => { fecharAgendamento(); setPacoteCompra(p); window.scrollTo(0, 0); }} />
-
         {servico && variacao && (
           // Na etapa da conta o login tem os proprios formularios: nada de form dentro de form.
           <Envoltorio {...(passoAtual === 'conta' ? {} : { onSubmit: agendar })}>
@@ -553,7 +571,7 @@ export default function AgendarPage() {
                 <p className="text-center text-sm text-[var(--text-muted)] py-2.5">Entre ou crie sua conta pra confirmar</p>
               ) : passo === 'dados' && inicio ? (
                 <Button type="submit" variant="primary" size="lg" fullWidth loading={enviando}>
-                  {ap.textoBotao || 'Confirmar'} {hora(inicio)}
+                  {pacoteModeloId && !presenteValeAqui && dados.pacotePagamento !== 'LOJA' && !(dados.pacotePagamento === 'AMBOS' && pacoteNaLoja) ? 'Reservar e pagar o pacote' : `${ap.textoBotao || 'Confirmar'} ${hora(inicio)}`}
                 </Button>
               ) : inicio ? (
                 <Button type="button" variant="primary" size="lg" fullWidth onClick={() => setPasso('dados')}>Continuar · {hora(inicio)}</Button>
@@ -661,6 +679,13 @@ export default function AgendarPage() {
                   <button type="button" onClick={sairDaConta} className="min-h-11 shrink-0 font-semibold text-[var(--text-main)]">Trocar</button>
                 </div>
                 {!sessaoCliente?.conta?.nome && <Input label="Nome" value={nome} onChange={(e) => setNome(e.target.value)} autoComplete="name" required />}
+                {!presenteValeAqui && (
+                  <EscolhaPacote
+                    pacotes={(dados.pacotes || []).filter((p) => p.produtoId === servico.id)}
+                    precoSessao={variacao.preco} valor={pacoteModeloId} onChange={setPacoteModeloId}
+                    modo={dados.pacotePagamento} naLoja={pacoteNaLoja} onNaLoja={setPacoteNaLoja}
+                  />
+                )}
                 {presente ? (
                   presenteValeAqui ? (
                     <div className="space-y-1.5">

@@ -273,11 +273,12 @@ roteador.get('/config', requerPermissao('AGENDA', 'visualizar'), async (req, res
     if (!clienteId) return;
     const cliente = await prisma.cliente.findUnique({
       where: { id: clienteId },
-      select: { sinalPadraoPct: true, encaixeAutomatico: true, ...CAMPOS_ASSINATURA },
+      select: { sinalPadraoPct: true, encaixeAutomatico: true, pacotePagamento: true, ...CAMPOS_ASSINATURA },
     });
     res.json({
       sinalPadraoPct: cliente?.sinalPadraoPct ?? 0,
       encaixeAutomatico: !!cliente?.encaixeAutomatico,
+      pacotePagamento: require('../agenda/pacotesPublico').modoPagamento(cliente),
       pagamentoConfigurado: await sinal.pagamentoConfigurado(clienteId),
       // Asaas pede CPF/CNPJ de quem paga (venda de pacote por Pix mostra o campo).
       pagamentoExigeCpf: Boolean((await provedorAtivo(clienteId))?.exigeCpfCnpj),
@@ -294,8 +295,12 @@ roteador.put('/config', requerPapelPrivilegiado, async (req, res) => {
   try {
     const clienteId = exigeTenant(req, res);
     if (!clienteId) return;
-    const { sinalPadraoPct, encaixeAutomatico } = req.body || {};
+    const { sinalPadraoPct, encaixeAutomatico, pacotePagamento } = req.body || {};
     const data = {};
+    if (pacotePagamento !== undefined) {
+      if (!require('../agenda/pacotesPublico').MODOS.includes(pacotePagamento)) return res.status(422).json({ erro: 'Escolha online, na loja ou os dois.', campos: ['pacotePagamento'] });
+      data.pacotePagamento = pacotePagamento;
+    }
     if (sinalPadraoPct !== undefined) {
       const n = sinalPadraoPct === null || sinalPadraoPct === '' ? 0 : Number(sinalPadraoPct);
       if (!Number.isInteger(n) || n < 0 || n > 100) {
@@ -308,8 +313,8 @@ roteador.put('/config', requerPapelPrivilegiado, async (req, res) => {
       data.encaixeAutomatico = encaixeAutomatico;
     }
     if (!Object.keys(data).length) return res.status(422).json({ erro: 'Nada para salvar.' });
-    const c = await prisma.cliente.update({ where: { id: clienteId }, data, select: { sinalPadraoPct: true, encaixeAutomatico: true } });
-    res.json({ sinalPadraoPct: c.sinalPadraoPct ?? 0, encaixeAutomatico: c.encaixeAutomatico });
+    const c = await prisma.cliente.update({ where: { id: clienteId }, data, select: { sinalPadraoPct: true, encaixeAutomatico: true, pacotePagamento: true } });
+    res.json({ sinalPadraoPct: c.sinalPadraoPct ?? 0, encaixeAutomatico: c.encaixeAutomatico, pacotePagamento: c.pacotePagamento });
   } catch (erro) {
     console.error('[agenda/config put]', erro);
     res.status(500).json({ erro: 'Erro ao salvar as configurações da agenda.' });

@@ -4,7 +4,7 @@ const path = require('path');
 
 const file = require.resolve(path.join(__dirname, '../prisma'));
 require.cache[file] = { id: file, filename: file, loaded: true, exports: {} };
-const { paraVitrine, situacaoDaCompra, PRAZO_COMPRA_MS } = require('./pacotesPublico');
+const { paraVitrine, situacaoDaCompra, prazoDaCompra, PRAZO_COMPRA_MS } = require('./pacotesPublico');
 const { podeUsarPacote, situacaoPacote } = require('./pacotes');
 
 const modelo = { id: 'm1', nome: 'Massagem · 4', servico: 'Massagem', produtoId: 'p1', sessoes: 4, preco: 504, validadeDias: 90, intervaloMinDias: 7 };
@@ -46,4 +46,25 @@ test('pacote ainda nao pago nao pode ser usado no agendamento', () => {
   assert.equal(r.ok, false);
   assert.match(r.motivo, /ainda não foi pago/);
   assert.equal(podeUsarPacote({ pacote: { ...pacote, status: 'ATIVO' }, dataAgendamento: new Date(Date.now() + 864e5) }).ok, true);
+});
+
+test('compra com horario reservado: 4 h pra pagar, nunca depois do horario', () => {
+  const criadoEm = new Date('2026-12-10T12:00:00Z');
+  const h = (n) => new Date(criadoEm.getTime() + n * 3600 * 1000);
+  assert.equal(prazoDaCompra({ criadoEm }).getTime(), h(24).getTime());
+  assert.equal(prazoDaCompra({ criadoEm }, h(48)).getTime(), h(4).getTime());
+  assert.equal(prazoDaCompra({ criadoEm }, h(2)).getTime(), h(2).getTime());
+  const pacote = { status: 'AGUARDANDO', criadoEm };
+  assert.equal(situacaoDaCompra(pacote, h(5)), 'PENDENTE');
+  assert.equal(situacaoDaCompra(pacote, h(5), h(48)), 'EXPIRADO');
+  assert.equal(situacaoDaCompra(pacote, h(3), h(48)), 'PENDENTE');
+});
+
+test('onde paga o pacote: online por padrao, so aceita os tres modos', () => {
+  const { modoPagamento } = require('./pacotesPublico');
+  assert.equal(modoPagamento({}), 'ONLINE');
+  assert.equal(modoPagamento(null), 'ONLINE');
+  assert.equal(modoPagamento({ pacotePagamento: 'LOJA' }), 'LOJA');
+  assert.equal(modoPagamento({ pacotePagamento: 'AMBOS' }), 'AMBOS');
+  assert.equal(modoPagamento({ pacotePagamento: 'qualquer' }), 'ONLINE');
 });
