@@ -119,6 +119,7 @@ roteador.get('/resumo', async (req, res) => {
         nome: true, segmento: true, plano: true, statusAssinatura: true, trialAte: true,
         slugPublico: true, caixaAutomatico: true, configLembrete: true,
         cicloAssinatura: true, formaPagamento: true, canceladoEm: true, cpfCnpj: true, asaasAssinaturaId: true,
+        periodoPagoAte: true,
       },
     });
     if (!cliente) return res.status(404).json({ erro: 'Cliente nao encontrado.' });
@@ -140,6 +141,7 @@ roteador.get('/resumo', async (req, res) => {
         ciclo: cliente.cicloAssinatura,
         formaPagamento: cliente.formaPagamento,
         canceladoEm: cliente.canceladoEm,
+        periodoPagoAte: cliente.periodoPagoAte,
         temDocumento: Boolean(cliente.cpfCnpj),
         cobrancaAutomatica: asaasPlataforma.ativo(),
         assinaturaAutomaticaAtiva: Boolean(cliente.asaasAssinaturaId),
@@ -365,6 +367,24 @@ roteador.get('/faturas/:id/pagamento', requerPapelPrivilegiado, limitadorPagamen
 });
 
 // Faturas da assinatura: so a dona ou administrador (vendedor nao ve).
+// Recibo (comprovante do Asaas) de uma fatura paga -> { url }.
+roteador.get('/faturas/:id/recibo', requerPapelPrivilegiado, limitadorPagamento, async (req, res) => {
+  try {
+    const clienteId = clienteIdDe(req);
+    if (!clienteId) return res.status(400).json({ erro: 'clienteId obrigatorio.' });
+    const { reciboDaFatura } = require('../assinatura/pagamentoFatura');
+    res.json(await reciboDaFatura(clienteId, String(req.params.id)));
+  } catch (e) {
+    if (['FATURA_NAO_ENCONTRADA', 'RECIBO_INDISPONIVEL', 'FATURA_NAO_PAGA'].includes(e.codigo)) return res.status(e.status).json({ erro: e.message, codigo: e.codigo });
+    if (e.codigo === 'ASAAS_PLATAFORMA') {
+      console.error('[conta/recibo] asaas', e.status, e.message);
+      return res.status(503).json({ erro: 'Não conseguimos falar com o sistema de pagamento agora. Tente de novo em alguns minutos.' });
+    }
+    console.error('[conta/recibo]', e);
+    res.status(500).json({ erro: 'Erro ao buscar o recibo.' });
+  }
+});
+
 roteador.get('/faturas', requerPapelPrivilegiado, async (req, res) => {
   try {
     const clienteId = clienteIdDe(req);
@@ -373,9 +393,13 @@ roteador.get('/faturas', requerPapelPrivilegiado, async (req, res) => {
       // Cobranca cancelada (desistencia, troca, teste) nao e conta a pagar:
       // so o CRM mostra. Estorno tambem fica no Asaas.
       where: { clienteId, status: { not: 'CANCELADA' } }, orderBy: { vencimento: 'desc' }, take: 24,
-      select: { id: true, competencia: true, valor: true, vencimento: true, status: true, linkPagamento: true, pagaEm: true, formaPagamento: true },
+      select: {
+        id: true, competencia: true, valor: true, vencimento: true, status: true, linkPagamento: true, pagaEm: true, formaPagamento: true,
+        periodoInicio: true, periodoFim: true, cobrancaExternaId: true,
+      },
     });
-    res.json(faturas);
+    // temRecibo: so faturas pagas pelo Asaas (baixa manual nao tem comprovante).
+    res.json(faturas.map(({ cobrancaExternaId, ...f }) => ({ ...f, temRecibo: f.status === 'PAGA' && Boolean(cobrancaExternaId) })));
   } catch (e) {
     console.error('[conta/faturas]', e);
     res.status(500).json({ erro: 'Erro ao listar faturas.' });

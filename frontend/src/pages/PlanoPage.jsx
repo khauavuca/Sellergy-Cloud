@@ -36,9 +36,8 @@ function proximoPasso(a, faturas) {
     case 'CONTA_CANCELADA':
       return 'A assinatura foi cancelada. A conta fica disponível para consulta e exportação por 60 dias. Para voltar, escolha um plano.';
     default:
-      return pendente
-        ? `Próxima fatura: ${brl(pendente.valor)}, vence em ${dataCurta(pendente.vencimento)}.`
-        : 'Tudo em dia. Nenhuma fatura em aberto.';
+      if (pendente) return `Próxima fatura: ${brl(pendente.valor)}, vence em ${dataCurta(pendente.vencimento)}.`;
+      return a.periodoPagoAte ? `Tudo em dia. Seu plano está pago até ${dataCurta(a.periodoPagoAte)}.` : 'Tudo em dia. Nenhuma fatura em aberto.';
   }
 }
 
@@ -167,6 +166,25 @@ export default function PlanoPage() {
   const faturaDestaque = (emAtraso || contaTravada) ? pend.pagarPrimeiro : null;
   const pagavel = (f) => f?.linkPagamento && (f.status === 'ABERTA' || f.status === 'VENCIDA');
   const [pagando, setPagando] = useState(null);
+  const [buscandoRecibo, setBuscandoRecibo] = useState(null);
+
+  // O recibo e o comprovante do Asaas. A aba abre no clique (senao o
+  // navegador bloqueia) e recebe o endereco quando a API responde.
+  const abrirRecibo = async (f) => {
+    const aba = window.open('', '_blank');
+    if (aba) aba.opener = null;
+    setBuscandoRecibo(f.id);
+    try {
+      const r = await api.get(`/conta/faturas/${f.id}/recibo`);
+      if (aba) aba.location.assign(r.data.url);
+      else window.location.assign(r.data.url);
+    } catch (e) {
+      aba?.close();
+      toast.error(e.response?.data?.erro || 'Não foi possível abrir o recibo.');
+    } finally {
+      setBuscandoRecibo(null);
+    }
+  };
 
   let valorPlano = null;
   if (planoContratado && a?.ciclo) {
@@ -216,8 +234,9 @@ export default function PlanoPage() {
         <LinhaInfo rotulo="Situação" valor={`${status.rotulo}${a.somenteLeitura ? ' · só consulta' : ''}`} />
         <LinhaInfo rotulo="Período" valor={CICLO[a.ciclo] || '—'} />
         {a.status === 'TRIAL' && <LinhaInfo rotulo="Teste até" valor={dataCurta(a.trialAte)} />}
+        {a.periodoPagoAte && <LinhaInfo rotulo="Pago até" valor={dataCurta(a.periodoPagoAte)} />}
         {a.canceladoEm && <LinhaInfo rotulo="Cancelada em" valor={dataCurta(a.canceladoEm)} />}
-        {proxima && <LinhaInfo rotulo={a.status === 'TRIAL' ? 'Primeira cobrança' : 'Próxima cobrança'} valor={dataCurta(proxima.vencimento)} />}
+        {proxima && <LinhaInfo rotulo={['TRIAL', 'AGUARDANDO_PAGAMENTO'].includes(a.status) ? 'Primeira cobrança' : 'Próxima cobrança'} valor={dataCurta(proxima.vencimento)} />}
         {proxima
           ? <LinhaInfo rotulo="Valor" valor={brl(proxima.valor)} forte />
           : valorPlano && a.status !== 'TRIAL' && <LinhaInfo rotulo="Valor" valor={valorPlano} forte />}
@@ -381,6 +400,7 @@ export default function PlanoPage() {
                   <tr>
                     <th scope="col" className={th}>Referência</th>
                     <th scope="col" className={th}>Vencimento</th>
+                    <th scope="col" className={th}>Período pago</th>
                     <th scope="col" className={`${th} text-right`}>Valor</th>
                     <th scope="col" className={th}>Situação</th>
                     <th scope="col" className={th}>Ação</th>
@@ -393,6 +413,9 @@ export default function PlanoPage() {
                       <tr key={f.id}>
                         <td className={`${td} font-medium text-[var(--text-main)] whitespace-nowrap first-letter:uppercase`}>{competencia(f.competencia)}</td>
                         <td className={`${td} tabular-nums whitespace-nowrap`}>{dataCurta(f.vencimento)}</td>
+                        <td className={`${td} tabular-nums whitespace-nowrap text-[var(--text-secondary)]`}>
+                          {f.periodoInicio && f.periodoFim ? `${dataCurta(f.periodoInicio)} a ${dataCurta(f.periodoFim)}` : '—'}
+                        </td>
                         <td className={`${td} tabular-nums text-right whitespace-nowrap`}>{brl(f.valor)}</td>
                         <td className={`${td} whitespace-nowrap`}>
                           <Badge variant={st.variante} size="sm">{st.rotulo}</Badge>
@@ -404,6 +427,11 @@ export default function PlanoPage() {
                               Pagar
                               <span className="sr-only">fatura de {competencia(f.competencia)}</span>
                             </button>
+                          ) : f.temRecibo ? (
+                            <Button variant="secondary" size="sm" onClick={() => abrirRecibo(f)} loading={buscandoRecibo === f.id}>
+                              Recibo
+                              <span className="sr-only">da fatura de {competencia(f.competencia)} (abre em nova aba)</span>
+                            </Button>
                           ) : (
                             <span className="text-xs text-[var(--text-muted)]">—</span>
                           )}

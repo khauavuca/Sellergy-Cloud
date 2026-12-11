@@ -18,7 +18,12 @@ const asaas = require('./asaasPlataforma');
 const EVENTOS_DE_COBRANCA = new Set([
   'PAYMENT_CREATED', 'PAYMENT_UPDATED', 'PAYMENT_CONFIRMED', 'PAYMENT_RECEIVED',
   'PAYMENT_OVERDUE', 'PAYMENT_DELETED', 'PAYMENT_REFUNDED', 'PAYMENT_RESTORED',
+  // Cartao recusado: a cobranca continua aberta, so avisamos.
+  'PAYMENT_CREDIT_CARD_CAPTURE_REFUSED', 'PAYMENT_REPROVED_BY_RISK_ANALYSIS',
+  // Estorno por contestacao: a cobranca volta a nao estar paga.
+  'PAYMENT_CHARGEBACK_REQUESTED',
 ]);
+const EVENTOS_CARTAO_RECUSADO = new Set(['PAYMENT_CREDIT_CARD_CAPTURE_REFUSED', 'PAYMENT_REPROVED_BY_RISK_ANALYSIS']);
 
 function tokenConfere(recebido) {
   const esperado = process.env.ASAAS_PLATAFORMA_WEBHOOK_TOKEN;
@@ -70,7 +75,10 @@ async function processarWebhook({ headers, body, query }) {
 
     // statusAnterior vem da fatura que a cobranca realmente casou (pelo id ou
     // pela competencia); cobranca ignorada nunca conta como "paga agora".
-    await require('./pagamentoFatura').aplicarCobranca(cliente.id, pg);
+    const { aplicarCobranca, avisarCartaoRecusado } = require('./pagamentoFatura');
+    const fatura = await aplicarCobranca(cliente.id, pg);
+    // O evento ja e unico (tabela acima): o aviso de recusa sai uma vez so.
+    if (EVENTOS_CARTAO_RECUSADO.has(body.event) && !fatura.ignorada && fatura.status !== 'PAGA') await avisarCartaoRecusado(cliente.id, fatura);
     return { status: 200, corpo: { ok: true } };
   } catch (e) {
     // Libera o evento pra o Asaas reenviar.

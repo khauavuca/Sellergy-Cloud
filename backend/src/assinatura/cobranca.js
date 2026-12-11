@@ -125,14 +125,51 @@ async function marcarFaturaPaga(faturaId, agora = new Date(), { formaPagamento }
   const atual = await prisma.faturaAssinatura.findUnique({ where: { id: faturaId } });
   if (!atual) throw Object.assign(new Error('Fatura nao encontrada.'), { code: 'P2025' });
   if (atual.status === 'PAGA') return atual;
-  const fatura = await prisma.faturaAssinatura.update({
-    where: { id: faturaId },
+  // So uma baixa vence (clique duplo do admin, ou admin + webhook juntos).
+  const virou = await prisma.faturaAssinatura.updateMany({
+    where: { id: faturaId, status: { not: 'PAGA' } },
     data: { status: 'PAGA', pagaEm: agora, ...(formaPagamento ? { formaPagamento } : {}) },
   });
+  const fatura = await prisma.faturaAssinatura.findUnique({ where: { id: faturaId } });
+  if (virou.count === 0) return fatura;
+  await registrarPeriodoPago(faturaId);
   // Primeiro pagamento confirmado (contratou no teste ou depois dele): vira ATIVA.
   await prisma.cliente.updateMany({ where: { id: fatura.clienteId, statusAssinatura: { in: ['TRIAL', 'AGUARDANDO_PAGAMENTO'] } }, data: { statusAssinatura: 'ATIVA' } });
   await recalcularStatus(fatura.clienteId, agora);
   return fatura;
+}
+
+/**
+ * Periodo que uma fatura paga cobre: do vencimento ate +1 mes (mensal) ou
+ * +12 meses (anual). PURA. O vencimento e o D0 da 1a cobranca (fim do teste
+ * ou dia da contratacao) e, nas renovacoes, o dia do ciclo no Asaas; pagar
+ * antes ou depois nao muda o periodo.
+ */
+function periodoDaFatura(vencimento, ciclo = 'MENSAL') {
+  const inicio = new Date(vencimento);
+  return { inicio, fim: somarMeses(inicio, ciclo === 'ANUAL' ? 12 : 1) };
+}
+
+/** Recalcula Cliente.periodoPagoAte (maior fim entre as faturas pagas). */
+async function atualizarPeriodoPagoAte(clienteId) {
+  const r = await prisma.faturaAssinatura.aggregate({ where: { clienteId, status: 'PAGA' }, _max: { periodoFim: true } });
+  const periodoPagoAte = r._max.periodoFim || null;
+  await prisma.cliente.update({ where: { id: clienteId }, data: { periodoPagoAte } });
+  return periodoPagoAte;
+}
+
+/** Grava o periodo da fatura que acabou de ser paga. Idempotente. */
+async function registrarPeriodoPago(faturaId) {
+  const f = await prisma.faturaAssinatura.findUnique({
+    where: { id: faturaId },
+    select: { id: true, clienteId: true, status: true, vencimento: true, periodoInicio: true, cliente: { select: { cicloAssinatura: true } } },
+  });
+  if (!f || f.status !== 'PAGA') return null;
+  if (!f.periodoInicio) {
+    const { inicio, fim } = periodoDaFatura(f.vencimento, f.cliente?.cicloAssinatura);
+    await prisma.faturaAssinatura.update({ where: { id: f.id }, data: { periodoInicio: inicio, periodoFim: fim } });
+  }
+  return atualizarPeriodoPagoAte(f.clienteId);
 }
 
 /**
@@ -349,12 +386,14 @@ function escolherFatura({ porId, porCompetencia, status }) {
  * @param {string} clienteId
  * @param {{ id: string, value: number, dueDate: string, status: string, invoiceUrl?: string, billingType?: string, paymentDate?: string }} pg
  */
-async function sincronizarCobranca(clienteId, pg) {
+async function sincronizarCobranca(clienteId, pg, { tentouDeNovo = false } = {}) {
   const vencimento = new Date(`${pg.dueDate}T12:00:00-03:00`);
   const competencia = competenciaDe(vencimento);
   const status = ['RECEIVED', 'CONFIRMED', 'RECEIVED_IN_CASH'].includes(pg.status) ? 'PAGA'
     : pg.status === 'OVERDUE' ? 'VENCIDA'
-      : ['REFUNDED', 'DELETED', 'CANCELLED', 'CANCELED'].includes(pg.status) ? 'CANCELADA'
+      // Contestacao (chargeback) conta como estorno; se o Asaas ganhar a
+      // disputa a cobranca volta a RECEIVED e a fatura volta a PAGA.
+      : ['REFUNDED', 'DELETED', 'CANCELLED', 'CANCELED', 'CHARGEBACK_REQUESTED', 'CHARGEBACK_DISPUTE'].includes(pg.status) ? 'CANCELADA'
         : 'ABERTA';
 
   // Casa primeiro pelo id da cobranca; so pela competencia quando a fatura do
@@ -370,21 +409,39 @@ async function sincronizarCobranca(clienteId, pg) {
   const dados = {
     valor: Number(pg.value), vencimento, cobrancaExternaId: pg.id,
     linkPagamento: pg.invoiceUrl || null, formaPagamento: pg.billingType || null,
+    ...(pg.transactionReceiptUrl ? { reciboUrl: pg.transactionReceiptUrl } : {}),
   };
   if (existente) {
-    // Nunca "despaga": PAGA so sai por estorno (REFUNDED) desta mesma cobranca.
-    const estornoDela = pg.status === 'REFUNDED' && existente.cobrancaExternaId === pg.id;
+    // Nunca "despaga": PAGA so sai por estorno (REFUNDED ou chargeback) desta mesma cobranca.
+    const estornoDela = ['REFUNDED', 'CHARGEBACK_REQUESTED', 'CHARGEBACK_DISPUTE'].includes(pg.status) && existente.cobrancaExternaId === pg.id;
     const novoStatus = existente.status === 'PAGA' && !estornoDela ? 'PAGA' : status;
+    if (novoStatus === 'PAGA' && existente.status !== 'PAGA') {
+      // Virada pra PAGA: a tela de pagamento e o webhook podem chegar juntos.
+      // So quem muda a linha no banco conta como "pagou agora" (avisa, grava
+      // o periodo); o outro recebe statusAnterior PAGA e nao repete nada.
+      const virou = await prisma.faturaAssinatura.updateMany({
+        where: { id: existente.id, status: { not: 'PAGA' } },
+        data: { ...dados, status: 'PAGA', pagaEm: new Date(pg.paymentDate || Date.now()) },
+      });
+      const fatura = await prisma.faturaAssinatura.findUnique({ where: { id: existente.id } });
+      return { ...fatura, statusAnterior: virou.count === 1 ? existente.status : 'PAGA' };
+    }
     const fatura = await prisma.faturaAssinatura.update({
       where: { id: existente.id },
       data: { ...dados, status: novoStatus, pagaEm: novoStatus === 'PAGA' ? (existente.pagaEm || new Date(pg.paymentDate || Date.now())) : null },
     });
     return { ...fatura, statusAnterior: existente.status };
   }
-  const fatura = await prisma.faturaAssinatura.create({
-    data: { clienteId, competencia, ...dados, status, pagaEm: status === 'PAGA' ? new Date(pg.paymentDate || Date.now()) : null },
-  });
-  return { ...fatura, statusAnterior: null };
+  try {
+    const fatura = await prisma.faturaAssinatura.create({
+      data: { clienteId, competencia, ...dados, status, pagaEm: status === 'PAGA' ? new Date(pg.paymentDate || Date.now()) : null },
+    });
+    return { ...fatura, statusAnterior: null };
+  } catch (e) {
+    // Outra chamada criou a fatura do mes ao mesmo tempo: refaz, agora achando ela.
+    if (e?.code === 'P2002' && !tentouDeNovo) return sincronizarCobranca(clienteId, pg, { tentouDeNovo: true });
+    throw e;
+  }
 }
 
 // ---------- regua ----------
@@ -395,9 +452,18 @@ function diasEntre(a, b) {
   return Math.round((dia(a) - dia(b)) / DIA_MS);
 }
 
-function textoRegua(passo, fatura) {
+function textoRegua(passo, fatura, { primeira = false } = {}) {
   const link = fatura.linkPagamento ? `\nPague por aqui: ${fatura.linkPagamento}` : '\nVeja como pagar em Plano e cobrança, dentro do Sellergy.';
   const valor = brl(fatura.valor);
+  if (primeira) {
+    // Primeira cobranca: a assinatura so fica ativa quando ela for paga, e a
+    // folga depois do vencimento e de DIAS_TOLERANCIA_PRIMEIRA dias.
+    if (passo === -3) return { titulo: 'Primeira cobrança vence em 3 dias', mensagem: `A primeira cobrança do seu plano no Sellergy (${valor}) vence em ${dataBr(fatura.vencimento)}. A assinatura fica ativa assim que o pagamento for confirmado.${link}` };
+    if (passo === 0) return { titulo: 'Primeira cobrança vence hoje', mensagem: `A primeira cobrança do seu plano no Sellergy (${valor}) vence hoje.${link}` };
+    const faltam = DIAS_TOLERANCIA_PRIMEIRA - passo;
+    if (faltam <= 0) return null; // ja ficou so para consulta (aviso proprio em recalcularStatus)
+    return { titulo: 'Primeira cobrança em aberto', mensagem: `A primeira cobrança do seu plano (${valor}) venceu em ${dataBr(fatura.vencimento)}. Pague em até ${faltam} ${faltam === 1 ? 'dia' : 'dias'} para a conta não ficar só para consulta.${link}` };
+  }
   if (passo === -3) return { titulo: 'Sua fatura vence em 3 dias', mensagem: `A mensalidade do Sellergy (${valor}) vence em ${dataBr(fatura.vencimento)}.${link}` };
   if (passo === 0) return { titulo: 'Sua fatura vence hoje', mensagem: `A mensalidade do Sellergy (${valor}) vence hoje.${link}` };
   if (passo === 7) {
@@ -414,13 +480,15 @@ async function rodarRegua(agora = new Date()) {
       vencimento: { gte: new Date(agora.getTime() - 8 * DIA_MS), lte: new Date(agora.getTime() + 4 * DIA_MS) },
       cliente: { statusAssinatura: { not: 'CANCELADA' } },
     },
-    select: { id: true, clienteId: true, valor: true, vencimento: true, linkPagamento: true, avisosRegua: true },
+    select: { id: true, clienteId: true, valor: true, vencimento: true, linkPagamento: true, avisosRegua: true, cliente: { select: { statusAssinatura: true } } },
   });
   for (const f of faturas) {
     const passo = diasEntre(agora, f.vencimento);
     const jaAvisados = Array.isArray(f.avisosRegua) ? f.avisosRegua : [];
     if (!REGUA.includes(passo) || jaAvisados.includes(passo)) continue;
-    await avisar(f.clienteId, { ...textoRegua(passo, f), dados: { faturaId: f.id } });
+    const texto = textoRegua(passo, f, { primeira: f.cliente?.statusAssinatura === 'AGUARDANDO_PAGAMENTO' });
+    if (!texto) continue;
+    await avisar(f.clienteId, { ...texto, dados: { faturaId: f.id } });
     await prisma.faturaAssinatura.update({ where: { id: f.id }, data: { avisosRegua: [...jaAvisados, passo] } });
     enviados += 1;
   }
@@ -522,6 +590,10 @@ module.exports = {
   reverterDescontosVencidos,
   sincronizarCobranca,
   escolherFatura,
+  periodoDaFatura,
+  registrarPeriodoPago,
+  atualizarPeriodoPagoAte,
+  textoRegua,
   rodarRegua,
   diasEntre,
   processarAssinaturas,

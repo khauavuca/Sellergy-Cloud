@@ -113,6 +113,8 @@ model Cliente {
   statusAssinatura       StatusAssinatura @default(ATIVA)
   trialAte               DateTime?
   proximaCobrancaEm      DateTime?
+  // Ate quando o acesso esta pago (maior periodoFim das faturas pagas).
+  periodoPagoAte         DateTime?
   faturasAssinatura      FaturaAssinatura[]
   // Cobranca automatica pelo Asaas da PLATAFORMA (ver src/assinatura/asaasPlataforma.js).
   // Quando asaasAssinaturaId existe, quem gera as faturas e o Asaas (webhook);
@@ -166,6 +168,11 @@ model FaturaAssinatura {
   // Passos da regua de cobranca ja avisados no WhatsApp (ex.: [-3, 0, 1, 3]).
   avisosRegua       Json          @default("[]")
   pagaEm            DateTime?
+  // Periodo que esta fatura paga cobre (preenchido quando ela fica PAGA).
+  periodoInicio     DateTime?
+  periodoFim        DateTime?
+  // Comprovante do pagamento no Asaas (transactionReceiptUrl).
+  reciboUrl         String?
   criadoEm          DateTime      @default(now())
   atualizadoEm      DateTime      @updatedAt
 

@@ -39,7 +39,7 @@ roteador.get('/', requerPapelAdmin('clientes.ver'), async (req, res) => {
       select: {
         id: true, nome: true, email: true, telefone: true, segmento: true, plano: true, mensalidade: true, statusAssinatura: true,
         trialAte: true, proximaCobrancaEm: true, criadoEm: true, cicloAssinatura: true, formaPagamento: true,
-        canceladoEm: true, motivoCancelamento: true, asaasAssinaturaId: true,
+        canceladoEm: true, motivoCancelamento: true, asaasAssinaturaId: true, periodoPagoAte: true,
         faturasAssinatura: {
           where: { status: { in: ['ABERTA', 'VENCIDA'] } },
           select: { id: true, competencia: true, valor: true, vencimento: true, status: true },
@@ -115,7 +115,7 @@ roteador.get('/:clienteId/faturas', requerPapelAdmin('clientes.ver'), async (req
   try {
     const faturas = await prisma.faturaAssinatura.findMany({
       where: { clienteId: req.params.clienteId }, orderBy: { vencimento: 'desc' }, take: 36,
-      select: { id: true, competencia: true, valor: true, vencimento: true, status: true, linkPagamento: true, formaPagamento: true, pagaEm: true },
+      select: { id: true, competencia: true, valor: true, vencimento: true, status: true, linkPagamento: true, formaPagamento: true, pagaEm: true, periodoInicio: true, periodoFim: true, reciboUrl: true },
     });
     res.json(faturas);
   } catch (e) {

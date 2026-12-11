@@ -42,6 +42,18 @@ Com uma fatura em atraso, a conta pode ficar só para consulta até o pagamento 
 
 ## Perguntas frequentes
 
+<Pergunta titulo="Onde pego o recibo do pagamento?">
+
+Em **Meu plano**, na lista de **Faturas**, a fatura paga tem o botão **Recibo**: ele abre o comprovante do Asaas em nova aba. Quando o pagamento cai, você também recebe um aviso no sistema, por e-mail e no WhatsApp, com a data até quando o plano está pago.
+
+</Pergunta>
+
+<Pergunta titulo="Até quando meu plano está pago?">
+
+Veja **Pago até** no **Resumo da assinatura**, em **Meu plano**. Cada fatura paga cobre um mês (plano mensal) ou um ano (plano anual) a partir do vencimento dela. Pagar antes do vencimento não encurta o período.
+
+</Pergunta>
+
 <Pergunta titulo="Aparece que o link de pagamento ainda não foi gerado. O que faço?">
 
 Espere um pouco e abra **Meu plano** de novo. Se o link continuar sem aparecer, fale com o suporte do Sellergy pelo botão de ajuda.

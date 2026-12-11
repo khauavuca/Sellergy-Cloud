@@ -38,6 +38,7 @@ function marco(c) {
     const primeira = (c.faturasAssinatura || [])[0];
     return { rotulo: '1ª cobrança', valor: primeira ? dataCurta(primeira.vencimento) : '—', extra: primeira ? brl(primeira.valor) : null };
   }
+  if (c.periodoPagoAte) return { rotulo: 'Pago até', valor: dataCurta(c.periodoPagoAte) };
   return { rotulo: 'Próxima cobrança', valor: dataCurta(c.proximaCobrancaEm) };
 }
 
@@ -163,10 +164,16 @@ function PainelCliente({ cliente, planos, onFechar, onMudou }) {
                       </p>
                       <p className="text-xs text-[var(--text-muted)]">
                         Vence {dataCurta(f.vencimento)}{f.pagaEm ? ` · paga em ${dataCurta(f.pagaEm)}` : ''}
+                        {f.periodoInicio && f.periodoFim ? ` · cobre ${dataCurta(f.periodoInicio)} a ${dataCurta(f.periodoFim)}` : ''}
                         {f.formaPagamento ? ` · ${FORMA_PAGAMENTO[f.formaPagamento] || f.formaPagamento}` : ''}
                       </p>
                     </div>
                     <Badge variant={sf.variante} size="sm">{sf.rotulo}</Badge>
+                    {f.reciboUrl && (
+                      <a href={f.reciboUrl} target="_blank" rel="noopener noreferrer" className="text-xs font-semibold text-[var(--primary)] hover:underline">
+                        Recibo<span className="sr-only"> de {competencia(f.competencia)} (abre em nova aba)</span>
+                      </a>
+                    )}
                     {pendente && pode('cobranca.baixa') && (
                       <Button
                         variant="secondary"

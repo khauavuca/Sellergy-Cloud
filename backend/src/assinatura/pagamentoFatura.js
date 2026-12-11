@@ -8,7 +8,7 @@
 
 const prisma = require('../prisma');
 const asaas = require('./asaasPlataforma');
-const { sincronizarCobranca, recalcularStatus } = require('./cobranca');
+const { sincronizarCobranca, recalcularStatus, registrarPeriodoPago, atualizarPeriodoPagoAte } = require('./cobranca');
 const { avisar } = require('./avisos');
 
 class ErroPagamento extends Error {
@@ -27,19 +27,72 @@ class ErroPagamento extends Error {
  */
 async function aplicarCobranca(clienteId, pg) {
   const fatura = await sincronizarCobranca(clienteId, pg);
+  // pagaAgora so e verdade pra quem virou a fatura pra PAGA (ver sincronizarCobranca).
   const pagaAgora = !fatura.ignorada && fatura.status === 'PAGA' && fatura.statusAnterior !== 'PAGA';
+  const estornada = !fatura.ignorada && fatura.statusAnterior === 'PAGA' && fatura.status !== 'PAGA';
+  let periodoPagoAte = null;
   if (pagaAgora) {
     await prisma.cliente.updateMany({ where: { id: clienteId, statusAssinatura: { in: ['TRIAL', 'AGUARDANDO_PAGAMENTO', 'CANCELADA'] } }, data: { statusAssinatura: 'ATIVA' } });
+    periodoPagoAte = await registrarPeriodoPago(fatura.id);
   }
+  if (estornada) await atualizarPeriodoPagoAte(clienteId);
   await recalcularStatus(clienteId);
-  if (pagaAgora) {
+  if (pagaAgora) await avisar(clienteId, { ...textoPagamentoConfirmado({ valor: pg.value, periodoPagoAte, reciboUrl: fatura.reciboUrl }), dados: { faturaId: fatura.id } });
+  if (estornada) {
     await avisar(clienteId, {
-      titulo: 'Pagamento confirmado',
-      mensagem: `Recebemos R$ ${Number(pg.value).toFixed(2).replace('.', ',')} da sua mensalidade do Sellergy. Obrigado!`,
+      titulo: 'Pagamento estornado',
+      mensagem: `O pagamento de ${brl(fatura.valor)} da fatura de ${fatura.competencia} foi estornado. Confira a situação em Meu plano.`,
       dados: { faturaId: fatura.id },
     });
   }
   return { ...fatura, pagaAgora };
+}
+
+function brl(v) {
+  return `R$ ${Number(v || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+}
+
+function dataBr(d) {
+  return new Date(d).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' });
+}
+
+/** Texto do aviso "Pagamento confirmado". PURA. */
+function textoPagamentoConfirmado({ valor, periodoPagoAte = null, reciboUrl = null }) {
+  const partes = [`Recebemos ${brl(valor)} da sua assinatura do Sellergy. Obrigado!`];
+  if (periodoPagoAte) partes.push(`Seu plano está pago até ${dataBr(periodoPagoAte)}.`);
+  if (reciboUrl) partes.push(`Recibo: ${reciboUrl}`);
+  return {
+    titulo: 'Pagamento confirmado',
+    mensagem: partes.join('\n'),
+    whatsapp: `*Pagamento confirmado*\nRecebemos ${brl(valor)} da sua assinatura do Sellergy.${periodoPagoAte ? ` Plano pago até ${dataBr(periodoPagoAte)}.` : ''}`,
+  };
+}
+
+/** Cartao recusado (webhook): a cobranca continua aberta; avisa com o caminho. */
+async function avisarCartaoRecusado(clienteId, fatura) {
+  const link = fatura?.linkPagamento ? `\nTente outro cartão ou pague por Pix ou boleto: ${fatura.linkPagamento}` : '\nTente outro cartão ou pague por Pix ou boleto em Meu plano.';
+  await avisar(clienteId, {
+    titulo: 'Cartão recusado',
+    mensagem: `O pagamento de ${brl(fatura?.valor)} no cartão não foi aprovado. Nada foi cobrado.${link}`,
+    dados: fatura?.id ? { faturaId: fatura.id } : null,
+  });
+}
+
+/**
+ * Link do comprovante (recibo) de uma fatura paga. Vem do Asaas
+ * (transactionReceiptUrl) e fica guardado na fatura depois da 1a consulta.
+ */
+async function reciboDaFatura(clienteId, faturaId) {
+  const fatura = await faturaDoCliente(clienteId, faturaId);
+  if (fatura.status !== 'PAGA') throw new ErroPagamento('O recibo sai depois que a fatura é paga.', 409, 'FATURA_NAO_PAGA');
+  if (fatura.reciboUrl) return { url: fatura.reciboUrl };
+  if (!fatura.cobrancaExternaId || !asaas.ativo()) {
+    throw new ErroPagamento('Esta fatura foi baixada manualmente e não tem recibo do sistema de pagamento.', 404, 'RECIBO_INDISPONIVEL');
+  }
+  const pg = await asaas.obterCobranca(fatura.cobrancaExternaId);
+  if (!pg?.transactionReceiptUrl) throw new ErroPagamento('O recibo ainda não está disponível. Tente de novo em alguns minutos.', 404, 'RECIBO_INDISPONIVEL');
+  await prisma.faturaAssinatura.update({ where: { id: fatura.id }, data: { reciboUrl: pg.transactionReceiptUrl } });
+  return { url: pg.transactionReceiptUrl };
 }
 
 /** Formas que a cobranca aceita dentro do sistema. UNDEFINED = o cliente escolhe. */
@@ -115,4 +168,6 @@ async function dadosDePagamento(clienteId, faturaId, { so = null } = {}) {
   });
 }
 
-module.exports = { aplicarCobranca, dadosDePagamento, montarPagamento, formasDaCobranca, ErroPagamento };
+module.exports = {
+  aplicarCobranca, dadosDePagamento, montarPagamento, formasDaCobranca, textoPagamentoConfirmado, avisarCartaoRecusado, reciboDaFatura, ErroPagamento,
+};

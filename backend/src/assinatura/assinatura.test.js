@@ -108,3 +108,35 @@ test('e-mail da contratacao: com valor e vencimento e sem dizer confirmada antes
   assert.ok(linhas.some((l) => l.startsWith('Valor da primeira cobrança')));
   assert.ok(linhas.some((l) => l.startsWith('Vencimento')));
 });
+
+test('periodo da fatura: do vencimento ate +1 mes ou +12 meses, sem pular mes', () => {
+  const { periodoDaFatura } = require('./cobranca');
+  const mensal = periodoDaFatura(new Date(2026, 11, 13), 'MENSAL');
+  assert.deepStrictEqual([mensal.fim.getFullYear(), mensal.fim.getMonth(), mensal.fim.getDate()], [2027, 0, 13]);
+  const anual = periodoDaFatura(new Date(2026, 11, 13), 'ANUAL');
+  assert.deepStrictEqual([anual.fim.getFullYear(), anual.fim.getMonth(), anual.fim.getDate()], [2027, 11, 13]);
+  const dia31 = periodoDaFatura(new Date(2027, 0, 31), 'MENSAL');
+  assert.deepStrictEqual([dia31.fim.getMonth(), dia31.fim.getDate()], [1, 28]);
+  const bissexto = periodoDaFatura(new Date(2028, 1, 29), 'ANUAL');
+  assert.deepStrictEqual([bissexto.fim.getFullYear(), bissexto.fim.getMonth(), bissexto.fim.getDate()], [2029, 1, 28]);
+});
+
+test('regua da primeira cobranca: fala da ativacao e da folga de 3 dias', () => {
+  const { textoRegua } = require('./cobranca');
+  const f = { valor: 119, vencimento: new Date('2026-12-13T15:00:00Z'), linkPagamento: 'https://asaas/x' };
+  assert.match(textoRegua(-3, f, { primeira: true }).mensagem, /fica ativa assim que o pagamento/);
+  assert.match(textoRegua(1, f, { primeira: true }).mensagem, /em até 2 dias/);
+  assert.strictEqual(textoRegua(3, f, { primeira: true }), null);
+  assert.strictEqual(textoRegua(7, f, { primeira: true }), null);
+  assert.match(textoRegua(7, f).titulo, /Último aviso/); // renovacao segue igual
+});
+
+test('aviso de pagamento confirmado traz ate quando esta pago e o recibo', () => {
+  const { textoPagamentoConfirmado } = require('./pagamentoFatura');
+  const t = textoPagamentoConfirmado({ valor: 1142.4, periodoPagoAte: new Date('2027-12-13T15:00:00Z'), reciboUrl: 'https://asaas/recibo' });
+  assert.strictEqual(t.titulo, 'Pagamento confirmado');
+  assert.match(t.mensagem, /R\$ 1\.142,40/);
+  assert.match(t.mensagem, /pago até 13\/12\/2027/);
+  assert.match(t.mensagem, /https:\/\/asaas\/recibo/);
+  assert.doesNotMatch(t.whatsapp, /recibo/); // WhatsApp curto
+});
