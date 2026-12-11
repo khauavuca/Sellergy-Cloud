@@ -63,6 +63,7 @@ roteador.get('/agenda/:slug', limitadorLeitura, async (req, res) => {
       negocio: { nome: cliente.brandNome || cliente.nome, logo: cliente.brandLogo || null },
       aparencia: aparenciaPublica('agenda', (await prisma.cliente.findUnique({ where: { id: cliente.id }, select: { aparenciaAgenda: true } }))?.aparenciaAgenda),
       servicos: await ap.servicosDoNegocio(cliente.id),
+      pacotes: await require('../agenda/pacotesPublico').vitrine(cliente).catch(() => []),
     });
   } catch (e) {
     console.error('[publico/agenda]', e);
@@ -254,6 +255,95 @@ roteador.get('/agenda/:slug/sinal/:token', limitadorLeitura, async (req, res) =>
   } catch (e) {
     console.error('[publico/sinal]', e);
     res.status(500).json({ erro: 'Erro ao consultar o pagamento.' });
+  }
+});
+
+// ---------------------------------------------------------------------
+// Pacotes: a cliente compra pelo link e paga na propria pagina. O pacote so
+// fica utilizavel depois de pago (agenda/pacotesPublico.js).
+// ---------------------------------------------------------------------
+
+const pacotesPublico = require('../agenda/pacotesPublico');
+
+function responderPacote(res, e, onde) {
+  if (e?.status && e.status < 500) return res.status(e.status).json({ erro: e.message, codigo: e.codigo, campos: e.campos });
+  console.error(`[publico/${onde}]`, e?.message);
+  return res.status(500).json({ erro: 'Não deu pra concluir agora. Tente de novo.' });
+}
+
+roteador.post('/agenda/:slug/pacotes/:modeloId/comprar', limitadorEscrita, async (req, res) => {
+  try {
+    const cliente = await negocioComAgendaOnline(req.params.slug);
+    if (!cliente) return indisponivel(res);
+    const sessao = require('../clientesFinais/conta').lerSessao(req);
+    if (!sessao) return res.status(401).json({ erro: 'Entre com seu WhatsApp pra comprar o pacote.', codigo: 'SEM_SESSAO' });
+    const cpfCnpj = typeof req.body?.cpfCnpj === 'string' ? req.body.cpfCnpj : null;
+    return res.status(201).json(await pacotesPublico.comprar({ cliente, modeloId: req.params.modeloId, sessao, cpfCnpj }));
+  } catch (e) {
+    return responderPacote(res, e, 'pacote-comprar');
+  }
+});
+
+/** Compra pendente (id que so quem comprou conhece) ou null. */
+async function compraPendente(slug, id) {
+  const cliente = await negocioComAgendaOnline(slug);
+  const pacote = cliente ? await pacotesPublico.compraPorId(cliente, id) : null;
+  return pacote && pacotesPublico.situacaoDaCompra(pacote) === 'PENDENTE' ? pacote : null;
+}
+
+roteador.get('/agenda/:slug/pacote-compra/:id', limitadorLeitura, async (req, res) => {
+  try {
+    const cliente = await negocioComAgendaOnline(req.params.slug);
+    if (!cliente) return indisponivel(res);
+    const pacote = await pacotesPublico.compraPorId(cliente, req.params.id);
+    if (!pacote) return res.status(404).json({ erro: 'Compra não encontrada.' });
+    return res.json(await pacotesPublico.compraParaTela(pacote, pacote.modelo.nome));
+  } catch (e) {
+    return responderPacote(res, e, 'pacote-compra');
+  }
+});
+
+roteador.post('/agenda/:slug/pacote-compra/:id/pix', limitadorCartao, async (req, res) => {
+  try {
+    const pacote = await compraPendente(req.params.slug, req.params.id);
+    if (!pacote) return res.status(409).json({ erro: 'Essa compra não está esperando pagamento.' });
+    const lead = await prisma.lead.findFirst({ where: { id: pacote.leadId, clienteId: pacote.clienteId }, select: { nome: true, telefone: true } });
+    const cpfCnpj = typeof req.body?.cpfCnpj === 'string' ? req.body.cpfCnpj : null;
+    const ok = await pacotesPublico.gerarPix(pacote, pacote.modelo, lead, cpfCnpj);
+    if (!ok) return res.status(409).json({ erro: 'O Pix não está disponível agora. Tente de novo em instantes ou pague com cartão.', codigo: 'PIX_INDISPONIVEL' });
+    return res.json(await pacotesPublico.compraParaTela(pacote, pacote.modelo.nome));
+  } catch (e) {
+    return responderPacote(res, e, 'pacote-pix');
+  }
+});
+
+roteador.post('/agenda/:slug/pacote-compra/:id/cartao', limitadorCartao, async (req, res) => {
+  try {
+    const pacote = await compraPendente(req.params.slug, req.params.id);
+    if (!pacote) return res.status(409).json({ erro: 'Essa compra não está esperando pagamento.' });
+    const lead = await prisma.lead.findFirst({ where: { id: pacote.leadId, clienteId: pacote.clienteId }, select: { nome: true } });
+    const r = await require('../services/pagamentoCartao').cobrarCartao({
+      clienteId: pacote.clienteId, origem: 'PACOTE', refId: pacote.id, valor: pacote.valor,
+      descricao: `Pacote ${pacote.modelo.nome}`, corpo: req.body || {}, pagadorBase: { nome: lead?.nome },
+    });
+    return res.json(r);
+  } catch (e) {
+    return responderCartao(res, e, 'pacote-cartao');
+  }
+});
+
+roteador.post('/agenda/:slug/pacote-compra/:id/cartao-link', limitadorCartao, async (req, res) => {
+  try {
+    const pacote = await compraPendente(req.params.slug, req.params.id);
+    if (!pacote) return res.status(409).json({ erro: 'Essa compra não está esperando pagamento.' });
+    const lead = await prisma.lead.findFirst({ where: { id: pacote.leadId, clienteId: pacote.clienteId }, select: { nome: true, telefone: true } });
+    const r = await require('../services/pagamentoCartao').linkCartao({
+      clienteId: pacote.clienteId, origem: 'PACOTE', refId: pacote.id, valor: pacote.valor,
+      descricao: `Pacote ${pacote.modelo.nome}`, pagador: { nome: lead?.nome, telefone: lead?.telefone }, leadId: pacote.leadId,
+    });
+    return res.json(r);
+  } catch (e) {
+    return responderCartao(res, e, 'pacote-cartao-link');
   }
 });
 

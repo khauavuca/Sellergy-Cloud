@@ -4,7 +4,7 @@
 // o código sai pelo WhatsApp da loja de onde veio (?de=slug).
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { ArrowLeft, Calendar, ChevronRight, Gift, Home, Loader2, LogOut, MapPin, Receipt, User } from 'lucide-react';
+import { ArrowLeft, Calendar, ChevronRight, Gift, Home, Loader2, LogOut, MapPin, Receipt, Ticket, User } from 'lucide-react';
 import EntrarCliente from '../components/conta/EntrarCliente';
 import { contaApi, sair, useContaCliente, atualizarConta } from '../services/contaCliente';
 import api from '../services/api';
@@ -90,6 +90,37 @@ function Presente({ p }) {
       </div>
       <span className="block text-xs">Usou {p.usados} de {p.limite}{p.validoAte ? ` · até ${fmtDia(p.validoAte)}` : ''}{p.valido ? ' · toque pra usar' : ' · encerrado'}</span>
     </a>
+  );
+}
+
+const SITUACAO_PACOTE = { ACABOU: 'Sessões usadas', VENCIDO: 'Venceu' };
+
+function Pacote({ p }) {
+  const ativo = p.situacao === 'ATIVO';
+  const Tag = ativo && p.link ? 'a' : 'div';
+  return (
+    <Tag {...(ativo && p.link ? { href: p.link } : {})} className={`${cartao} ${ativo ? '' : 'opacity-60'}`}>
+      <div className="flex items-start justify-between gap-3">
+        <span className="min-w-0">
+          <strong className="block text-sm text-[var(--text-main)] [overflow-wrap:anywhere]">{p.nome}</strong>
+          <span className="block text-xs text-[var(--text-muted)]">{p.lugar}</span>
+        </span>
+        <span className="flex-none text-right">
+          <strong className="block text-base tabular-nums text-[var(--text-main)]">{p.saldo}</strong>
+          <span className="block text-xs text-[var(--text-muted)]">de {p.sessoesTotal} sobrando</span>
+        </span>
+      </div>
+      <div className="flex gap-1 my-2 text-[var(--primary)]" role="img" aria-label={`${p.sessoesUsadas} de ${p.sessoesTotal} sessões usadas`}>
+        {Array.from({ length: Math.min(p.sessoesTotal, 20) }).map((_, i) => (
+          <span key={i} className="flex-1 h-1.5 rounded-full" style={{ background: i < p.sessoesUsadas ? 'currentColor' : 'color-mix(in srgb, currentColor 25%, transparent)' }} />
+        ))}
+      </div>
+      <span className="block text-xs text-[var(--text-muted)]">
+        {ativo
+          ? `${p.marcadas > 0 ? `${p.marcadas} já marcada${p.marcadas === 1 ? '' : 's'} · ` : ''}vale até ${fmtDia(p.validoAte)}${p.link && p.livres > 0 ? ' · toque pra agendar' : ''}`
+          : SITUACAO_PACOTE[p.situacao] || 'Encerrado'}
+      </span>
+    </Tag>
   );
 }
 
@@ -181,6 +212,7 @@ export default function MinhaContaPage() {
   const pedidos = dados?.pedidos || [];
   const horarios = dados?.horarios || [];
   const presentes = dados?.presentes || [];
+  const pacotes = dados?.pacotes || [];
   const lugares = dados?.lugares || [];
   const emAndamento = pedidos.filter((p) => !ENCERRADOS.includes(p.status));
   const anteriores = pedidos.filter((p) => ENCERRADOS.includes(p.status));
@@ -244,6 +276,12 @@ export default function MinhaContaPage() {
                 {emAndamento.length > 0 ? <Pedido p={emAndamento[0]} /> : <Vazio>Nenhum pedido em andamento.</Vazio>}
                 {emAndamento.length > 1 && <p className="text-xs text-[var(--text-muted)] px-1">e mais {emAndamento.length - 1} em andamento</p>}
               </Secao>
+
+              {pacotes.length > 0 && (
+                <Secao icone={Ticket} titulo="Meus pacotes">
+                  {pacotes.map((p, i) => <Pacote key={`${p.lugar}-${p.nome}-${i}`} p={p} />)}
+                </Secao>
+              )}
 
               {presentes.length > 0 && (
                 <Secao icone={Gift} titulo="Meus presentes">

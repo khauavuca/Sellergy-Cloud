@@ -7,7 +7,7 @@ import { Plus, Package, Loader2, AlertCircle, Edit2, ShoppingBag, Send, XCircle,
 import api from '../services/api';
 import {
   Badge, Button, Card, EmptyState, Input, Select, useToast,
-  Pagina, FaixaNumeros, Numero, ColunasPagina, Painel, LinhaInfo, BarraFerramentas, AbasPilula,
+  Pagina, FaixaNumeros, Numero, Painel, LinhaInfo, BarraFerramentas, AbasPilula,
 } from '../components/ui';
 import Modal, { RodapeModal } from '../components/Modal';
 import { useAcaoTopo } from '../hooks/useAcaoTopo';
@@ -81,6 +81,7 @@ export default function PacotesPage() {
   const [modalModelo, setModalModelo] = useState({ open: false, modelo: null });
   const [modalVender, setModalVender] = useState({ open: false, modelo: null, cliente: null });
   const [config, setConfig] = useState(null);
+  const [verInativos, setVerInativos] = useState(false);
 
   // Recarregar = mudar a versao (setState so nos callbacks das promessas).
   const [versaoModelos, setVersaoModelos] = useState(0);
@@ -250,75 +251,92 @@ export default function PacotesPage() {
       : filtro === 'encerrados' ? 'Nenhum pacote encerrado.'
         : filtro === 'todos' ? 'Nenhuma cliente com pacote ainda.' : 'Nenhuma cliente com pacote ativo.';
 
-  const lateral = (
-    <>
-      <Painel
-        titulo="Pacotes acabando"
-        acoes={<Badge variant="warning">{acabandoLista.length}</Badge>}
-        semPadding
-      >
-        {carregandoClientes ? (
-          <div className="py-6 grid place-items-center"><Loader2 className="animate-spin text-[var(--text-muted)]" aria-label="Carregando" /></div>
-        ) : acabandoLista.length === 0 ? (
-          <p className="m-0 px-4 py-4 text-[13px] text-[var(--text-muted)]">Nenhum pacote acabando agora.</p>
-        ) : (
-          <>
-            {acabandoLista.slice(0, 6).map((c) => {
-              const d = diasAte(c.validoAte, agora);
-              const motivo = [`resta${c.saldo === 1 ? '' : 'm'} ${plural(c.saldo, 'sessão', 'sessões')}`, d <= 30 ? `vence em ${plural(d, 'dia', 'dias')}` : null].filter(Boolean).join(' · ');
-              return (
-                <div key={c.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2.5 border-b border-[var(--border-subtle)] text-[13px]">
-                  <span className="flex-1 min-w-0">
-                    <button type="button" onClick={() => setSelId(c.id)} className="block font-semibold text-[var(--text-main)] hover:text-[var(--primary)] hover:underline text-left">{c.cliente.nome}</button>
-                    <span className="block text-xs text-[var(--text-muted)] [overflow-wrap:anywhere]">{c.pacote} · {motivo}</span>
-                  </span>
-                  {modeloAtivoDe(c) && (
-                    <Button variant="secondary" size="sm" onClick={() => renovar(c)}>Oferecer renovação</Button>
-                  )}
-                </div>
-              );
-            })}
-            <p className="m-0 px-4 py-2.5 text-xs text-[var(--text-muted)]">A renovação vende o mesmo pacote de novo, no caixa ou por Pix no WhatsApp.</p>
-          </>
-        )}
-      </Painel>
+  const cartaoModelo = (m) => {
+    const cheio = m.precoAvulso ? m.precoAvulso * m.sessoes : 0;
+    const economia = cheio > m.preco ? cheio - m.preco : 0;
+    return (
+      <li key={m.id} className={`flex flex-col rounded-[10px] border border-[var(--border-main)] bg-[var(--bg-card)] p-5 ${m.ativo ? '' : 'opacity-75'}`}>
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <p className="m-0 text-xs font-medium text-[var(--text-muted)] [overflow-wrap:anywhere]">{m.servico}</p>
+            <h3 className="m-0 mt-0.5 text-[15px] font-semibold leading-snug text-[var(--text-main)] [overflow-wrap:anywhere]">{m.nome}</h3>
+          </div>
+          <span className="shrink-0 whitespace-nowrap">
+            {m.ativo
+              ? (economia > 0 && <Badge variant="success" size="sm">{Math.round((economia / cheio) * 100)}% de desconto</Badge>)
+              : <Badge variant="neutral" size="sm">Fora de venda</Badge>}
+          </span>
+        </div>
 
-      <Painel
-        titulo="Pacotes à venda"
-        semPadding
-      >
-        {modelos.length === 0 ? (
-          <p className="m-0 px-4 py-4 text-[13px] text-[var(--text-muted)]">Nenhum pacote criado ainda.</p>
-        ) : (
-          [...ativos, ...inativos].map((m) => (
-            <div key={m.id} className={`px-4 py-2.5 border-b border-[var(--border-subtle)] last:border-b-0 text-[13px] ${m.ativo ? '' : 'opacity-75'}`}>
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                <span className="flex-1 min-w-0 font-semibold text-[var(--text-main)] [overflow-wrap:anywhere]">{m.nome}</span>
-                {m.ativo ? (
-                  <>
-                    <span className="text-xs text-[var(--text-muted)]">{textoValidade(m.validadeDias)}</span>
-                    <strong className="tabular-nums text-[var(--text-main)]">{fmtBRL(m.preco)}</strong>
-                  </>
-                ) : <Badge variant="neutral" size="sm">Fora de venda</Badge>}
-              </div>
-              <div className="mt-0.5 text-xs text-[var(--text-muted)] [overflow-wrap:anywhere]">
-                {m.servico} · {m.sessoes} sessões · {fmtBRL(m.valorSessao)} a sessão
-                {m.precoAvulso && m.precoAvulso * m.sessoes > m.preco ? ` · economia de ${fmtBRL(m.precoAvulso * m.sessoes - m.preco)}` : ''}
-                {m.intervaloMinDias ? ` · intervalo mínimo ${m.intervaloMinDias} dias` : ''}
-                {` · ${m.clientesAtivas} cliente(s) ativa(s)`}
-              </div>
-              <div className="flex flex-wrap gap-1 mt-1.5">
-                {m.ativo && <Button variant="primary" size="sm" icon={ShoppingBag} onClick={() => setModalVender({ open: true, modelo: m, cliente: null })}>Vender</Button>}
-                <Button variant="ghost" size="sm" icon={Edit2} onClick={() => setModalModelo({ open: true, modelo: m })} aria-label={`Editar ${m.nome}`}>Editar</Button>
-                {m.ativo
-                  ? <Button variant="ghost" size="sm" onClick={() => desativar(m)}>Parar de vender</Button>
-                  : <Button variant="ghost" size="sm" onClick={() => reativar(m)}>Voltar a vender</Button>}
-              </div>
-            </div>
-          ))
+        <p className="m-0 mt-4 text-[28px] font-bold leading-none tabular-nums text-[var(--text-main)]">{fmtBRL(m.preco)}</p>
+        <p className="m-0 mt-1.5 text-[13px] text-[var(--text-secondary)]">
+          {m.sessoes} sessões · {fmtBRL(m.valorSessao)} cada
+          {economia > 0 && <span className="font-semibold text-[var(--success)]"> · economia de {fmtBRL(economia)}</span>}
+        </p>
+
+        <dl className="m-0 mt-4 grid grid-cols-3 gap-2 border-t border-[var(--border-subtle)] pt-3 text-xs">
+          <div><dt className="text-[var(--text-muted)]">Validade</dt><dd className="m-0 font-semibold text-[var(--text-main)]">{textoValidade(m.validadeDias)}</dd></div>
+          <div><dt className="text-[var(--text-muted)]">Intervalo</dt><dd className="m-0 font-semibold text-[var(--text-main)]">{m.intervaloMinDias ? `${m.intervaloMinDias} dias` : 'Livre'}</dd></div>
+          <div><dt className="text-[var(--text-muted)]">Clientes</dt><dd className="m-0 font-semibold text-[var(--text-main)]">{plural(m.clientesAtivas, 'ativa', 'ativas')}</dd></div>
+        </dl>
+
+        <div className="mt-4 flex flex-wrap items-center gap-1.5 pt-1">
+          {m.ativo && <Button variant="primary" size="sm" icon={ShoppingBag} className="min-h-[40px]" onClick={() => setModalVender({ open: true, modelo: m, cliente: null })}>Vender</Button>}
+          <Button variant="ghost" size="sm" icon={Edit2} onClick={() => setModalModelo({ open: true, modelo: m })} aria-label={`Editar ${m.nome}`}>Editar</Button>
+          {m.ativo
+            ? <Button variant="ghost" size="sm" onClick={() => desativar(m)} aria-label={`Parar de vender ${m.nome}`}>Parar de vender</Button>
+            : <Button variant="ghost" size="sm" onClick={() => reativar(m)} aria-label={`Voltar a vender ${m.nome}`}>Voltar a vender</Button>}
+        </div>
+      </li>
+    );
+  };
+
+  const blocoModelos = modelos.length > 0 && (
+    <section aria-labelledby="titulo-pacotes-venda" className="space-y-3">
+      <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-1">
+        <div>
+          <h2 id="titulo-pacotes-venda" className="m-0 text-base font-semibold text-[var(--text-main)]">Pacotes à venda</h2>
+          <p className="m-0 mt-0.5 text-[13px] text-[var(--text-muted)]">
+            {config?.pagamentoConfigurado
+              ? 'Suas clientes também veem e compram estes pacotes no link de agendamento.'
+              : 'Suas clientes veem estes pacotes no link de agendamento. Para elas comprarem por lá, configure o recebimento em Configurações › Integrações.'}
+          </p>
+        </div>
+        {inativos.length > 0 && (
+          <button type="button" onClick={() => setVerInativos((v) => !v)} aria-expanded={verInativos} className="text-[13px] font-semibold text-[var(--primary)] hover:underline min-h-[32px]">
+            {verInativos ? 'Esconder os fora de venda' : `Ver ${plural(inativos.length, 'fora de venda', 'fora de venda')}`}
+          </button>
         )}
-      </Painel>
-    </>
+      </div>
+      {ativos.length === 0 && !verInativos ? (
+        <p className="m-0 rounded-[10px] border border-dashed border-[var(--border-main)] px-4 py-6 text-center text-[13px] text-[var(--text-muted)]">Nenhum pacote à venda agora.</p>
+      ) : (
+        <ul className="m-0 grid list-none gap-4 p-0 [grid-template-columns:repeat(auto-fill,minmax(300px,1fr))]">
+          {[...ativos, ...(verInativos ? inativos : [])].map(cartaoModelo)}
+        </ul>
+      )}
+    </section>
+  );
+
+  const blocoAcabando = !carregandoClientes && acabandoLista.length > 0 && (
+    <Painel titulo="Pacotes acabando" acoes={<Badge variant="warning">{acabandoLista.length}</Badge>} semPadding>
+      <ul className="m-0 grid list-none p-0 sm:grid-cols-2 xl:grid-cols-3">
+        {acabandoLista.slice(0, 6).map((c) => {
+          const d = diasAte(c.validoAte, agora);
+          const motivo = [`resta${c.saldo === 1 ? '' : 'm'} ${plural(c.saldo, 'sessão', 'sessões')}`, d <= 30 ? `vence em ${plural(d, 'dia', 'dias')}` : null].filter(Boolean).join(' · ');
+          return (
+            <li key={c.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-[var(--border-subtle)] px-4 py-2.5 text-[13px]">
+              <span className="min-w-0 flex-1">
+                <button type="button" onClick={() => setSelId(c.id)} className="block text-left font-semibold text-[var(--text-main)] hover:text-[var(--primary)] hover:underline">{c.cliente.nome}</button>
+                <span className="block text-xs text-[var(--text-muted)] [overflow-wrap:anywhere]">{c.pacote} · {motivo}</span>
+              </span>
+              {modeloAtivoDe(c) && <Button variant="secondary" size="sm" onClick={() => renovar(c)}>Oferecer renovação</Button>}
+            </li>
+          );
+        })}
+      </ul>
+      <p className="m-0 px-4 py-2.5 text-xs text-[var(--text-muted)]">A renovação vende o mesmo pacote de novo, no caixa ou por Pix no WhatsApp.</p>
+    </Painel>
   );
 
   return (
@@ -331,7 +349,9 @@ export default function PacotesPage() {
         <Numero rotulo="Vencem em 30 dias" valor={vencem30} detalhe="com sessões sobrando" tom="perigo" carregando={carregandoClientes} />
       </FaixaNumeros>
 
-      <ColunasPagina lateral={lateral}>
+      <div className="space-y-5">
+        {blocoModelos}
+        {blocoAcabando}
         {modelos.length === 0 && (
           <Card padding="lg">
             <EmptyState
@@ -343,8 +363,7 @@ export default function PacotesPage() {
           </Card>
         )}
 
-        <Painel semPadding as="section" className="overflow-hidden">
-          <h2 className="sr-only">Clientes com pacote</h2>
+        <Painel semPadding as="section" className="overflow-hidden" titulo="Clientes com pacote">
           <BarraFerramentas>
             <AbasPilula abas={abas} valor={filtro} onChange={setFiltro} rotulo="Situação" />
             <label className="flex items-center gap-1.5 text-xs font-medium text-[var(--text-muted)]">
@@ -410,7 +429,7 @@ export default function PacotesPage() {
             {!carregandoClientes && <span>Mostrando {linhas.length} de {daAba.length}</span>}
           </div>
         </Painel>
-      </ColunasPagina>
+      </div>
 
       <DetalhePacote
         c={sel} agora={agora} modelo={sel ? modelos.find((m) => m.id === sel.modeloId) : null}

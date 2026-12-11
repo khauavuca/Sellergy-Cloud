@@ -10,6 +10,7 @@ import { usePresente, descontoDoPresente } from '../components/visual/usePresent
 import TelaPagamento from '../components/pagamento/TelaPagamento';
 import EntrarCliente from '../components/conta/EntrarCliente';
 import PortaoConta from '../components/loja/PortaoConta';
+import CompraPacote, { VitrinePacotes } from '../components/agenda/CompraPacote';
 import { Abertura } from '../components/loja/Vitrine';
 import { cabecalhoCliente, useContaCliente, sair as sairDaConta } from '../services/contaCliente';
 
@@ -300,6 +301,8 @@ export default function AgendarPage() {
   const entrarNaAgenda = () => { try { sessionStorage.setItem(`agenda:${slug}:entrou`, '1'); } catch { /* sem storage: segue */ } setAbertura(false); };
   // Brinde de produto se resgata na loja, nao aqui.
   const presente = presenteHook.presente?.brinde && presenteHook.presente.brinde.tipoProduto !== 'SERVICO' ? null : presenteHook.presente;
+  // Pacote que a cliente esta comprando (abre a tela de compra por cima).
+  const [pacoteCompra, setPacoteCompra] = useState(null);
   const [statusDias, setStatusDias] = useState({}); // { 'AAAA-MM-DD': 'livre'|'poucos'|'lotado'|'fechado' }
 
   useEffect(() => {
@@ -444,6 +447,14 @@ export default function AgendarPage() {
 
   const servico = servicoDaVariacao;
 
+  if (pacoteCompra) {
+    return (
+      <VisualPublico aparencia={apSemCapa}>
+        <CompraPacote slug={slug} pacote={pacoteCompra} sessao={sessaoCliente} onFechar={() => { setPacoteCompra(null); window.scrollTo(0, 0); }} />
+      </VisualPublico>
+    );
+  }
+
   // Agenda com "Pedir conta ao entrar": depois da capa (ou direto, sem capa),
   // quem nao entrou ainda faz login ou cadastro antes dos horarios.
   if (ap.exigirConta && !sessaoCliente?.conta && !(abertura && ap.capa)) {
@@ -524,6 +535,8 @@ export default function AgendarPage() {
             )}
           </Etapa>
         )}
+
+        <VitrinePacotes pacotes={dados.pacotes} onComprar={(p) => { fecharAgendamento(); setPacoteCompra(p); window.scrollTo(0, 0); }} />
 
         {servico && variacao && (
           // Na etapa da conta o login tem os proprios formularios: nada de form dentro de form.

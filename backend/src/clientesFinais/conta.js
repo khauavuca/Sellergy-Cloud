@@ -390,7 +390,13 @@ async function resumo(sessao) {
     };
   });
 
-  return { lugares, pedidos, horarios, presentes };
+  const pacotes = await require('../agenda/pacotesPublico').meusPacotes(
+    leads.filter((l) => porId.has(l.clienteId)),
+    nomeDe,
+    (id) => { const n = porId.get(id); return n?.slugPublico && n.modulosLiberados?.AGENDA ? `${base}/agendar/${n.slugPublico}` : null; },
+  ).catch((e) => { console.error('[conta/resumo] pacotes', e?.message); return []; });
+
+  return { lugares, pedidos, horarios, presentes, pacotes };
 }
 
 module.exports = {

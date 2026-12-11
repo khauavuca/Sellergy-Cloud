@@ -36,6 +36,8 @@ function validoAteDe(inicio, validadeDias) {
 
 function situacaoPacote(p, agora = new Date()) {
   if (p.status === 'CANCELADO') return 'CANCELADO';
+  // Comprado pelo link e ainda nao pago (agenda/pacotesPublico.js).
+  if (p.status === 'AGUARDANDO') return 'AGUARDANDO';
   if (saldoPacote(p) === 0) return 'ACABOU';
   if (new Date(p.validoAte).getTime() < agora.getTime()) return 'VENCIDO';
   return 'ATIVO';
@@ -67,6 +69,7 @@ function podeUsarPacote({ pacote, servico = null, servicoPacote = null, dataAgen
   if (!pacote) return { ok: false, motivo: 'Pacote não encontrado.' };
   const sit = situacaoPacote(pacote, agora);
   if (sit === 'CANCELADO') return { ok: false, motivo: 'Esse pacote foi cancelado.' };
+  if (sit === 'AGUARDANDO') return { ok: false, motivo: 'Esse pacote ainda não foi pago.' };
   if (sit === 'ACABOU') return { ok: false, motivo: 'As sessões desse pacote acabaram.' };
   if (new Date(dataAgendamento).getTime() > new Date(pacote.validoAte).getTime()) return { ok: false, motivo: 'O pacote vence antes desse horário.' };
   if (sit === 'VENCIDO') return { ok: false, motivo: 'Esse pacote venceu.' };
@@ -203,7 +206,9 @@ async function vencerPacotes(agora = new Date()) {
       link: '/app/pacotes', dados: { pacoteClienteId: p.id },
     }).catch(() => {});
   }
-  return { vencidos: vencidos.length };
+  // Compra pelo link que ninguem pagou em 24 h some junto.
+  const { removidas } = await require('./pacotesPublico').limparComprasAbandonadas(agora).catch((e) => { console.error('[pacotes] compras abandonadas', e?.message); return { removidas: 0 }; });
+  return { vencidos: vencidos.length, comprasAbandonadas: removidas };
 }
 
 async function enviarWhats(msg) {
@@ -246,6 +251,18 @@ async function parcelaPaga(cobranca) {
   const pagas = await prisma.cobranca.count({ where: { clienteId: pacote.clienteId, origem: 'PACOTE', refId: pacote.id, status: 'PAGO' } });
   const parcelasPagas = Math.min(pacote.parcelas, pagas);
   await prisma.pacoteCliente.update({ where: { id: pacote.id }, data: { parcelasPagas } });
+  // Compra pelo link: o pagamento libera o pacote e a validade conta daqui.
+  let ativouAgora = false;
+  if (pacote.status === 'AGUARDANDO' && parcelasPagas >= 1) {
+    const modelo = await prisma.pacoteModelo.findUnique({ where: { id: pacote.modeloId }, select: { validadeDias: true } });
+    const r = await prisma.pacoteCliente.updateMany({
+      where: { id: pacote.id, status: 'AGUARDANDO' },
+      data: { status: 'ATIVO', validoAte: validoAteDe(new Date(), modelo?.validadeDias || 180) },
+    });
+    ativouAgora = r.count > 0;
+    // Pagou por um meio: o outro (Pix ou link de cartao ainda aberto) cai.
+    await prisma.cobranca.updateMany({ where: { clienteId: pacote.clienteId, origem: 'PACOTE', refId: pacote.id, status: 'PENDENTE' }, data: { status: 'CANCELADO' } });
+  }
 
   const lead = await prisma.lead.findUnique({ where: { id: pacote.leadId }, select: { nome: true, telefone: true } });
   const descricao = `Pacote ${pacote.modelo.nome}: ${lead?.nome || 'cliente'} (parcela ${parcelasPagas}/${pacote.parcelas}) · Pix ${cobranca.id.slice(0, 8)}`;
@@ -254,7 +271,7 @@ async function parcelaPaga(cobranca) {
     await prisma.lancamentoFinanceiro.create({
       data: {
         clienteId: pacote.clienteId, leadId: pacote.leadId, descricao, valor: cobranca.valor,
-        tipo: 'RECEITA', status: 'PAGO', metodoPagamento: 'PIX', dataVencimento: new Date(), dataPagamento: cobranca.pagoEm || new Date(),
+        tipo: 'RECEITA', status: 'PAGO', metodoPagamento: cobranca.metodo === 'PIX' || !cobranca.metodo ? 'PIX' : 'CARTAO_CREDITO', dataVencimento: new Date(), dataPagamento: cobranca.pagoEm || new Date(),
       },
     });
   }
@@ -264,6 +281,13 @@ async function parcelaPaga(cobranca) {
     mensagem: `${lead?.nome || 'Cliente'} pagou ${brl(cobranca.valor)} do pacote ${pacote.modelo.nome} (${parcelasPagas} de ${pacote.parcelas}).`,
     link: '/app/pacotes', dados: { pacoteClienteId: pacote.id },
   }).catch(() => {});
+
+  if (ativouAgora && lead?.telefone) {
+    await enviarWhats({
+      clienteId: pacote.clienteId, para: lead.telefone, tipo: 'conversa',
+      texto: `Pagamento confirmado, ${String(lead.nome || '').split(' ')[0]}! Seu pacote ${pacote.modelo.nome} (${pacote.sessoesTotal} sessões) já está liberado. É só agendar: a sessão desconta do pacote sozinha.`,
+    });
+  }
 
   if (parcelasPagas < pacote.parcelas && pacote.status !== 'CANCELADO') {
     const pendente = await prisma.cobranca.findFirst({ where: { clienteId: pacote.clienteId, origem: 'PACOTE', refId: pacote.id, status: 'PENDENTE' }, select: { id: true } });
