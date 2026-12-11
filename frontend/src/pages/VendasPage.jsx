@@ -293,6 +293,19 @@ export default function VendasPage() {
     }
   };
 
+  // Aluguel com entrada: recebe o que ficou pra depois.
+  const handleReceberRestante = async (venda, metodoPagamento) => {
+    try {
+      const r = await vendaService.receberRestante(venda.id, metodoPagamento);
+      toast.success(`Restante recebido: ${fmtBRL(r.recebido)}. Entrou no caixa.`);
+      setDrawer({ open: false, venda: null });
+      carregar();
+    } catch (e) {
+      if (e.response?.data?.codigo === 'CAIXA_FECHADO') toast.error('Abra o caixa antes de receber o restante.');
+      else toast.error(e.response?.data?.erro || 'Erro ao receber o restante.');
+    }
+  };
+
   // Confirma o cancelamento — motivo ja validado no modal (min 5 chars).
   // Backend tambem valida e retorna 422 se vier curto.
   const handleConfirmarCancelar = async (motivo) => {
@@ -620,6 +633,9 @@ export default function VendasPage() {
                             >
                               #{v.numero ?? v.id.slice(0, 6)}
                             </button>
+                            {restanteDaVenda(v) > 0 && (
+                              <span className="ml-2 align-middle"><Badge variant="warning" size="sm">Falta {fmtBRL(restanteDaVenda(v))}</Badge></span>
+                            )}
                           </td>
                           <td className={`${td} whitespace-nowrap text-[var(--text-secondary)] tabular-nums`}>{quando(v.criadoEm)}</td>
                           <td className={`${td} whitespace-nowrap`}>
@@ -752,6 +768,7 @@ export default function VendasPage() {
         onCancelar={handleAbrirCancelar}
         onVincularLead={(v) => setModalVincularLead({ open: true, venda: v })}
         onIrParaCRM={(leadId) => navigate(`/app/crm?lead=${leadId}`)}
+        onReceberRestante={handleReceberRestante}
       />
 
       {/* Modal de cancelamento — motivo obrigatorio (preserva auditoria) */}
@@ -788,6 +805,15 @@ export default function VendasPage() {
 }
 
 // Helper: retorna o preco de venda da variacao
+/** Quanto de uma venda ainda falta receber (aluguel com entrada). */
+function restanteDaVenda(venda) {
+  if (!venda || venda.status === 'CANCELLED') return 0;
+  const soma = (venda.lancamentosFinanceiros || [])
+    .filter((l) => l.tipo === 'RECEITA' && l.status === 'PENDENTE')
+    .reduce((t, l) => t + (Number(l.valor) || 0), 0);
+  return Math.round(soma * 100) / 100;
+}
+
 function precoEfetivoVariacao(v) {
   if (!v) return 0;
   return v.preco || 0;
@@ -890,6 +916,21 @@ function ModalVenda({ isOpen, onClose, variacoes, leads, categorias, profissiona
   );
   const precisaClienteFinal = itensComDevolucao.length > 0 && !form.leadId;
 
+  // Aluguel com entrada: o cliente paga agora so a entrada; o restante fica a
+  // receber. A conta final e do servidor (aqui e a previa, sem cupom).
+  const [soEntrada, setSoEntrada] = useState(true);
+  const restanteEntrada = useMemo(() => {
+    const r = itensComDevolucao.reduce((t, i) => {
+      const pct = Number(i._v?.produto?.entradaPercentual);
+      if (!Number.isInteger(pct) || pct < 1 || pct > 99) return t;
+      return t + precoEfetivoVariacao(i._v) * i.quantidade * (1 - pct / 100);
+    }, 0);
+    const arred = Math.round(r * 100) / 100;
+    return arred >= 1 ? arred : 0;
+  }, [itensComDevolucao]);
+  const usaEntrada = restanteEntrada > 0 && soEntrada;
+  const valorAgora = usaEntrada ? Math.round((valorTotal - restanteEntrada) * 100) / 100 : valorTotal;
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (salvando) return;
@@ -927,6 +968,7 @@ function ModalVenda({ isOpen, onClose, variacoes, leads, categorias, profissiona
       cupomCodigo: form.cupomCodigo.trim() || undefined,
       especialistaId: form.especialistaId || undefined,
       ...(precisaClienteFinal ? { clienteFinal } : {}),
+      ...(usaEntrada ? { soEntrada: true } : {}),
       // categoriaId NAO vai mais — backend agrupa por categoria do produto.
       // Parcelas so faz sentido pra credito — backend ignora se outro metodo.
       parcelas: form.metodoPagamento === 'CREDITO' ? (parseInt(form.parcelas, 10) || 1) : 1,
@@ -1193,6 +1235,26 @@ function ModalVenda({ isOpen, onClose, variacoes, leads, categorias, profissiona
               <span className="text-[15px] font-bold text-[var(--text-main)]">Total</span>
               <span className="text-[28px] font-bold text-[var(--text-main)] tabular-nums">{fmtBRL(valorTotal)}</span>
             </div>
+            {restanteEntrada > 0 && (
+              <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-2.5 flex flex-col gap-1.5">
+                <label className="flex items-start gap-2 text-[13px] font-medium text-[var(--text-main)] cursor-pointer">
+                  <input type="checkbox" className="mt-0.5" checked={soEntrada} onChange={(e) => setSoEntrada(e.target.checked)} />
+                  Receber só a entrada do aluguel agora
+                </label>
+                {usaEntrada && (
+                  <>
+                    <div className="flex justify-between text-[13px] text-[var(--text-secondary)]">
+                      <span>Recebe agora</span>
+                      <span className="tabular-nums font-semibold text-[var(--text-main)]">{fmtBRL(valorAgora)}</span>
+                    </div>
+                    <div className="flex justify-between text-[13px] text-[var(--text-secondary)]">
+                      <span>Fica a receber</span>
+                      <span className="tabular-nums">{fmtBRL(restanteEntrada)}</span>
+                    </div>
+                  </>
+                )}
+              </div>
+            )}
           </div>
 
           {/* Pagamento + parcelas (so credito) — categoria saiu daqui, ela vem
@@ -1248,7 +1310,7 @@ function ModalVenda({ isOpen, onClose, variacoes, leads, categorias, profissiona
             )}
 
             <Button variant="primary" type="submit" size="lg" fullWidth disabled={itens.length === 0 || salvando}>
-              {salvando ? 'Registrando...' : itens.length === 0 ? 'Adicione um item' : `Registrar venda · ${fmtBRL(valorTotal)}`}
+              {salvando ? 'Registrando...' : itens.length === 0 ? 'Adicione um item' : usaEntrada ? `Registrar · receber ${fmtBRL(valorAgora)}` : `Registrar venda · ${fmtBRL(valorTotal)}`}
             </Button>
             <Button variant="secondary" onClick={onClose} type="button" fullWidth disabled={salvando}>Cancelar</Button>
           </div>
@@ -1267,7 +1329,10 @@ const FORMAS_PAGAMENTO = [
   { value: 'TRANSFERENCIA', label: 'Transferência', icone: ArrowLeftRight },
 ];
 
-function DrawerVenda({ isOpen, onClose, venda, vendedor, onCancelar, onVincularLead, onIrParaCRM }) {
+function DrawerVenda({ isOpen, onClose, venda, vendedor, onCancelar, onVincularLead, onIrParaCRM, onReceberRestante }) {
+  const [metodoRestante, setMetodoRestante] = useState('PIX');
+  const [recebendo, setRecebendo] = useState(false);
+  const restante = restanteDaVenda(venda);
   if (!venda) return null;
 
   const cancelada = venda.status === 'CANCELLED';
@@ -1334,6 +1399,34 @@ function DrawerVenda({ isOpen, onClose, venda, vendedor, onCancelar, onVincularL
           </div>
         )}
 
+        {restante > 0 && (
+          <div className="rounded-[10px] bg-[var(--warning-soft)] p-3 flex flex-col gap-2.5">
+            <div>
+              <div className="text-sm font-bold text-[var(--warning-text)]">Falta receber {fmtBRL(restante)}</div>
+              <div className="text-xs text-[var(--warning-text)]">O cliente pagou só a entrada do aluguel ({fmtBRL(venda.valor)}).</div>
+            </div>
+            <Select
+              size="sm"
+              label="Como o cliente pagou o restante?"
+              value={metodoRestante}
+              onChange={(e) => setMetodoRestante(e.target.value)}
+              placeholder=""
+              options={FORMAS_PAGAMENTO.map((f) => ({ value: f.value, label: f.label }))}
+            />
+            <Button
+              variant="primary"
+              size="sm"
+              disabled={recebendo}
+              onClick={async () => {
+                setRecebendo(true);
+                try { await onReceberRestante?.(venda, metodoRestante); } finally { setRecebendo(false); }
+              }}
+            >
+              {recebendo ? 'Recebendo...' : `Receber o restante · ${fmtBRL(restante)}`}
+            </Button>
+          </div>
+        )}
+
         <div className="rounded-[10px] border border-[var(--border-main)]">
           <LinhaInfo rotulo="Pagamento" valor={nomeMetodo(venda.metodoPagamento)} />
           <LinhaInfo rotulo="Situação" valor={cfgStatus.label} />
@@ -1378,7 +1471,9 @@ function DrawerVenda({ isOpen, onClose, venda, vendedor, onCancelar, onVincularL
             <div className="rounded-[10px] border border-[var(--border-main)]">
               {venda.lancamentosFinanceiros.map((l) => (
                 <LinhaInfo key={l.id} rotulo={l.descricao}>
-                  <Badge variant="success" size="sm">{l.status}</Badge>
+                  <Badge variant={l.status === 'PAGO' ? 'success' : l.status === 'PENDENTE' ? 'warning' : 'neutral'} size="sm">
+                    {l.status === 'PENDENTE' ? `A receber ${fmtBRL(l.valor)}` : l.status === 'PAGO' ? 'Pago' : 'Cancelado'}
+                  </Badge>
                 </LinhaInfo>
               ))}
             </div>

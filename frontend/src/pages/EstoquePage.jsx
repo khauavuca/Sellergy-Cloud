@@ -995,12 +995,12 @@ function BlocoDevolucao({ form, setForm }) {
         </label>
         <Switch
           checked={form.temDevolucao}
-          onChange={(v) => setForm({ ...form, temDevolucao: v, diasParaDevolucaoPadrao: v ? form.diasParaDevolucaoPadrao : '' })}
+          onChange={(v) => setForm({ ...form, temDevolucao: v, diasParaDevolucaoPadrao: v ? form.diasParaDevolucaoPadrao : '', entradaPercentual: v ? form.entradaPercentual : '' })}
           ariaLabel="Este produto é alugado"
         />
       </div>
       {form.temDevolucao && (
-        <div className="mt-3 max-w-xs">
+        <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-3 max-w-xl">
           <Input
             label={rotuloAjuda('Prazo padrão (dias)', 'Quantos dias depois da venda o produto costuma voltar. Sugestão pro funcionário — ele pode ajustar a data exata em cada venda. Deixe em branco pra sempre escolher a data na hora.')}
             type="number"
@@ -1008,6 +1008,15 @@ function BlocoDevolucao({ form, setForm }) {
             value={form.diasParaDevolucaoPadrao}
             onChange={(e) => setForm({ ...form, diasParaDevolucaoPadrao: e.target.value })}
             placeholder="Ex: 3"
+          />
+          <Input
+            label={rotuloAjuda('Entrada na reserva (%)', 'Quanto do preço o cliente paga ao reservar. O restante fica como conta a receber e você recebe na retirada ou na devolução. Em branco, o cliente paga tudo de uma vez.')}
+            type="number"
+            min="1"
+            max="99"
+            value={form.entradaPercentual ?? ''}
+            onChange={(e) => setForm({ ...form, entradaPercentual: e.target.value })}
+            placeholder="Ex: 30"
           />
         </div>
       )}
@@ -1041,11 +1050,12 @@ function ModalEditarVariacao({ isOpen, onClose, variacao, onSucesso }) {
       imagemUrl: variacao.imagemUrl || variacao.produto?.imagemUrl || '',
       temDevolucao: variacao.produto?.temDevolucao ?? false,
       diasParaDevolucaoPadrao: variacao.produto?.diasParaDevolucaoPadrao ?? '',
+      entradaPercentual: variacao.produto?.entradaPercentual ?? '',
     }
     : {
       nome: '', sku: '', preco: 0, precoCusto: 0, lucroTipo: 'VALOR', lucroValor: 0,
       estoqueAtual: 0, estoqueMinimo: 0, estoqueIdeal: 0,
-      imagemUrl: '', temDevolucao: false, diasParaDevolucaoPadrao: '',
+      imagemUrl: '', temDevolucao: false, diasParaDevolucaoPadrao: '', entradaPercentual: '',
     }));
   const [salvando, setSalvando] = useState(false);
 
@@ -1085,6 +1095,7 @@ function ModalEditarVariacao({ isOpen, onClose, variacao, onSucesso }) {
           diasParaDevolucaoPadrao: form.temDevolucao && form.diasParaDevolucaoPadrao !== ''
             ? parseInt(form.diasParaDevolucaoPadrao, 10) || null
             : null,
+          entradaPercentual: form.temDevolucao ? parseInt(form.entradaPercentual, 10) || null : null,
         }),
       ]);
       toast.success?.('Produto atualizado.');
@@ -1231,7 +1242,7 @@ function ModalProduto({ isOpen, onClose, categorias, onSalvar }) {
     nome: '', descricao: '', categoriaId: '', tipo: 'FISICO', imagemUrl: '',
     nomeVariacao: 'Padrao', sku: '', preco: 0, precoCusto: 0, lucroTipo: 'VALOR', lucroValor: 0,
     estoqueAtual: 0, estoqueMinimo: 0, estoqueIdeal: 0, duracaoMin: '',
-    temDevolucao: false, diasParaDevolucaoPadrao: '',
+    temDevolucao: false, diasParaDevolucaoPadrao: '', entradaPercentual: '',
   });
   const [tempsParaLimpar, setTempsParaLimpar] = useState([]);
 
@@ -1279,6 +1290,7 @@ function ModalProduto({ isOpen, onClose, categorias, onSalvar }) {
       diasParaDevolucaoPadrao: form.temDevolucao && form.diasParaDevolucaoPadrao !== ''
         ? parseInt(form.diasParaDevolucaoPadrao, 10) || null
         : null,
+      entradaPercentual: form.temDevolucao ? parseInt(form.entradaPercentual, 10) || null : null,
       variacoes: [{
         nome: form.nomeVariacao || 'Padrao',
         sku: form.sku || null,

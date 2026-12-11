@@ -152,6 +152,18 @@ export default function LojaPage() {
   const menorFaixa = porDistancia && loja?.entrega.freteFaixas?.length ? Math.min(...loja.entrega.freteFaixas.map((x) => x.valor)) : null;
   const descontoPresente = descontoDoPresente(presente, subtotal);
   const total = Math.max(0, subtotal - descontoPresente) + frete;
+  // Aluguel com entrada: paga agora so a entrada; o restante e na retirada.
+  // (Previa: o valor cobrado e sempre calculado pelo servidor.)
+  const restanteAluguel = (() => {
+    const bruto = linhas.reduce((t, l) => {
+      const pct = l.item.p.aluguel?.entradaPct;
+      return pct ? t + l.q * l.item.v.preco * (1 - pct / 100) : t;
+    }, 0);
+    const fator = subtotal > 0 ? Math.max(0, subtotal - descontoPresente) / subtotal : 1;
+    const r = Math.round(bruto * fator * 100) / 100;
+    return r >= 1 ? r : 0;
+  })();
+  const pagaAgora = Math.round((total - restanteAluguel) * 100) / 100;
   const minimo = loja?.entrega.pedidoMinimo || 0;
   const faltaMinimo = minimo > 0 && subtotal < minimo ? minimo - subtotal : 0;
 
@@ -524,6 +536,13 @@ export default function LojaPage() {
               {entrega === 'ENTREGA' && <div className="flex justify-between text-[var(--text-secondary)]"><span>Entrega{porTransportadora ? ` (${opcaoSel.transportadora} ${opcaoSel.nome})` : porDistancia && cotacao.km ? ` (${String(cotacao.km).replace('.', ',')} km)` : ''}</span><span className="tabular-nums">{cotaPeloEnd && !freteOk ? '—' : !(frete > 0) ? 'Grátis' : fmtBRL(frete)}</span></div>}
               {entrega === 'ENTREGA' && gratisAcima > 0 && !freteGratis && <p className="text-xs text-[var(--text-muted)]">Faltam {fmtBRL(gratisAcima - subtotal)} pro frete grátis.</p>}
               <div className="flex justify-between font-semibold text-[var(--text-main)] text-base pt-1"><span>Total</span><span className="tabular-nums">{fmtBRL(total)}</span></div>
+              {restanteAluguel > 0 && (
+                <div className="mt-1 rounded-xl bg-[var(--bg-subtle)] p-3 space-y-1">
+                  <div className="flex justify-between font-semibold text-[var(--text-main)]"><span>Você paga agora</span><span className="tabular-nums">{fmtBRL(pagaAgora)}</span></div>
+                  <div className="flex justify-between text-[var(--text-secondary)]"><span>Na retirada</span><span className="tabular-nums">{fmtBRL(restanteAluguel)}</span></div>
+                  <p className="text-xs text-[var(--text-muted)]">O aluguel é reservado com a entrada. O restante você acerta direto com a loja.</p>
+                </div>
+              )}
               {faltaMinimo > 0 && <p className="text-xs text-[var(--warning-text)]">O pedido mínimo é {fmtBRL(minimo)}. Faltam {fmtBRL(faltaMinimo)}.</p>}
             </section>
 
@@ -555,7 +574,7 @@ export default function LojaPage() {
               <p className="text-xs text-[var(--text-muted)]">{negocio.nome} confere o pedido e manda o pagamento no seu WhatsApp.</p>
             )}
             <Button type="submit" size="lg" fullWidth loading={enviando} disabled={linhas.length === 0 || faltaMinimo > 0 || !freteOk || (entrega === 'ENTREGA' && enderecoSel === 'novo')}>
-              {loja.pagamentoNaHora ? `Pagar com ${forma === 'CARTAO' ? 'cartão' : 'Pix'}` : 'Enviar pedido'} · {fmtBRL(total)}
+              {loja.pagamentoNaHora ? `Pagar com ${forma === 'CARTAO' ? 'cartão' : 'Pix'}` : 'Enviar pedido'} · {fmtBRL(pagaAgora)}
             </Button>
           </form>
         )}

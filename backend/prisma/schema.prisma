@@ -709,6 +709,9 @@ model Produto {
   // Prazo padrao em dias corridos apos a venda — so sugestao pro funcionario,
   // que pode ajustar a data exata na hora de vender. Null = sempre manual.
   diasParaDevolucaoPadrao Int?
+  // Entrada do aluguel (% do preco, 1 a 99) paga na reserva; o restante vira
+  // conta a receber. Null = paga tudo na hora. So vale com temDevolucao.
+  entradaPercentual       Int?
   // Sinal cobrado ao agendar este servico (% do preco). null = padrao do negocio.
   sinalPercentual         Int?
   criadoEm     DateTime            @default(now())
@@ -2156,6 +2159,9 @@ model Pedido {
   desconto     Float     @default(0)
   presenteCodigo String?
   total        Float
+  // Pedido com item de aluguel com entrada: quanto se paga agora. O restante
+  // (total - valorEntrada) e cobrado na retirada. Null = paga tudo.
+  valorEntrada Float?
   entrega      String    @default("RETIRADA") // RETIRADA | ENTREGA
   endereco     String?
   // Endereco por partes (loja online): cep, rua, numero|semNumero+quadra/lote, bairro, cidade, uf, referencia.

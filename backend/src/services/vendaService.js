@@ -77,7 +77,7 @@ async function baixarEstoque(tx, variacaoId, quantidade, { exigirEstoque = true 
  * aqui so persiste o desconto e incrementa o uso, na mesma transacao da venda.
  * @returns {Promise<{venda:Object, totalItens:number, valorTotal:number, lancamentos:Array, totalLancamentos:number}>}
  */
-async function criarVenda({ clienteId, sessaoCaixaId, itensValidados, leadId = null, metodoPagamento = null, descricaoVenda, cupomAplicado = null, especialistaId = null, exigirEstoque = false, tx: txExterna }) {
+async function criarVenda({ clienteId, sessaoCaixaId, itensValidados, leadId = null, metodoPagamento = null, descricaoVenda, cupomAplicado = null, especialistaId = null, exigirEstoque = false, valorRestante = 0, vencimentoRestante = null, tx: txExterna }) {
   // Dinheiro sempre em centavos (0.1 + 0.2 nao vira 0.30000000000000004).
   const valorBruto = centavos(itensValidados.reduce((acc, i) => acc + i.subtotal, 0));
   const valorFinal = cupomAplicado ? centavos(cupomAplicado.valorComDesconto) : valorBruto;
@@ -85,6 +85,10 @@ async function criarVenda({ clienteId, sessaoCaixaId, itensValidados, leadId = n
   // lancamentos bater com o valor de fato recebido (venda.valor), nao com o
   // preco cheio. Sem cupom, fator = 1 (nao muda nada).
   const fatorDesconto = valorBruto > 0 ? valorFinal / valorBruto : 1;
+  // Aluguel com entrada: `valorRestante` fica como conta a receber (lancamento
+  // PENDENTE, fora do caixa); so o que entrou agora vira receita paga.
+  const restante = Math.min(valorFinal, Math.max(0, centavos(valorRestante)));
+  const fatorPago = valorFinal > 0 ? (valorFinal - restante) / valorFinal : 1;
 
   const corpo = async (tx) => {
     // Trava do numero da venda deste negocio (liberada no fim da transacao).
@@ -95,7 +99,9 @@ async function criarVenda({ clienteId, sessaoCaixaId, itensValidados, leadId = n
         numero: await proximoNumero(tx, clienteId),
         leadId: leadId || null,
         sessaoCaixaId,
-        valor: valorFinal,
+        // Com entrada de aluguel a venda vale o que ja entrou; o restante soma
+        // aqui quando for recebido (receberRestante).
+        valor: centavos(valorFinal - restante),
         cupomId: cupomAplicado?.cupomId || null,
         valorAntesDesconto: cupomAplicado ? valorBruto : null,
         metodoPagamento: metodoPagamento || null,
@@ -179,7 +185,7 @@ async function criarVenda({ clienteId, sessaoCaixaId, itensValidados, leadId = n
           sessaoCaixaId,
           categoriaId: catId,
           descricao: `Receita Venda #${venda.numero}: ${detalheItens}${cupomAplicado ? ' (com cupom)' : ''}`,
-          valor: subtotalComDesconto,
+          valor: restante > 0 ? centavos(subtotalComDesconto * fatorPago) : subtotalComDesconto,
           tipo: 'RECEITA',
           status: 'PAGO',
           // Sem isto o Caixa mostrava "Não informada" mesmo com a venda em Pix/Dinheiro.
@@ -189,6 +195,20 @@ async function criarVenda({ clienteId, sessaoCaixaId, itensValidados, leadId = n
         },
       });
       lancamentosCriados.push(lanc);
+      if (restante > 0) {
+        const aReceber = centavos(subtotalComDesconto - centavos(subtotalComDesconto * fatorPago));
+        if (aReceber > 0) {
+          const devolucoes = itensDoGrupo.map((i) => i.dataDevolucao).filter(Boolean).map((d) => new Date(d).getTime());
+          lancamentosCriados.push(await tx.lancamentoFinanceiro.create({
+            data: {
+              clienteId, leadId: leadId || null, vendaId: venda.id, categoriaId: catId,
+              descricao: `Restante do aluguel · Venda #${venda.numero}: ${detalheItens}`,
+              valor: aReceber, tipo: 'RECEITA', status: 'PENDENTE',
+              dataVencimento: vencimentoRestante || (devolucoes.length ? new Date(Math.max(...devolucoes)) : new Date(Date.now() + 7 * 24 * 3600 * 1000)),
+            },
+          }));
+        }
+      }
     }
 
     // Pagamento concluido = lead fechado no funil, seja produto, aluguel ou
@@ -231,6 +251,36 @@ async function criarVenda({ clienteId, sessaoCaixaId, itensValidados, leadId = n
   }
 }
 
+/**
+ * Recebe o restante de uma venda com entrada (aluguel): os lancamentos
+ * PENDENTES da venda viram PAGOS no caixa informado e o valor soma na venda.
+ * UPDATE condicional: dois cliques ao mesmo tempo, so um recebe.
+ * @returns {Promise<{recebido:number, venda:Object}>}
+ */
+async function receberRestante({ clienteId, vendaId, sessaoCaixaId, metodoPagamento = null }) {
+  return prisma.$transaction(async (tx) => {
+    const venda = await tx.venda.findFirst({ where: { id: vendaId, clienteId }, select: { id: true, numero: true, status: true } });
+    if (!venda) throw new ErroVenda('Venda não encontrada.', { status: 404, codigo: 'NAO_ENCONTRADA' });
+    if (venda.status === 'CANCELLED') throw new ErroVenda('Essa venda foi cancelada.', { status: 409, codigo: 'VENDA_CANCELADA' });
+    const pendentes = await tx.lancamentoFinanceiro.findMany({
+      where: { vendaId, clienteId, tipo: 'RECEITA', status: 'PENDENTE' }, select: { id: true, valor: true },
+    });
+    const agora = new Date();
+    let recebido = 0;
+    for (const l of pendentes) {
+      const r = await tx.lancamentoFinanceiro.updateMany({
+        where: { id: l.id, status: 'PENDENTE' },
+        data: { status: 'PAGO', dataPagamento: agora, sessaoCaixaId, metodoPagamento: metodoPagamento || null },
+      });
+      if (r.count === 1) recebido += Number(l.valor) || 0;
+    }
+    recebido = centavos(recebido);
+    if (!(recebido > 0)) throw new ErroVenda('Essa venda não tem restante a receber.', { status: 409, codigo: 'SEM_RESTANTE' });
+    const atualizada = await tx.venda.update({ where: { id: vendaId }, data: { valor: { increment: recebido } } });
+    return { recebido, venda: atualizada };
+  });
+}
+
 /** Proximo numero do negocio. Chamar DENTRO da transacao, depois da trava. */
 async function proximoNumero(tx, clienteId) {
   const ultima = await tx.venda.findFirst({
@@ -239,4 +289,4 @@ async function proximoNumero(tx, clienteId) {
   return (ultima?.numero || 0) + 1;
 }
 
-module.exports = { criarVenda, ErroVenda, baixarEstoque, proximoNumero, centavos };
+module.exports = { criarVenda, receberRestante, ErroVenda, baixarEstoque, proximoNumero, centavos };

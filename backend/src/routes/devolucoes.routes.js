@@ -91,7 +91,15 @@ roteador.get('/', requerPermissao('VENDAS', 'visualizar'), async (req, res) => {
       include: INCLUDE_PADRAO,
       orderBy: { dataDevolucao: 'asc' },
     });
-    res.json(devolucoes);
+    // Aluguel com entrada: quanto a venda ainda tem a receber.
+    const vendaIds = [...new Set(devolucoes.map((d) => d.vendaId).filter(Boolean))];
+    const pendentes = vendaIds.length
+      ? await prisma.lancamentoFinanceiro.groupBy({
+        by: ['vendaId'], where: { clienteId, vendaId: { in: vendaIds }, tipo: 'RECEITA', status: 'PENDENTE' }, _sum: { valor: true },
+      })
+      : [];
+    const restantePorVenda = new Map(pendentes.map((p) => [p.vendaId, Math.round((p._sum.valor || 0) * 100) / 100]));
+    res.json(devolucoes.map((d) => ({ ...d, restanteVenda: restantePorVenda.get(d.vendaId) || 0 })));
   } catch (erro) {
     console.error('[devolucoes/listar]', erro);
     res.status(500).json({ erro: 'Erro ao listar devoluções.' });

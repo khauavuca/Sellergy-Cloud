@@ -46,6 +46,12 @@ function gerarToken() {
   return crypto.randomBytes(18).toString('base64url');
 }
 
+/** Quanto o pedido cobra agora: a entrada (aluguel) ou o total. */
+function valorACobrar(pedido) {
+  const entrada = Number(pedido?.valorEntrada);
+  return Number.isFinite(entrada) && entrada > 0 && entrada < Number(pedido.total) ? entrada : Number(pedido.total);
+}
+
 async function nomeDoNegocio(clienteId) {
   const c = await prisma.cliente.findUnique({ where: { id: clienteId }, select: { nome: true, brandNome: true } });
   return c?.brandNome || c?.nome || 'loja';
@@ -67,7 +73,7 @@ async function carregarVariacoes(client, clienteId, ids) {
     where: { id: { in: ids }, produto: { clienteId } },
     select: {
       id: true, nome: true, preco: true, precoCusto: true, estoqueAtual: true,
-      produto: { select: { id: true, nome: true, tipo: true, visibilidade: true, categoriaId: true, temDevolucao: true } },
+      produto: { select: { id: true, nome: true, tipo: true, visibilidade: true, categoriaId: true, temDevolucao: true, entradaPercentual: true, diasParaDevolucaoPadrao: true } },
     },
   });
   return new Map(lista.map((v) => [v.id, v]));
@@ -162,6 +168,11 @@ async function criarPedido({ clienteId, origem, entrada, config, exigeCpf = fals
           }
         }
         const leadId = await leadDoContato(tx, clienteId, contato, origem === 'CATALOGO' ? 'CATALOGO_ONLINE' : 'WHATSAPP');
+        // Aluguel com entrada: paga agora so a entrada (mais os outros itens e a entrega).
+        const entradaAluguel = require('../financeiro/entradaAluguel').dividirEntrada(
+          calc.itens.filter((i) => !i.brinde).map((i) => ({ subtotal: i.subtotal, produto: variacoes.get(i.variacaoId)?.produto })),
+          { desconto, frete: calc.frete },
+        );
         const criado = await tx.pedido.create({
           data: {
             clienteId,
@@ -173,6 +184,7 @@ async function criarPedido({ clienteId, origem, entrada, config, exigeCpf = fals
             subtotal: calc.subtotal,
             frete: calc.frete,
             total: Math.max(0, Math.round((calc.total - desconto) * 100) / 100),
+            ...(entradaAluguel.temEntrada ? { valorEntrada: entradaAluguel.agora } : {}),
             desconto,
             ...(uso ? { presenteCodigo: uso.envio.codigo } : {}),
             entrega: calc.entrega,
@@ -304,7 +316,7 @@ async function gerarPixDoPedido(pedido) {
   const negocio = await nomeDoNegocio(pedido.clienteId);
   try {
     const cobranca = await criarCobranca({
-      clienteId: pedido.clienteId, origem: 'PEDIDO', refId: pedido.id, valor: pedido.total, metodo: 'PIX',
+      clienteId: pedido.clienteId, origem: 'PEDIDO', refId: pedido.id, valor: valorACobrar(pedido), metodo: 'PIX',
       descricao: `Pedido #${pedido.numero} — ${negocio}`.slice(0, 120),
       pagador: await pagadorDoPedido(pedido),
     });
@@ -370,7 +382,7 @@ async function aceitarECobrar(pedido, { metodo = 'PIX' } = {}) {
       clienteId: pedido.clienteId,
       origem: 'PEDIDO',
       refId: pedido.id,
-      valor: pedido.total,
+      valor: valorACobrar(pedido),
       metodo: metodo === 'LINK' ? 'LINK' : 'PIX',
       descricao: `Pedido #${pedido.numero} — ${negocio}`.slice(0, 120),
       pagador: await pagadorDoPedido(pedido),
@@ -437,7 +449,12 @@ async function registrarPagamento(pedidoId, clienteId, { automatico = false, met
           if (v.produto.tipo === 'FISICO' && v.estoqueAtual < qtd) estoqueInsuficiente = true;
           // Preco congelado no pedido: e o que o cliente pagou.
           const preco = Number(it.precoUnitario) || 0;
-          itensValidados.push({ variacao: v, quantidade: qtd, precoUnitario: preco, subtotal: Math.round(preco * qtd * 100) / 100 });
+          // Aluguel pela loja: a devolucao e esperada no prazo padrao do produto.
+          const dias = v.produto.temDevolucao ? Number(v.produto.diasParaDevolucaoPadrao) || 0 : 0;
+          itensValidados.push({
+            variacao: v, quantidade: qtd, precoUnitario: preco, subtotal: Math.round(preco * qtd * 100) / 100,
+            ...(dias > 0 ? { dataDevolucao: new Date(Date.now() + dias * 24 * 3600 * 1000) } : {}),
+          });
         }
         if (itensValidados.length === 0) {
           throw new ErroPedido('Os produtos deste pedido foram apagados do catálogo. Registre a venda pela tela de Vendas.', { status: 409, codigo: 'SEM_ITENS' });
@@ -451,6 +468,8 @@ async function registrarPagamento(pedidoId, clienteId, { automatico = false, met
           metodoPagamento,
           descricaoVenda: `Pedido #${pedido.numero} (${pedido.origem === 'CATALOGO' ? 'loja online' : 'WhatsApp'})`,
           exigirEstoque: false, // ja pago: registra e avisa (estoqueInsuficiente)
+          // Pagou so a entrada do aluguel: o restante vira conta a receber.
+          valorRestante: Math.max(0, Math.round((Number(pedido.total) - valorACobrar(pedido)) * 100) / 100),
           tx,
         });
 
@@ -498,7 +517,9 @@ async function aposPagamento(resultado, { automatico }) {
   await avisarCliente(pedido, textos.pago({ pedido }));
   await avisarNegocio(pedido, {
     titulo: `Pedido #${pedido.numero} pago`,
-    mensagem: `${automatico ? 'Pagamento confirmado' : 'Marcado como pago'}: ${brl(pedido.total)}. Venda #${venda.numero} lançada e estoque baixado. Pode separar.`,
+    mensagem: valorACobrar(pedido) < Number(pedido.total)
+      ? `${automatico ? 'Entrada confirmada' : 'Entrada marcada como paga'}: ${brl(valorACobrar(pedido))} de ${brl(pedido.total)}. Faltam ${brl(Number(pedido.total) - valorACobrar(pedido))}, que você recebe na retirada (abra a venda #${venda.numero} em Vendas). Pode separar.`
+      : `${automatico ? 'Pagamento confirmado' : 'Marcado como pago'}: ${brl(pedido.total)}. Venda #${venda.numero} lançada e estoque baixado. Pode separar.`,
   });
   // Pix que caiu sozinho = venda nova: avisa o dono por e-mail (se ligado).
   if (automatico) await require('./emailVendaPaga').enviarEmailVendaPaga(pedido);
@@ -562,6 +583,7 @@ async function expirarPedidosVencidos({ agora = new Date(), limite = 200 } = {})
 }
 
 module.exports = {
+  valorACobrar,
   criarPedido,
   aposPedidoDaLoja,
   aceitarECobrar,

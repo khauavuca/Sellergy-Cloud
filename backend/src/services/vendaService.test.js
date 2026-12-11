@@ -92,3 +92,26 @@ test('baixarEstoque condicional pede estoqueAtual >= quantidade no WHERE', async
   assert.strictEqual(await baixarEstoque(tx, 'v1', 2), true);
   assert.deepStrictEqual(log.updatesEstoque[0].where, { id: 'v1', estoqueAtual: { gte: 2 } });
 });
+
+test('criarVenda com entrada de aluguel: so a entrada entra paga, o restante fica a receber', async () => {
+  const { tx, log } = fakeTx({ estoque: { v1: 3 } });
+  const devolucao = new Date('2027-01-10T12:00:00Z');
+  const r = await criarVenda({
+    ...base, tx, exigirEstoque: true, valorRestante: 140,
+    itensValidados: [{ variacao: variacao(), quantidade: 1, precoUnitario: 200, subtotal: 200, dataDevolucao: devolucao }],
+  });
+  assert.strictEqual(r.venda.valor, 60);
+  assert.strictEqual(log.lancamentos.length, 2);
+  const [pago, pendente] = log.lancamentos;
+  assert.deepStrictEqual([pago.status, pago.valor], ['PAGO', 60]);
+  assert.deepStrictEqual([pendente.status, pendente.valor], ['PENDENTE', 140]);
+  assert.strictEqual(pendente.sessaoCaixaId, undefined);
+  assert.strictEqual(pendente.dataVencimento.getTime(), devolucao.getTime());
+});
+
+test('criarVenda sem restante continua gerando um unico lancamento pago do valor cheio', async () => {
+  const { tx, log } = fakeTx();
+  const r = await criarVenda({ ...base, tx, exigirEstoque: true, itensValidados: [{ variacao: variacao(), quantidade: 1, precoUnitario: 50, subtotal: 50 }] });
+  assert.strictEqual(r.venda.valor, 50);
+  assert.deepStrictEqual(log.lancamentos.map((l) => [l.status, l.valor]), [['PAGO', 50]]);
+});

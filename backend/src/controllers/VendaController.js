@@ -420,17 +420,33 @@ class VendaController {
 
       // Nucleo transacional (venda + baixa condicional de estoque + cupom +
       // lancamento) vive em services/vendaService.js.
+      // Aluguel com entrada ("soEntrada"): recebe agora so a entrada e o
+      // restante vira conta a receber. O valor e calculado aqui, nunca vem da tela.
+      let entrada = null;
+      if (req.body?.soEntrada === true) {
+        const { dividirEntrada } = require('../financeiro/entradaAluguel');
+        const totalComCupom = cupomAplicado ? cupomAplicado.valorComDesconto : valorTotalCalculado;
+        entrada = dividirEntrada(
+          itensValidados.map((i) => ({ subtotal: i.subtotal, produto: i.variacao.produto })),
+          { desconto: centavos(valorTotalCalculado - totalComCupom) },
+        );
+        if (!entrada.temEntrada) return res.status(422).json({ erro: 'Nenhum item desta venda tem entrada de aluguel configurada.', campos: ['soEntrada'] });
+        if (!leadIdEfetivo) return res.status(422).json({ erro: 'Identifique o cliente para receber só a entrada.', campos: ['leadId'] });
+      }
+
       const resultado = await criarVenda({
         clienteId,
         sessaoCaixaId: sessaoAberta.id,
         itensValidados,
         leadId: leadIdEfetivo,
         metodoPagamento: metodoPagamentoSan,
-        descricaoVenda,
+        descricaoVenda: entrada ? `${descricaoVenda} · entrada de R$ ${entrada.agora.toFixed(2).replace('.', ',')}, falta R$ ${entrada.restante.toFixed(2).replace('.', ',')}` : descricaoVenda,
         cupomAplicado,
         especialistaId,
         exigirEstoque: true,
+        valorRestante: entrada ? entrada.restante : 0,
       });
+      if (entrada) resultado.entrada = entrada;
 
       if (especialistaId) {
         const fator = cupomAplicado && cupomAplicado.valorComDesconto !== undefined
@@ -629,6 +645,40 @@ class VendaController {
   /**
    * Lista as vendas do cliente.
    */
+  /** Recebe o restante de uma venda com entrada de aluguel (entra no caixa aberto). */
+  async receberRestante(req, res) {
+    try {
+      const { clienteId } = req.usuario;
+      if (!clienteId) return res.status(403).json({ erro: 'Acesso negado: ID do cliente ausente.' });
+      const { id } = req.params;
+      if (!ehUuid(id)) return res.status(404).json({ erro: 'Venda não encontrada.' });
+      const METODOS = METODOS_PAGAMENTO;
+      const metodo = METODOS.includes(req.body?.metodoPagamento) ? req.body.metodoPagamento : null;
+      if (!metodo) return res.status(422).json({ erro: 'Escolha como o cliente pagou o restante.', campos: ['metodoPagamento'] });
+
+      let sessaoAberta = await caixaHelpers.buscarSessaoAberta(clienteId);
+      if (!sessaoAberta) {
+        const cfg = await prisma.cliente.findUnique({ where: { id: clienteId }, select: { caixaAutomatico: true } });
+        if (cfg?.caixaAutomatico) {
+          sessaoAberta = await prisma.$transaction(async (tx) => {
+            await lockClienteAdvisory(tx, clienteId);
+            return (await obterOuAbrirSessaoCaixa(tx, clienteId)).sessao;
+          });
+        }
+      }
+      if (!sessaoAberta) {
+        return res.status(409).json({ erro: 'Abra o caixa antes de receber o restante. Ele fica em Financeiro · Caixa.', codigo: 'CAIXA_FECHADO' });
+      }
+      const { receberRestante } = require('../services/vendaService');
+      const r = await receberRestante({ clienteId, vendaId: id, sessaoCaixaId: sessaoAberta.id, metodoPagamento: metodo });
+      return res.json({ success: true, recebido: r.recebido, venda: r.venda });
+    } catch (error) {
+      if (error instanceof ErroVenda) return responderErroVenda(res, error);
+      console.error('[VendaController] receberRestante', error);
+      return res.status(500).json({ erro: 'Erro ao receber o restante.' });
+    }
+  }
+
   async listarVendas(req, res) {
     try {
       const { clienteId } = req.usuario;

@@ -138,7 +138,7 @@ roteador.post('/pedido/:token/cartao', limitadorCartao, async (req, res) => {
     const pedido = await pedidoParaPagar(req.params.token);
     if (!pedido) return res.status(409).json({ erro: 'Esse pedido não está esperando pagamento.' });
     const r = await require('../services/pagamentoCartao').cobrarCartao({
-      clienteId: pedido.clienteId, origem: 'PEDIDO', refId: pedido.id, valor: pedido.total,
+      clienteId: pedido.clienteId, origem: 'PEDIDO', refId: pedido.id, valor: require('../pedidos/pedidoService').valorACobrar(pedido),
       descricao: `Pedido #${pedido.numero}`, corpo: req.body || {}, pagadorBase: { nome: pedido.nomeCliente },
     });
     return res.json(r);
@@ -152,7 +152,7 @@ roteador.post('/pedido/:token/cartao-link', limitadorCartao, async (req, res) =>
     const pedido = await pedidoParaPagar(req.params.token);
     if (!pedido) return res.status(409).json({ erro: 'Esse pedido não está esperando pagamento.' });
     const r = await require('../services/pagamentoCartao').linkCartao({
-      clienteId: pedido.clienteId, origem: 'PEDIDO', refId: pedido.id, valor: pedido.total,
+      clienteId: pedido.clienteId, origem: 'PEDIDO', refId: pedido.id, valor: require('../pedidos/pedidoService').valorACobrar(pedido),
       descricao: `Pedido #${pedido.numero}`, pagador: { nome: pedido.nomeCliente, telefone: pedido.telefone },
     });
     return res.json(r);
@@ -254,6 +254,9 @@ roteador.get('/pedido/:token', limitadorLeitura, async (req, res) => {
         subtotal: pedido.subtotal,
         frete: pedido.frete,
         total: pedido.total,
+        // Aluguel com entrada: paga agora so a entrada; o restante e na retirada.
+        valorAgora: require('../pedidos/pedidoService').valorACobrar(pedido),
+        restante: Math.max(0, Math.round((pedido.total - require('../pedidos/pedidoService').valorACobrar(pedido)) * 100) / 100),
         entrega: pedido.entrega,
         endereco: pedido.endereco,
         status: pedido.status,
@@ -287,6 +290,7 @@ roteador.get('/:slug', limitadorLeitura, async (req, res) => {
       where: { clienteId: cliente.id, tipo: 'FISICO', visibilidade: 'ATIVO' },
       select: {
         id: true, nome: true, descricao: true, imagemUrl: true, fotosExtras: true, criadoEm: true,
+        temDevolucao: true, diasParaDevolucaoPadrao: true, entradaPercentual: true,
         categoria: { select: { nome: true } },
         variacoes: { select: { id: true, nome: true, preco: true, estoqueAtual: true, imagemUrl: true }, orderBy: { preco: 'asc' } },
       },
@@ -315,6 +319,10 @@ roteador.get('/:slug', limitadorLeitura, async (req, res) => {
         descricao: config.mostrarDescricao ? p.descricao || null : null,
         categoria: p.categoria?.nome || 'Outros',
         criadoEm: p.criadoEm,
+        // Aluguel: prazo de devolucao e a entrada (%) paga no pedido, se houver.
+        aluguel: p.temDevolucao
+          ? { dias: p.diasParaDevolucaoPadrao || null, entradaPct: require('../financeiro/entradaAluguel').percentualEntrada(p) }
+          : null,
         imagemUrl: config.mostrarFoto ? p.imagemUrl || variacoes.find((v) => v.imagemUrl)?.imagemUrl || null : null,
         // Galeria: principal, extras do produto e depois as fotos das variacoes.
         fotos: config.mostrarFoto ? [...new Set([p.imagemUrl, ...(p.fotosExtras || []), ...variacoes.map((v) => v.imagemUrl)].filter(Boolean))].slice(0, 12) : [],

@@ -90,7 +90,7 @@ export default function PedidoPublicoPage() {
           </div>
         ) : pagamento ? (
           <TelaPagamento
-            valor={pedido.total}
+            valor={pedido.valorAgora ?? pedido.total}
             rotulo={`Pedido #${pedido.numero}`}
             pix={{ copiaECola: pagamento.pixCopiaECola, qrImagem: pagamento.qrCodeImagem, expiraEm: pagamento.vencimento }}
             cartao={pagamento.cartao}
@@ -106,7 +106,7 @@ export default function PedidoPublicoPage() {
             <div role="status" className="text-center rounded-3xl border border-[var(--border-main)] bg-[var(--bg-card)] p-6 space-y-2">
               <span className="w-14 h-14 mx-auto rounded-full bg-[var(--success-soft)] text-[var(--success)] grid place-items-center"><CheckCircle2 size={30} aria-hidden="true" /></span>
               <h2 className="text-lg font-semibold text-[var(--text-main)]">Pagamento confirmado</h2>
-              <p className="text-sm text-[var(--text-secondary)]">{fmtBRL(pedido.total)}{pedido.pagoEm ? ` · ${fmtQuando(pedido.pagoEm)}` : ''}. {pedido.entrega === 'ENTREGA' ? 'Já estamos separando pra entrega.' : 'Avisamos no WhatsApp quando puder retirar.'}</p>
+              <p className="text-sm text-[var(--text-secondary)]">{fmtBRL(pedido.valorAgora ?? pedido.total)}{pedido.restante > 0 ? ' de entrada' : ''}{pedido.pagoEm ? ` · ${fmtQuando(pedido.pagoEm)}` : ''}. {pedido.entrega === 'ENTREGA' ? 'Já estamos separando pra entrega.' : 'Avisamos no WhatsApp quando puder retirar.'}</p>
             </div>
           )}
           <ol className="rounded-2xl border border-[var(--border-main)] bg-[var(--bg-card)] p-4 space-y-3" aria-label="Andamento do pedido">
@@ -186,6 +186,12 @@ export default function PedidoPublicoPage() {
               </div>
             )}
             <div className="flex justify-between font-semibold text-base text-[var(--text-main)] pt-1"><span>Total</span><span className="tabular-nums">{fmtBRL(pedido.total)}</span></div>
+            {pedido.restante > 0 && (
+              <>
+                <div className="flex justify-between text-[var(--text-secondary)]"><span>{pedido.pagoEm ? 'Entrada paga' : 'Entrada (paga agora)'}</span><span className="tabular-nums">{fmtBRL(pedido.valorAgora)}</span></div>
+                <div className="flex justify-between text-[var(--text-secondary)]"><span>Restante, na retirada</span><span className="tabular-nums">{fmtBRL(pedido.restante)}</span></div>
+              </>
+            )}
           </div>
         </section>
 

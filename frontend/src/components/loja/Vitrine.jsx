@@ -100,6 +100,7 @@ function Cartao({ p, ap, onAbrir, onAdicionar, qtd, largura }) {
       <button type="button" onClick={() => onAbrir(p)} className="block w-full text-left pt-2 px-0.5">
         <span className="block text-[13px] text-[var(--text-main)] truncate">{p.nome}</span>
         <span className="block text-sm font-semibold text-[var(--text-main)] tabular-nums">{varias ? 'a partir de ' : ''}{fmtBRL(v0.preco)}</span>
+        {p.aluguel && <span className="block text-xs text-[var(--text-muted)]">Aluguel{p.aluguel.entradaPct ? `, entrada de ${p.aluguel.entradaPct}%` : ''}</span>}
       </button>
     </div>
   );
@@ -181,6 +182,12 @@ export function DetalheProduto({ p, sacola, onFechar, onDefinir }) {
             <p className="text-xs text-[var(--text-muted)]">{p.categoria}</p>
             <h2 className="text-xl font-semibold text-[var(--text-main)] leading-snug">{p.nome}</h2>
             <p className="text-lg font-semibold text-[var(--text-main)] tabular-nums mt-1">{fmtBRL(v.preco)}</p>
+            {p.aluguel && (
+              <p className="text-sm text-[var(--text-secondary)] mt-1">
+                Aluguel{p.aluguel.dias ? ` por ${p.aluguel.dias} ${p.aluguel.dias === 1 ? 'dia' : 'dias'}` : ''}.
+                {p.aluguel.entradaPct ? ` Você reserva com ${fmtBRL(v.preco * p.aluguel.entradaPct / 100)} (${p.aluguel.entradaPct}%) e paga o restante na retirada.` : ''}
+              </p>
+            )}
           </div>
           {p.descricao && <p className="text-sm leading-relaxed text-[var(--text-secondary)] whitespace-pre-line">{p.descricao}</p>}
           {p.variacoes.length > 1 && (

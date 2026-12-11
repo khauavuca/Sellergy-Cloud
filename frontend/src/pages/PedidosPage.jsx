@@ -179,6 +179,7 @@ export default function PedidosPage() {
         <span className="block text-xs text-[var(--text-muted)] mt-1 truncate">{resumoItens(p.itens)}</span>
         <span className="flex items-center gap-1.5 mt-2">
           <strong className="flex-1 font-semibold tabular-nums text-[var(--text-main)]">{fmtBRL(p.total)}</strong>
+          {p.valorEntrada > 0 && p.valorEntrada < p.total && <Badge variant="warning" size="sm">Entrada {fmtBRL(p.valorEntrada)}</Badge>}
           <Badge variant={ORIGEM_VARIANTE[p.origem] || 'neutral'} size="sm">{ORIGEM_PEDIDO[p.origem] || p.origem}</Badge>
         </span>
         <span className="flex mt-1.5 text-xs text-[var(--text-secondary)]">{entregaCurta(p)}</span>

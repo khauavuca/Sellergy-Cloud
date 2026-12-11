@@ -170,8 +170,18 @@ function lerVariacao(body, { parcial = false, atual = null, prefixo = '' } = {})
 // (do body em criar; do body ou do banco em atualizar, se o tipo nao mudou
 // nesta mesma requisicao). Funcao pura — testavel sem I/O. SERVICO nao tem
 // parametrizacao de devolucao (nao faz sentido "devolver" um corte de cabelo).
-function validarCamposDevolucao({ tipoEfetivo, temDevolucao, diasParaDevolucaoPadrao }) {
+function validarCamposDevolucao({ tipoEfetivo, temDevolucao, diasParaDevolucaoPadrao, entradaPercentual }) {
   const data = {};
+  if (entradaPercentual !== undefined) {
+    if (entradaPercentual === null || entradaPercentual === '' || Number(entradaPercentual) === 0) {
+      data.entradaPercentual = null;
+    } else {
+      const r = lerInteiro(entradaPercentual, { min: 1, max: 99 });
+      if (!r.ok) return { erro: 'A entrada do aluguel precisa ser um número inteiro de 1 a 99 (% do preço).', campo: 'entradaPercentual' };
+      if (tipoEfetivo === 'SERVICO') return { erro: 'Serviço não tem entrada de aluguel (use o sinal).', campo: 'entradaPercentual' };
+      data.entradaPercentual = r.valor;
+    }
+  }
   if (temDevolucao !== undefined) {
     if (typeof temDevolucao !== 'boolean') return { erro: 'temDevolucao deve ser true ou false.', campo: 'temDevolucao' };
     if (temDevolucao && tipoEfetivo === 'SERVICO') {
@@ -291,14 +301,14 @@ class CatalogoController {
       const { clienteId } = req.usuario;
       if (!clienteId) return negado(res);
       const body = req.body && typeof req.body === 'object' && !Array.isArray(req.body) ? req.body : {};
-      const { variacoes, categoriaId, imagemUrl, duracaoMin, preco, especialistasIds, temDevolucao, diasParaDevolucaoPadrao } = body;
+      const { variacoes, categoriaId, imagemUrl, duracaoMin, preco, especialistasIds, temDevolucao, diasParaDevolucaoPadrao, entradaPercentual } = body;
 
       const campos = lerCamposProduto(body);
       if (campos.erro) return res.status(422).json({ error: campos.erro, campos: campos.campos });
       const { tipo } = campos.data;
 
       const { data: dadosDevolucao, erro: erroDevolucao, campo: campoDevolucao } = validarCamposDevolucao({
-        tipoEfetivo: tipo, temDevolucao, diasParaDevolucaoPadrao,
+        tipoEfetivo: tipo, temDevolucao, diasParaDevolucaoPadrao, entradaPercentual,
       });
       if (erroDevolucao) return res.status(422).json({ error: erroDevolucao, campos: [campoDevolucao] });
 
@@ -393,7 +403,7 @@ class CatalogoController {
       if (!clienteId) return negado(res);
       if (!idValido(id)) return res.status(404).json({ error: 'Produto não encontrado' });
       const body = req.body && typeof req.body === 'object' && !Array.isArray(req.body) ? req.body : {};
-      const { categoriaId, imagemUrl, duracaoMin, preco, especialistasIds, temDevolucao, diasParaDevolucaoPadrao } = body;
+      const { categoriaId, imagemUrl, duracaoMin, preco, especialistasIds, temDevolucao, diasParaDevolucaoPadrao, entradaPercentual } = body;
 
       const atual = await prisma.produto.findFirst({
         where: { id, clienteId },
@@ -420,7 +430,7 @@ class CatalogoController {
       }
 
       const { data: dadosDevolucao, erro: erroDevolucao, campo: campoDevolucao } = validarCamposDevolucao({
-        tipoEfetivo, temDevolucao, diasParaDevolucaoPadrao,
+        tipoEfetivo, temDevolucao, diasParaDevolucaoPadrao, entradaPercentual,
       });
       if (erroDevolucao) return res.status(422).json({ error: erroDevolucao, campos: [campoDevolucao] });
       Object.assign(dadosUpdate, dadosDevolucao);

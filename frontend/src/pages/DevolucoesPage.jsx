@@ -249,6 +249,13 @@ export default function DevolucoesPage() {
                   Marcar devolvido
                 </Button>
               )}
+              {selecionado.restanteVenda > 0 && (
+                <p className="rounded-[10px] bg-[var(--warning-soft)] p-2.5 text-xs text-[var(--warning-text)]">
+                  O cliente pagou só a entrada. Falta receber{' '}
+                  <strong>{Number(selecionado.restanteVenda).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}</strong>.
+                  Abra a venda para receber o restante.
+                </p>
+              )}
               <Button variant="secondary" size="sm" icon={ExternalLink} onClick={() => navigate('/app/vendas')} className="w-full">
                 Ver venda{selecionado.venda?.numero != null ? ` #${selecionado.venda.numero}` : ''}
               </Button>
@@ -389,6 +396,11 @@ export default function DevolucoesPage() {
                           >
                             #{d.venda?.numero} <ExternalLink size={11} aria-hidden="true" />
                           </button>
+                          {d.restanteVenda > 0 && (
+                            <span className="block text-xs font-semibold text-[var(--warning-text)] whitespace-nowrap">
+                              Falta receber {Number(d.restanteVenda).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}
+                            </span>
+                          )}
                         </td>
                         <td className={`${TD} ${tdSel} text-right tabular-nums`}>{d.quantidade ?? 1}</td>
                         <td className={`${TD} ${tdSel} whitespace-nowrap tabular-nums`}>
