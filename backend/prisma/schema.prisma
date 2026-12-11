@@ -115,6 +115,9 @@ model Cliente {
   proximaCobrancaEm      DateTime?
   // Ate quando o acesso esta pago (maior periodoFim das faturas pagas).
   periodoPagoAte         DateTime?
+  // Cupom de meses gratis (so anual) esperando o 1o pagamento pra virar acesso.
+  cupomPendente          String?
+  bonusPendenteMeses     Int      @default(0)
   faturasAssinatura      FaturaAssinatura[]
   // Cobranca automatica pelo Asaas da PLATAFORMA (ver src/assinatura/asaasPlataforma.js).
   // Quando asaasAssinaturaId existe, quem gera as faturas e o Asaas (webhook);
@@ -173,6 +176,11 @@ model FaturaAssinatura {
   periodoFim        DateTime?
   // Comprovante do pagamento no Asaas (transactionReceiptUrl).
   reciboUrl         String?
+  // Cupom de meses gratis: meses a mais no periodo desta fatura e quando a
+  // proxima cobranca do Asaas foi empurrada (null = ainda falta).
+  cupomCodigo       String?
+  bonusMeses        Int           @default(0)
+  bonusAplicadoEm   DateTime?
   criadoEm          DateTime      @default(now())
   atualizadoEm      DateTime      @updatedAt
 

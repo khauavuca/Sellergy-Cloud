@@ -67,8 +67,26 @@ function valorDaFatura(cliente) {
   return valorDoCiclo(cliente.plano, cliente.cicloAssinatura, cliente.mensalidade);
 }
 
-function descricaoAssinatura(plano, ciclo) {
-  return `Sellergy Cloud - plano ${obterPlano(plano).nome} (${ciclo === 'ANUAL' ? 'anual' : 'mensal'})`;
+function descricaoAssinatura(plano, ciclo, { bonusMeses = 0, cupomCodigo = null } = {}) {
+  const base = `Sellergy Cloud - plano ${obterPlano(plano).nome} (${ciclo === 'ANUAL' ? 'anual' : 'mensal'})`;
+  if (!bonusMeses) return base;
+  return `${base} + ${bonusMeses} ${bonusMeses === 1 ? 'mês grátis' : 'meses grátis'}${cupomCodigo ? ` (cupom ${cupomCodigo})` : ''}`;
+}
+
+/**
+ * Cupom de meses gratis pendente depois de assinar. PURA.
+ * - cupom novo de meses gratis (so chega aqui no anual) -> ele;
+ * - anual sem cupom novo -> mantem o que ja estava;
+ * - mensal -> nenhum (o cupom anterior, se havia, e devolvido).
+ * @returns {{ cupomPendente: string|null, bonusPendenteMeses: number, descartado: string|null }}
+ */
+function bonusAoAssinar({ ciclo, bonusMeses = 0, cupomCodigo = null, atual = {} }) {
+  const anterior = atual.cupomPendente || null;
+  if (bonusMeses > 0 && ciclo === 'ANUAL') {
+    return { cupomPendente: cupomCodigo, bonusPendenteMeses: bonusMeses, descartado: anterior && anterior !== cupomCodigo ? anterior : null };
+  }
+  if (ciclo === 'ANUAL') return { cupomPendente: anterior, bonusPendenteMeses: anterior ? Number(atual.bonusPendenteMeses || 0) : 0, descartado: null };
+  return { cupomPendente: null, bonusPendenteMeses: 0, descartado: anterior };
 }
 
 /** Cria (idempotente por competencia) a fatura local. So no modo manual. */
@@ -145,9 +163,9 @@ async function marcarFaturaPaga(faturaId, agora = new Date(), { formaPagamento }
  * ou dia da contratacao) e, nas renovacoes, o dia do ciclo no Asaas; pagar
  * antes ou depois nao muda o periodo.
  */
-function periodoDaFatura(vencimento, ciclo = 'MENSAL') {
+function periodoDaFatura(vencimento, ciclo = 'MENSAL', bonusMeses = 0) {
   const inicio = new Date(vencimento);
-  return { inicio, fim: somarMeses(inicio, ciclo === 'ANUAL' ? 12 : 1) };
+  return { inicio, fim: somarMeses(inicio, (ciclo === 'ANUAL' ? 12 : 1) + Math.max(0, Number(bonusMeses) || 0)) };
 }
 
 /** Recalcula Cliente.periodoPagoAte (maior fim entre as faturas pagas). */
@@ -158,18 +176,92 @@ async function atualizarPeriodoPagoAte(clienteId) {
   return periodoPagoAte;
 }
 
-/** Grava o periodo da fatura que acabou de ser paga. Idempotente. */
+/**
+ * Grava o periodo da fatura que acabou de ser paga. Idempotente.
+ * Cupom de meses gratis pendente (so anual) entra aqui: a fatura passa a
+ * cobrir 12 + N meses e a proxima cobranca do Asaas anda N meses.
+ */
 async function registrarPeriodoPago(faturaId) {
   const f = await prisma.faturaAssinatura.findUnique({
     where: { id: faturaId },
-    select: { id: true, clienteId: true, status: true, vencimento: true, periodoInicio: true, cliente: { select: { cicloAssinatura: true } } },
+    select: {
+      id: true, clienteId: true, status: true, vencimento: true, periodoInicio: true,
+      cliente: { select: { cicloAssinatura: true, cupomPendente: true, bonusPendenteMeses: true } },
+    },
   });
   if (!f || f.status !== 'PAGA') return null;
-  if (!f.periodoInicio) {
-    const { inicio, fim } = periodoDaFatura(f.vencimento, f.cliente?.cicloAssinatura);
-    await prisma.faturaAssinatura.update({ where: { id: f.id }, data: { periodoInicio: inicio, periodoFim: fim } });
+  let bonusMeses = 0;
+  // Tela e webhook podem chegar juntos: so quem marca o inicio do periodo
+  // (updateMany com periodoInicio null) calcula o fim e pega o bonus.
+  const marcou = f.periodoInicio ? { count: 0 } : await prisma.faturaAssinatura.updateMany({
+    where: { id: f.id, periodoInicio: null }, data: { periodoInicio: new Date(f.vencimento) },
+  });
+  if (marcou.count === 1) {
+    const ciclo = f.cliente?.cicloAssinatura;
+    // Pega o bonus do cliente (updateMany): nunca soma 2 vezes.
+    if (ciclo === 'ANUAL' && f.cliente?.bonusPendenteMeses > 0) {
+      const pegou = await prisma.cliente.updateMany({
+        where: { id: f.clienteId, bonusPendenteMeses: f.cliente.bonusPendenteMeses },
+        data: { cupomPendente: null, bonusPendenteMeses: 0 },
+      });
+      if (pegou.count === 1) bonusMeses = f.cliente.bonusPendenteMeses;
+    }
+    const { inicio, fim } = periodoDaFatura(f.vencimento, ciclo, bonusMeses);
+    await prisma.faturaAssinatura.update({
+      where: { id: f.id },
+      data: { periodoInicio: inicio, periodoFim: fim, ...(bonusMeses ? { bonusMeses, cupomCodigo: f.cliente.cupomPendente } : {}) },
+    });
   }
-  return atualizarPeriodoPagoAte(f.clienteId);
+  const periodoPagoAte = await atualizarPeriodoPagoAte(f.clienteId);
+  if (bonusMeses) {
+    await aplicarBonusNoAsaas(f.id).catch((e) => console.error('[assinatura/bonus] asaas', f.id, e?.status, e?.message));
+  }
+  return periodoPagoAte;
+}
+
+/**
+ * Empurra a proxima cobranca pro fim do periodo com o bonus (renovacao em
+ * D0 + 12 + N meses). Muda a data da assinatura e, se o Asaas ja gerou a
+ * cobranca seguinte, a data dela. Sem assinatura no Asaas (modo manual),
+ * muda proximaCobrancaEm. Marca bonusAplicadoEm; a rotina diaria repete se
+ * falhar.
+ */
+async function aplicarBonusNoAsaas(faturaId, agora = new Date()) {
+  const f = await prisma.faturaAssinatura.findUnique({
+    where: { id: faturaId },
+    select: { id: true, clienteId: true, periodoFim: true, bonusMeses: true, bonusAplicadoEm: true, cobrancaExternaId: true, cliente: { select: { asaasAssinaturaId: true } } },
+  });
+  if (!f || !f.bonusMeses || f.bonusAplicadoEm || !f.periodoFim) return false;
+  const assinaturaId = f.cliente?.asaasAssinaturaId;
+  if (assinaturaId && asaas.ativo()) {
+    await asaas.atualizarProximoVencimento(assinaturaId, f.periodoFim);
+    const alvo = asaas.dataIso(f.periodoFim);
+    const cobrancas = await asaas.cobrancasDaAssinatura(assinaturaId);
+    for (const c of cobrancas) {
+      if (c.id === f.cobrancaExternaId || !['PENDING', 'OVERDUE'].includes(c.status) || String(c.dueDate) >= alvo) continue;
+      await asaas.atualizarVencimentoCobranca(c.id, f.periodoFim);
+    }
+  } else {
+    await prisma.cliente.update({ where: { id: f.clienteId }, data: { proximaCobrancaEm: f.periodoFim } });
+  }
+  await prisma.faturaAssinatura.update({ where: { id: f.id }, data: { bonusAplicadoEm: agora } });
+  return true;
+}
+
+/** Rotina: repete o bonus que nao chegou ao Asaas. */
+async function aplicarBonusPendentes(agora = new Date()) {
+  const pendentes = await prisma.faturaAssinatura.findMany({
+    where: { status: 'PAGA', bonusMeses: { gt: 0 }, bonusAplicadoEm: null }, select: { id: true }, take: 50,
+  });
+  let aplicados = 0;
+  for (const p of pendentes) {
+    const ok = await aplicarBonusNoAsaas(p.id, agora).catch((e) => {
+      console.error('[assinatura/bonus] pendente', p.id, e?.status, e?.message);
+      return false;
+    });
+    if (ok) aplicados += 1;
+  }
+  return aplicados;
 }
 
 /**
@@ -179,23 +271,26 @@ async function registrarPeriodoPago(faturaId) {
  * @param {{ ciclo?: 'MENSAL'|'ANUAL', formaPagamento?: string, cpfCnpj?: string, agora?: Date }} [op]
  * @returns {Promise<{ cliente: object, fatura: object|null, linkPagamento: string|null, modo: 'AUTOMATICO'|'MANUAL' }>}
  */
-async function assinarPlano(clienteId, plano, { ciclo = 'MENSAL', formaPagamento = 'UNDEFINED', cpfCnpj, mensalidade, carenciaMeses = 0, agora = new Date() } = {}) {
+async function assinarPlano(clienteId, plano, { ciclo = 'MENSAL', formaPagamento = 'UNDEFINED', cpfCnpj, mensalidade, bonusMeses = 0, cupomCodigo = null, agora = new Date() } = {}) {
   const atual = await prisma.cliente.findUnique({
     where: { id: clienteId },
     select: {
       id: true, nome: true, email: true, telefone: true, cpfCnpj: true, plano: true, mensalidade: true,
       statusAssinatura: true, trialAte: true, asaasCustomerId: true, asaasAssinaturaId: true, cicloAssinatura: true,
+      cupomPendente: true, bonusPendenteMeses: true,
     },
   });
   if (!atual) throw Object.assign(new Error('Cliente nao encontrado.'), { code: 'P2025' });
+  // Meses gratis nao adiam a cobranca: viram acesso no fim do ano pago, depois
+  // que o 1o pagamento cair (registrarPeriodoPago).
+  const bonus = bonusAoAssinar({ ciclo, bonusMeses, cupomCodigo, atual });
+  const descricao = descricaoAssinatura(plano, ciclo, { bonusMeses: bonus.bonusPendenteMeses, cupomCodigo: bonus.cupomPendente });
 
   // D0 (comeco do periodo pago) = fim do teste, ou hoje se o teste ja acabou.
   // Assinou no teste: a primeira cobranca so vence quando o teste acaba (os
   // dias gratis que sobram continuam valendo). Fora do teste: vence hoje.
   const fimTeste = atual.statusAssinatura === 'TRIAL' && atual.trialAte && new Date(atual.trialAte) > agora ? new Date(atual.trialAte) : null;
-  // Cupom de meses gratis empurra a primeira cobranca.
-  const vencimentoBase = fimTeste || new Date(agora);
-  const vencimento = carenciaMeses > 0 ? somarMeses(vencimentoBase, carenciaMeses) : vencimentoBase;
+  const vencimento = fimTeste || new Date(agora);
   // Mensalidade negociada (cupom de %): passa a valer ja nesta assinatura.
   if (mensalidade !== undefined) {
     await prisma.cliente.update({ where: { id: clienteId }, data: { mensalidade } });
@@ -219,11 +314,11 @@ async function assinarPlano(clienteId, plano, { ciclo = 'MENSAL', formaPagamento
 
     let assinaturaId = atual.asaasAssinaturaId;
     if (assinaturaId) {
-      await asaas.atualizarAssinatura(assinaturaId, { valor, ciclo, forma: formaPagamento, descricao: descricaoAssinatura(plano, ciclo) });
+      await asaas.atualizarAssinatura(assinaturaId, { valor, ciclo, forma: formaPagamento, descricao });
     } else {
       assinaturaId = await asaas.criarAssinatura({
         customerId, valor, ciclo, forma: formaPagamento, primeiroVencimento: vencimento,
-        descricao: descricaoAssinatura(plano, ciclo), referencia: atual.id,
+        descricao, referencia: atual.id,
       });
     }
 
@@ -234,6 +329,7 @@ async function assinarPlano(clienteId, plano, { ciclo = 'MENSAL', formaPagamento
         asaasCustomerId: customerId, asaasAssinaturaId: assinaturaId,
         statusAssinatura,
         proximaCobrancaEm: null, canceladoEm: null, motivoCancelamento: null,
+        cupomPendente: bonus.cupomPendente, bonusPendenteMeses: bonus.bonusPendenteMeses,
       },
       select: { id: true, plano: true, cicloAssinatura: true, statusAssinatura: true },
     });
@@ -246,6 +342,7 @@ async function assinarPlano(clienteId, plano, { ciclo = 'MENSAL', formaPagamento
     return {
       cliente, fatura: null, faturaId: local && !local.ignorada ? local.id : null, linkPagamento: aberta?.invoiceUrl || null, modo: 'AUTOMATICO',
       primeiraCobranca: aberta ? { valor: Number(aberta.value), vencimento: new Date(`${aberta.dueDate}T12:00:00-03:00`) } : { valor, vencimento },
+      cupomDescartado: bonus.descartado,
     };
   }
 
@@ -255,11 +352,12 @@ async function assinarPlano(clienteId, plano, { ciclo = 'MENSAL', formaPagamento
     data: {
       plano, cicloAssinatura: ciclo, formaPagamento, cpfCnpj: documento || undefined,
       statusAssinatura, proximaCobrancaEm: vencimento, canceladoEm: null, motivoCancelamento: null,
+      cupomPendente: bonus.cupomPendente, bonusPendenteMeses: bonus.bonusPendenteMeses,
     },
     select: { id: true, plano: true, mensalidade: true, cicloAssinatura: true, statusAssinatura: true },
   });
   const fatura = await gerarFatura(cliente, vencimento);
-  return { cliente, fatura, linkPagamento: null, modo: 'MANUAL', primeiraCobranca: { valor: fatura.valor, vencimento: fatura.vencimento } };
+  return { cliente, fatura, linkPagamento: null, modo: 'MANUAL', primeiraCobranca: { valor: fatura.valor, vencimento: fatura.vencimento }, cupomDescartado: bonus.descartado };
 }
 
 /** Status depois de assinar. PURA. */
@@ -269,8 +367,13 @@ function statusAoAssinar(statusAtual) {
 
 /** Cancela a assinatura. A conta fica so pra consulta; nada e apagado. */
 async function cancelarAssinatura(clienteId, { motivo = null, agora = new Date() } = {}) {
-  const c = await prisma.cliente.findUnique({ where: { id: clienteId }, select: { asaasAssinaturaId: true, statusAssinatura: true, trialAte: true } });
+  const c = await prisma.cliente.findUnique({ where: { id: clienteId }, select: { asaasAssinaturaId: true, statusAssinatura: true, trialAte: true, cupomPendente: true } });
   if (!c) throw Object.assign(new Error('Cliente nao encontrado.'), { code: 'P2025' });
+  // Cupom de meses gratis que ainda nao virou acesso: volta pra conta poder usar.
+  if (c.cupomPendente) {
+    await require('../admin/planos').liberarCupom(c.cupomPendente, clienteId).catch((e) => console.error('[assinatura/cancelar] cupom', e?.message));
+    await prisma.cliente.update({ where: { id: clienteId }, data: { cupomPendente: null, bonusPendenteMeses: 0 } });
+  }
   if (c.asaasAssinaturaId && asaas.ativo()) {
     await asaas.cancelarAssinatura(c.asaasAssinaturaId).catch((e) => {
       if (e.status !== 404) throw e;
@@ -497,7 +600,7 @@ async function rodarRegua(agora = new Date()) {
 
 /** Rotina diaria. Devolve um resumo pra log. */
 async function processarAssinaturas(agora = new Date()) {
-  const resumo = { faturasGeradas: 0, faturasVencidas: 0, statusAlterados: 0, avisosTrial: 0, avisosRegua: 0, descontosEncerrados: 0 };
+  const resumo = { faturasGeradas: 0, faturasVencidas: 0, statusAlterados: 0, avisosTrial: 0, avisosRegua: 0, descontosEncerrados: 0, bonusAplicados: 0 };
 
   // 1. Faturas a gerar (so modo manual: no automatico quem gera e o Asaas).
   const limite = new Date(agora.getTime() + DIAS_ANTES_PARA_FATURAR * DIA_MS);
@@ -526,6 +629,8 @@ async function processarAssinaturas(agora = new Date()) {
 
   // 3b. Cupom com prazo que acabou.
   resumo.descontosEncerrados = await reverterDescontosVencidos(agora);
+  // 3c. Mes gratis do cupom anual que nao chegou ao Asaas.
+  resumo.bonusAplicados = await aplicarBonusPendentes(agora);
 
   // 4a. Regua de cobranca.
   resumo.avisosRegua = await rodarRegua(agora);
@@ -592,6 +697,10 @@ module.exports = {
   escolherFatura,
   periodoDaFatura,
   registrarPeriodoPago,
+  aplicarBonusNoAsaas,
+  aplicarBonusPendentes,
+  bonusAoAssinar,
+  descricaoAssinatura,
   atualizarPeriodoPagoAte,
   textoRegua,
   rodarRegua,

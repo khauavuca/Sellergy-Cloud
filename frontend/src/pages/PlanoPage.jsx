@@ -235,6 +235,12 @@ export default function PlanoPage() {
         <LinhaInfo rotulo="Período" valor={CICLO[a.ciclo] || '—'} />
         {a.status === 'TRIAL' && <LinhaInfo rotulo="Teste até" valor={dataCurta(a.trialAte)} />}
         {a.periodoPagoAte && <LinhaInfo rotulo="Pago até" valor={dataCurta(a.periodoPagoAte)} />}
+        {a.bonusPendente && (
+          <LinhaInfo
+            rotulo="Cupom"
+            valor={`${a.bonusPendente.cupom}: ${a.bonusPendente.meses} ${a.bonusPendente.meses === 1 ? 'mês grátis' : 'meses grátis'} depois do 1º pagamento`}
+          />
+        )}
         {a.canceladoEm && <LinhaInfo rotulo="Cancelada em" valor={dataCurta(a.canceladoEm)} />}
         {proxima && <LinhaInfo rotulo={['TRIAL', 'AGUARDANDO_PAGAMENTO'].includes(a.status) ? 'Primeira cobrança' : 'Próxima cobrança'} valor={dataCurta(proxima.vencimento)} />}
         {proxima
@@ -415,6 +421,11 @@ export default function PlanoPage() {
                         <td className={`${td} tabular-nums whitespace-nowrap`}>{dataCurta(f.vencimento)}</td>
                         <td className={`${td} tabular-nums whitespace-nowrap text-[var(--text-secondary)]`}>
                           {f.periodoInicio && f.periodoFim ? `${dataCurta(f.periodoInicio)} a ${dataCurta(f.periodoFim)}` : '—'}
+                          {f.bonusMeses > 0 && (
+                            <span className="block text-xs text-[var(--text-muted)]">
+                              inclui {f.bonusMeses} {f.bonusMeses === 1 ? 'mês grátis' : 'meses grátis'}{f.cupomCodigo ? ` (cupom ${f.cupomCodigo})` : ''}
+                            </span>
+                          )}
                         </td>
                         <td className={`${td} tabular-nums text-right whitespace-nowrap`}>{brl(f.valor)}</td>
                         <td className={`${td} whitespace-nowrap`}>

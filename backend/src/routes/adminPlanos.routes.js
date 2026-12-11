@@ -41,7 +41,8 @@ roteador.get('/', requerPapelAdmin('clientes.ver'), async (req, res) => {
 
 roteador.get('/cupons', requerPapelAdmin('clientes.ver'), async (req, res) => {
   try {
-    res.json({ cupons: await planosAdmin.lerCupons() });
+    // ciclos: cupons antigos nao tinham o campo (meses gratis = so anual).
+    res.json({ cupons: (await planosAdmin.lerCupons()).map((c) => ({ ...c, ciclos: planosAdmin.ciclosDoCupom(c) })) });
   } catch (e) {
     console.error('[admin/planos/cupons]', e);
     res.status(500).json({ erro: 'Erro ao carregar os cupons.' });

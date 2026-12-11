@@ -36,7 +36,8 @@ function marco(c) {
   if (c.statusAssinatura === 'CANCELADA') return { rotulo: 'Cancelada em', valor: dataCurta(c.canceladoEm) };
   if (c.statusAssinatura === 'AGUARDANDO_PAGAMENTO') {
     const primeira = (c.faturasAssinatura || [])[0];
-    return { rotulo: '1ª cobrança', valor: primeira ? dataCurta(primeira.vencimento) : '—', extra: primeira ? brl(primeira.valor) : null };
+    const bonus = c.bonusPendenteMeses > 0 ? ` + ${c.bonusPendenteMeses} ${c.bonusPendenteMeses === 1 ? 'mês grátis' : 'meses grátis'}` : '';
+    return { rotulo: '1ª cobrança', valor: primeira ? dataCurta(primeira.vencimento) : '—', extra: primeira ? `${brl(primeira.valor)}${bonus}` : null };
   }
   if (c.periodoPagoAte) return { rotulo: 'Pago até', valor: dataCurta(c.periodoPagoAte) };
   return { rotulo: 'Próxima cobrança', valor: dataCurta(c.proximaCobrancaEm) };
@@ -165,6 +166,8 @@ function PainelCliente({ cliente, planos, onFechar, onMudou }) {
                       <p className="text-xs text-[var(--text-muted)]">
                         Vence {dataCurta(f.vencimento)}{f.pagaEm ? ` · paga em ${dataCurta(f.pagaEm)}` : ''}
                         {f.periodoInicio && f.periodoFim ? ` · cobre ${dataCurta(f.periodoInicio)} a ${dataCurta(f.periodoFim)}` : ''}
+                        {f.bonusMeses > 0 ? ` · inclui ${f.bonusMeses} ${f.bonusMeses === 1 ? 'mês grátis' : 'meses grátis'}${f.cupomCodigo ? ` (cupom ${f.cupomCodigo})` : ''}` : ''}
+                        {f.bonusMeses > 0 && !f.bonusAplicadoEm ? ' · renovação ainda não ajustada no Asaas (tenta de novo na rotina)' : ''}
                         {f.formaPagamento ? ` · ${FORMA_PAGAMENTO[f.formaPagamento] || f.formaPagamento}` : ''}
                       </p>
                     </div>

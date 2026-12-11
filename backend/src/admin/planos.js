@@ -14,6 +14,9 @@
 // no Asaas guarda o proprio valor: mudar la e outro passo (nao automatico).
 //
 // Cupons: sem modelo proprio no banco, ficam em ConfigPlataforma 'cupons'.
+// `ciclos` diz em que cobranca o cupom vale (MENSAL, ANUAL). Meses gratis
+// vale SO no anual: a pessoa paga o ano cheio e ganha os meses de acesso no
+// fim (ver assinatura/cobranca.js, registrarPeriodoPago).
 // Aqui so cadastra/lista/desliga. Pra aplicar no POST /conta/assinar (outra
 // frente), ver validarCupomParaAssinatura() abaixo.
 // =====================================================================
@@ -117,6 +120,14 @@ async function restaurarPadrao(codigo, usuarioNome) {
 // ---------- Cupons ----------
 
 const CODIGO_CUPOM = /^[A-Z0-9]{3,20}$/;
+const CICLOS = ['MENSAL', 'ANUAL'];
+
+/** Em que ciclos o cupom vale. Meses gratis: sempre so o anual. */
+function ciclosDoCupom(c) {
+  if (c?.tipo === 'MESES_GRATIS') return ['ANUAL'];
+  const lista = Array.isArray(c?.ciclos) ? c.ciclos.filter((x) => CICLOS.includes(x)) : [];
+  return lista.length ? lista : [...CICLOS];
+}
 
 function validarCupom(corpo, existentes = []) {
   const campos = [];
@@ -127,7 +138,10 @@ function validarCupom(corpo, existentes = []) {
   const limiteUsos = corpo?.limiteUsos === null || corpo?.limiteUsos === undefined || corpo?.limiteUsos === '' ? null : Number(corpo.limiteUsos);
   const validoAte = corpo?.validoAte ? new Date(`${corpo.validoAte}T23:59:59`) : null;
   const descricao = typeof corpo?.descricao === 'string' ? corpo.descricao.trim().slice(0, 120) : '';
+  const ciclosPedidos = corpo?.ciclos === undefined || corpo?.ciclos === null ? (tipo === 'MESES_GRATIS' ? ['ANUAL'] : [...CICLOS]) : corpo.ciclos;
   if (!CODIGO_CUPOM.test(codigo)) campos.push('codigo');
+  if (!Array.isArray(ciclosPedidos) || !ciclosPedidos.length || ciclosPedidos.some((x) => !CICLOS.includes(x))) campos.push('ciclos');
+  else if (tipo === 'MESES_GRATIS' && ciclosPedidos.includes('MENSAL')) campos.push('ciclos');
   else if (existentes.some((c) => c.codigo === codigo)) campos.push('codigo');
   if (!['PERCENTUAL', 'MESES_GRATIS'].includes(tipo)) campos.push('tipo');
   // Ate 90%: mensalidade zerada seria lida como "sem desconto" e o Asaas
@@ -139,12 +153,18 @@ function validarCupom(corpo, existentes = []) {
   if (validoAte && (Number.isNaN(validoAte.getTime()) || validoAte < new Date())) campos.push('validoAte');
   if (campos.length) {
     const repetido = campos.includes('codigo') && existentes.some((c) => c.codigo === codigo);
-    return { erro: repetido ? 'Já existe um cupom com esse código.' : 'Confira os campos do cupom.', campos };
+    const soCiclo = campos.length === 1 && campos[0] === 'ciclos';
+    const erro = repetido ? 'Já existe um cupom com esse código.'
+      : soCiclo && tipo === 'MESES_GRATIS' ? 'Cupom de meses grátis vale só no plano anual.'
+        : soCiclo ? 'Escolha em qual cobrança o cupom vale: mensal, anual ou as duas.'
+          : 'Confira os campos do cupom.';
+    return { erro, campos };
   }
   return {
     cupom: {
       codigo, tipo, valor, descricao: descricao || null,
       duracaoMeses: tipo === 'MESES_GRATIS' ? null : duracaoMeses,
+      ciclos: tipo === 'MESES_GRATIS' ? ['ANUAL'] : CICLOS.filter((x) => ciclosPedidos.includes(x)),
       limiteUsos, validoAte: validoAte ? validoAte.toISOString() : null,
       usos: 0, usadoPor: [], ativo: true,
     },
@@ -170,7 +190,7 @@ const MENSALIDADE_MINIMA = 5;
  * cupom uma vez so (usadoPor), pra ninguem reassinar pra ganhar de novo.
  */
 function validarCupomParaAssinatura(cupons, codigo, opcoes = {}) {
-  const { agora = new Date(), clienteId = null } = opcoes instanceof Date ? { agora: opcoes } : opcoes;
+  const { agora = new Date(), clienteId = null, ciclo = null } = opcoes instanceof Date ? { agora: opcoes } : opcoes;
   const cod = typeof codigo === 'string' ? codigo.trim().toUpperCase() : '';
   if (!CODIGO_CUPOM.test(cod)) return { ok: false, erro: 'Cupom inválido.' };
   const c = cupons.find((x) => x.codigo === cod);
@@ -178,6 +198,9 @@ function validarCupomParaAssinatura(cupons, codigo, opcoes = {}) {
   if (c.validoAte && new Date(c.validoAte) < agora) return { ok: false, erro: 'Esse cupom venceu.' };
   if (c.limiteUsos && (c.usos || 0) >= c.limiteUsos) return { ok: false, erro: 'Esse cupom já foi usado o máximo de vezes.' };
   if (clienteId && Array.isArray(c.usadoPor) && c.usadoPor.includes(clienteId)) return { ok: false, erro: 'Esse cupom já foi usado nesta conta.' };
+  if (ciclo && !ciclosDoCupom(c).includes(ciclo)) {
+    return { ok: false, codigo: ciclo === 'MENSAL' ? 'CUPOM_SO_ANUAL' : 'CUPOM_SO_MENSAL', erro: ciclo === 'MENSAL' ? 'Esse cupom vale só para o plano anual.' : 'Esse cupom vale só para o plano mensal.' };
+  }
   return { ok: true, cupom: c };
 }
 
@@ -205,9 +228,9 @@ async function alterarCupons(fn) {
 }
 
 /** Reserva 1 uso do cupom pra conta (antes de falar com o Asaas). */
-function reservarCupom(codigo, clienteId) {
+function reservarCupom(codigo, clienteId, { ciclo = null } = {}) {
   return alterarCupons((lista) => {
-    const v = validarCupomParaAssinatura(lista, codigo, { clienteId });
+    const v = validarCupomParaAssinatura(lista, codigo, { clienteId, ciclo });
     if (!v.ok) return { resultado: v };
     const novo = { ...v.cupom, usos: (v.cupom.usos || 0) + 1, usadoPor: [...(v.cupom.usadoPor || []), clienteId] };
     return { lista: lista.map((c) => (c.codigo === novo.codigo ? novo : c)), resultado: { ok: true, cupom: novo } };
@@ -225,7 +248,7 @@ function liberarCupom(codigo, clienteId) {
 
 /** O que o cliente pode ver do cupom (sem contador nem quem usou). */
 function cupomPublico(c) {
-  return { codigo: c.codigo, tipo: c.tipo, valor: c.valor, duracaoMeses: c.duracaoMeses || null, descricao: c.descricao || null };
+  return { codigo: c.codigo, tipo: c.tipo, valor: c.valor, duracaoMeses: c.duracaoMeses || null, descricao: c.descricao || null, ciclos: ciclosDoCupom(c) };
 }
 
 module.exports = {
@@ -238,6 +261,7 @@ module.exports = {
   lerCupons,
   gravarCupons,
   validarCupomParaAssinatura,
+  ciclosDoCupom,
   mensalidadeComCupom,
   alterarCupons,
   reservarCupom,

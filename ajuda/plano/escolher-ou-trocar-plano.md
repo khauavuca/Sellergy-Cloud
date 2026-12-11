@@ -64,6 +64,12 @@ O Sellergy não calcula valor proporcional. O plano novo vale na hora, e o valor
 
 </Pergunta>
 
+<Pergunta titulo="Tenho um cupom de mês grátis. Como uso?">
+
+Na hora de escolher o plano, marque **Anual** e aplique o cupom: cupom de meses grátis vale só no plano anual. Você paga o ano normalmente e, quando o primeiro pagamento for confirmado, os meses grátis entram no fim. Com 1 mês grátis, o ano pago vale 13 meses e a renovação só vem depois deles. Em **Meu plano**, veja até quando está pago em **Pago até**.
+
+</Pergunta>
+
 ## Leia também
 
 - [Pagar a mensalidade e ver as faturas](./pagar-mensalidade)

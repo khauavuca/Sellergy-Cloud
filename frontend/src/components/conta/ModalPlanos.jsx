@@ -101,6 +101,7 @@ export default function ModalPlanos({ isOpen, onClose, assinatura, onAssinado })
     if (!/^[A-Z0-9]{3,20}$/.test(cod)) { setErroCupom('Use de 3 a 20 letras ou números.'); return; }
     setConferindoCupom(true);
     try {
+      // Sem ciclo: o cupom do anual aparece com o aviso e o botao de mudar.
       const r = await api.post('/conta/cupom', { cupom: cod });
       setCupom(r.data);
     } catch (e) {
@@ -111,8 +112,10 @@ export default function ModalPlanos({ isOpen, onClose, assinatura, onAssinado })
     }
   };
 
+  // Cupom que nao vale no ciclo escolhido (meses gratis: so anual).
+  const cupomForaDoCiclo = Boolean(cupom?.ciclos && !cupom.ciclos.includes(anual ? 'ANUAL' : 'MENSAL'));
   const textoCupom = (c) => (c.tipo === 'MESES_GRATIS'
-    ? `${c.valor} ${c.valor === 1 ? 'mês grátis' : 'meses grátis'}`
+    ? `${c.valor} ${c.valor === 1 ? 'mês grátis' : 'meses grátis'} no plano anual: paga 12, usa ${12 + c.valor}`
     : `${Number(c.valor).toLocaleString('pt-BR')}% de desconto${c.duracaoMeses ? ` por ${c.duracaoMeses} ${c.duracaoMeses === 1 ? 'mês' : 'meses'}` : ''}`);
 
   const assinar = async (codigo) => {
@@ -120,6 +123,10 @@ export default function ModalPlanos({ isOpen, onClose, assinatura, onAssinado })
     if (precisaDocumento && digitosDoc.length !== 11 && digitosDoc.length !== 14) {
       setErroCpf('Informe o CPF (11 dígitos) ou o CNPJ (14 dígitos) de quem vai pagar.');
       document.getElementById('cpf-cnpj-assinatura')?.focus();
+      return;
+    }
+    if (cupomForaDoCiclo) {
+      document.getElementById('cupom-fora-do-ciclo')?.scrollIntoView({ block: 'center', behavior: 'smooth' });
       return;
     }
     if (!aceite) {
@@ -173,6 +180,12 @@ export default function ModalPlanos({ isOpen, onClose, assinatura, onAssinado })
                 </p>
               )}
               {resultado.assinouNoTeste && <p>Os dias grátis que faltam continuam valendo: a primeira cobrança só vence quando o teste acabar.</p>}
+              {resultado.bonusPendente && (
+                <p>
+                  Cupom {resultado.bonusPendente.cupom}: {resultado.bonusPendente.meses === 1 ? 'o mês grátis entra' : `os ${resultado.bonusPendente.meses} meses grátis entram`} quando
+                  o primeiro pagamento for confirmado. O ano pago passa a valer {12 + resultado.bonusPendente.meses} meses e a renovação anda junto.
+                </p>
+              )}
             </div>
           </div>
 
@@ -261,7 +274,16 @@ export default function ModalPlanos({ isOpen, onClose, assinatura, onAssinado })
               <span className="text-[var(--success-text)]"><strong>{cupom.codigo}</strong>: {textoCupom(cupom)}</span>
               <button type="button" onClick={() => { setCupom(null); setCodigoCupom(''); }} className="text-xs font-semibold text-[var(--text-secondary)] hover:underline">Remover</button>
             </div>
-          ) : (
+          ) : null}
+          {cupom && cupomForaDoCiclo ? (
+            <p id="cupom-fora-do-ciclo" role="alert" className="mt-2 text-sm text-[var(--warning-text)]">
+              {anual ? 'Esse cupom vale só no plano mensal.' : 'Esse cupom vale só no plano anual.'}{' '}
+              <button type="button" onClick={() => setAnual(!anual)} className="font-semibold underline">
+                {anual ? 'Mudar para mensal' : 'Mudar para anual'}
+              </button>
+            </p>
+          ) : null}
+          {!cupom && (
             <div className="flex items-end gap-2">
               <div className="flex-1">
                 <Input

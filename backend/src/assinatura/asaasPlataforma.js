@@ -145,6 +145,16 @@ async function atualizarAssinatura(assinaturaId, { valor, ciclo, forma, descrica
   await chamar(`/subscriptions/${assinaturaId}`, { metodo: 'POST', corpo });
 }
 
+/** Data da proxima cobranca da assinatura (ex.: mes gratis do cupom anual). */
+async function atualizarProximoVencimento(assinaturaId, data) {
+  await chamar(`/subscriptions/${assinaturaId}`, { metodo: 'POST', corpo: { nextDueDate: dataIso(data) } });
+}
+
+/** Muda o vencimento de uma cobranca ainda nao paga. */
+async function atualizarVencimentoCobranca(pagamentoId, data) {
+  await chamar(`/payments/${pagamentoId}`, { metodo: 'POST', corpo: { dueDate: dataIso(data) } });
+}
+
 async function cancelarAssinatura(assinaturaId) {
   await chamar(`/subscriptions/${assinaturaId}`, { metodo: 'DELETE' });
 }
@@ -181,6 +191,8 @@ module.exports = {
   atualizarCustomer,
   criarAssinatura,
   atualizarAssinatura,
+  atualizarProximoVencimento,
+  atualizarVencimentoCobranca,
   cancelarAssinatura,
   cobrancasDaAssinatura,
   obterCobranca,

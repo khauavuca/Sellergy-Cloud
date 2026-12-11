@@ -172,3 +172,22 @@ test('auditoria nao grava segredo', () => {
   assert.equal(limparDetalhes(null), null);
   assert.equal(limparDetalhes({ grande: 'x'.repeat(5000) }).cortado, true);
 });
+
+test('cupons: em que ciclo valem (meses gratis so no anual)', () => {
+  const { ciclosDoCupom, cupomPublico } = require('./planos');
+  const gratis = validarCupom({ codigo: 'ANUAL1', tipo: 'MESES_GRATIS', valor: 1 });
+  assert.deepEqual(gratis.cupom.ciclos, ['ANUAL']);
+  assert.match(validarCupom({ codigo: 'ANUAL2', tipo: 'MESES_GRATIS', valor: 1, ciclos: ['MENSAL', 'ANUAL'] }).erro, /só no plano anual/);
+  assert.deepEqual(validarCupom({ codigo: 'PCT10', tipo: 'PERCENTUAL', valor: 10 }).cupom.ciclos, ['MENSAL', 'ANUAL']);
+  assert.deepEqual(validarCupom({ codigo: 'PCT11', tipo: 'PERCENTUAL', valor: 10, ciclos: ['MENSAL'] }).cupom.ciclos, ['MENSAL']);
+  assert.ok(validarCupom({ codigo: 'PCT12', tipo: 'PERCENTUAL', valor: 10, ciclos: [] }).campos.includes('ciclos'));
+  // cupom antigo de meses gratis (sem o campo) tambem e so anual
+  const antigo = { ...gratis.cupom, ciclos: undefined };
+  assert.deepEqual(ciclosDoCupom(antigo), ['ANUAL']);
+  const noMensal = validarCupomParaAssinatura([antigo], 'ANUAL1', { ciclo: 'MENSAL' });
+  assert.equal(noMensal.ok, false);
+  assert.equal(noMensal.codigo, 'CUPOM_SO_ANUAL');
+  assert.equal(validarCupomParaAssinatura([antigo], 'ANUAL1', { ciclo: 'ANUAL' }).ok, true);
+  assert.equal(validarCupomParaAssinatura([antigo], 'ANUAL1').ok, true);
+  assert.deepEqual(cupomPublico(antigo).ciclos, ['ANUAL']);
+});

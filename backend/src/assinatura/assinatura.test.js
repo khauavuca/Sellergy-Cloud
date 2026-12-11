@@ -140,3 +140,20 @@ test('aviso de pagamento confirmado traz ate quando esta pago e o recibo', () =>
   assert.match(t.mensagem, /https:\/\/asaas\/recibo/);
   assert.doesNotMatch(t.whatsapp, /recibo/); // WhatsApp curto
 });
+
+test('cupom de meses gratis: periodo com bonus e o que fica pendente', () => {
+  const { periodoDaFatura, bonusAoAssinar, descricaoAssinatura } = require('./cobranca');
+  const v = new Date('2026-12-25T15:00:00Z');
+  assert.equal(periodoDaFatura(v, 'ANUAL', 1).fim.toISOString().slice(0, 10), '2028-01-25');
+  assert.equal(periodoDaFatura(v, 'ANUAL', 0).fim.toISOString().slice(0, 10), '2027-12-25');
+  // novo cupom no anual
+  assert.deepEqual(bonusAoAssinar({ ciclo: 'ANUAL', bonusMeses: 1, cupomCodigo: 'ANUAL1', atual: {} }), { cupomPendente: 'ANUAL1', bonusPendenteMeses: 1, descartado: null });
+  // troca de plano no anual sem cupom novo: mantem
+  assert.deepEqual(bonusAoAssinar({ ciclo: 'ANUAL', atual: { cupomPendente: 'ANUAL1', bonusPendenteMeses: 1 } }), { cupomPendente: 'ANUAL1', bonusPendenteMeses: 1, descartado: null });
+  // trocou pro mensal antes de pagar: devolve o cupom
+  assert.deepEqual(bonusAoAssinar({ ciclo: 'MENSAL', atual: { cupomPendente: 'ANUAL1', bonusPendenteMeses: 1 } }), { cupomPendente: null, bonusPendenteMeses: 0, descartado: 'ANUAL1' });
+  // cupom novo no lugar do antigo: devolve o antigo
+  assert.equal(bonusAoAssinar({ ciclo: 'ANUAL', bonusMeses: 2, cupomCodigo: 'B2', atual: { cupomPendente: 'ANUAL1', bonusPendenteMeses: 1 } }).descartado, 'ANUAL1');
+  assert.match(descricaoAssinatura('PRO', 'ANUAL', { bonusMeses: 1, cupomCodigo: 'ANUAL1' }), /anual\) \+ 1 mês grátis \(cupom ANUAL1\)/);
+  assert.doesNotMatch(descricaoAssinatura('PRO', 'ANUAL'), /grátis/);
+});

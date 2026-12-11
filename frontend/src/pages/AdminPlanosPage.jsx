@@ -25,8 +25,18 @@ const NOME_RECURSO = {
 const textoLimite = (v) => (v === null || v === undefined ? 'ilimitado' : Number(v).toLocaleString('pt-BR'));
 const numero = (v) => Number(String(v).replace(',', '.'));
 
+const CICLOS_CUPOM = [
+  { value: 'AMBOS', label: 'Mensal e anual', ciclos: ['MENSAL', 'ANUAL'] },
+  { value: 'MENSAL', label: 'Só mensal', ciclos: ['MENSAL'] },
+  { value: 'ANUAL', label: 'Só anual', ciclos: ['ANUAL'] },
+];
+const valeParaDoCupom = (c) => {
+  const ciclos = c.ciclos || (c.tipo === 'MESES_GRATIS' ? ['ANUAL'] : ['MENSAL', 'ANUAL']);
+  return ciclos.length === 2 ? 'mensal e anual' : ciclos[0] === 'ANUAL' ? 'só anual' : 'só mensal';
+};
+
 function descontoDoCupom(c) {
-  if (c.tipo === 'MESES_GRATIS') return `${c.valor} ${c.valor === 1 ? 'mês grátis' : 'meses grátis'}`;
+  if (c.tipo === 'MESES_GRATIS') return `${c.valor} ${c.valor === 1 ? 'mês grátis' : 'meses grátis'} no fim do ano pago`;
   const v = `${Number(c.valor).toLocaleString('pt-BR')}%`;
   return c.duracaoMeses ? `${v} por ${c.duracaoMeses} ${c.duracaoMeses === 1 ? 'mês' : 'meses'}` : `${v} sempre`;
 }
@@ -186,7 +196,7 @@ function CardPlano({ plano, podeEditar, onSalvo }) {
 // ---------------------------------------------------------------------
 // Modal: criar cupom
 // ---------------------------------------------------------------------
-const CUPOM_VAZIO = { codigo: '', tipo: 'PERCENTUAL', valor: '', duracaoMeses: '', validoAte: '', limiteUsos: '', descricao: '' };
+const CUPOM_VAZIO = { codigo: '', tipo: 'PERCENTUAL', valor: '', duracaoMeses: '', validoAte: '', limiteUsos: '', descricao: '', valePara: 'AMBOS' };
 
 function ModalCupom({ isOpen, onClose, onCriado }) {
   const toast = useToast();
@@ -214,6 +224,8 @@ function ModalCupom({ isOpen, onClose, onCriado }) {
         validoAte: form.validoAte || null,
         limiteUsos: form.limiteUsos ? Number(form.limiteUsos) : null,
         descricao: form.descricao.trim() || undefined,
+        // Meses gratis: o servidor ja fixa so anual.
+        ciclos: form.tipo === 'MESES_GRATIS' ? ['ANUAL'] : CICLOS_CUPOM.find((o) => o.value === form.valePara).ciclos,
       };
       const r = await api.post('/admin/planos/cupons', corpo);
       toast.success(`Cupom ${r.data.codigo} criado.`);
@@ -242,6 +254,16 @@ function ModalCupom({ isOpen, onClose, onCriado }) {
           options={[{ value: 'PERCENTUAL', label: 'Porcentagem da mensalidade' }, { value: 'MESES_GRATIS', label: 'Meses grátis' }]}
           error={tem('tipo') ? 'Escolha o tipo' : undefined}
           onChange={(e) => setForm({ ...form, tipo: e.target.value })} />
+        {form.tipo === 'MESES_GRATIS' ? (
+          <p className="text-sm text-[var(--text-secondary)] bg-[var(--bg-subtle)] rounded-lg px-3 py-2">
+            Vale só no plano anual: a pessoa paga o ano cheio e os meses grátis entram no fim, depois do primeiro pagamento.
+          </p>
+        ) : (
+          <Select label="Vale para" aria-label="Em qual cobrança o cupom vale" placeholder="" value={form.valePara}
+            options={CICLOS_CUPOM.map(({ value, label }) => ({ value, label }))}
+            error={tem('ciclos') ? 'Escolha onde o cupom vale' : undefined}
+            onChange={(e) => setForm({ ...form, valePara: e.target.value })} />
+        )}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <Input label={form.tipo === 'PERCENTUAL' ? 'Desconto (%)' : 'Quantos meses grátis'} aria-label="Valor do desconto" inputMode="decimal"
             value={form.valor} error={tem('valor') ? (form.tipo === 'PERCENTUAL' ? 'De 1 a 90' : 'De 1 a 12') : undefined}
@@ -373,6 +395,7 @@ export default function AdminPlanosPage() {
                 <tr className="text-left text-xs uppercase tracking-wider text-[var(--text-muted)]">
                   <th scope="col" className="px-4 py-3 font-semibold">Código</th>
                   <th scope="col" className="px-4 py-3 font-semibold">Desconto</th>
+                  <th scope="col" className="px-4 py-3 font-semibold">Vale para</th>
                   <th scope="col" className="px-4 py-3 font-semibold text-right">Usos</th>
                   <th scope="col" className="px-4 py-3 font-semibold">Validade</th>
                   <th scope="col" className="px-4 py-3 font-semibold">Ligado</th>
@@ -386,6 +409,7 @@ export default function AdminPlanosPage() {
                       {c.descricao && <p className="text-xs text-[var(--text-muted)]">{c.descricao}</p>}
                     </td>
                     <td className="px-4 py-3">{descontoDoCupom(c)}</td>
+                    <td className="px-4 py-3">{valeParaDoCupom(c)}</td>
                     <td className="px-4 py-3 text-right tabular-nums">{c.usos || 0}{c.limiteUsos ? ` de ${c.limiteUsos}` : ''}</td>
                     <td className="px-4 py-3">{c.validoAte ? `até ${dataCurta(c.validoAte)}` : 'sem prazo'}</td>
                     <td className="px-4 py-3">

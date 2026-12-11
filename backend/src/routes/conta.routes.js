@@ -119,7 +119,7 @@ roteador.get('/resumo', async (req, res) => {
         nome: true, segmento: true, plano: true, statusAssinatura: true, trialAte: true,
         slugPublico: true, caixaAutomatico: true, configLembrete: true,
         cicloAssinatura: true, formaPagamento: true, canceladoEm: true, cpfCnpj: true, asaasAssinaturaId: true,
-        periodoPagoAte: true,
+        periodoPagoAte: true, cupomPendente: true, bonusPendenteMeses: true,
       },
     });
     if (!cliente) return res.status(404).json({ erro: 'Cliente nao encontrado.' });
@@ -142,6 +142,8 @@ roteador.get('/resumo', async (req, res) => {
         formaPagamento: cliente.formaPagamento,
         canceladoEm: cliente.canceladoEm,
         periodoPagoAte: cliente.periodoPagoAte,
+        // Cupom de meses gratis esperando o 1o pagamento (so anual).
+        bonusPendente: cliente.bonusPendenteMeses > 0 ? { cupom: cliente.cupomPendente, meses: cliente.bonusPendenteMeses } : null,
         temDocumento: Boolean(cliente.cpfCnpj),
         cobrancaAutomatica: asaasPlataforma.ativo(),
         assinaturaAutomaticaAtiva: Boolean(cliente.asaasAssinaturaId),
@@ -241,14 +243,16 @@ const limitadorCupom = rateLimit({
 });
 
 // Confere o cupom antes de assinar (so le; o uso so conta no /assinar).
-//   body: { cupom } -> { codigo, tipo, valor, duracaoMeses, descricao }
+//   body: { cupom, ciclo? } -> { codigo, tipo, valor, duracaoMeses, descricao, ciclos }
+//   Com ciclo, recusa o cupom que nao vale nele (meses gratis: so anual).
 roteador.post('/cupom', limitadorCupom, async (req, res) => {
   try {
     if (req.usuario.perfil !== 'CLIENT') return res.status(403).json({ erro: 'Só o dono da conta pode usar cupom.' });
     const cupom = req.body?.cupom;
     if (typeof cupom !== 'string' || cupom.length > 40) return res.status(422).json({ erro: 'Cupom inválido.', campos: ['cupom'] });
-    const v = validarCupomParaAssinatura(await lerCupons(), cupom, { clienteId: req.usuario.clienteId });
-    if (!v.ok) return res.status(422).json({ erro: v.erro, campos: ['cupom'] });
+    const ciclo = ['MENSAL', 'ANUAL'].includes(req.body?.ciclo) ? req.body.ciclo : null;
+    const v = validarCupomParaAssinatura(await lerCupons(), cupom, { clienteId: req.usuario.clienteId, ciclo });
+    if (!v.ok) return res.status(422).json({ erro: v.erro, codigo: v.codigo, campos: ['cupom'] });
     res.json(cupomPublico(v.cupom));
   } catch (e) {
     console.error('[conta/cupom]', e?.message);
@@ -281,10 +285,11 @@ roteador.post('/assinar', limitadorAssinatura, async (req, res) => {
     let cupomUsado = null;
     if (cupom !== undefined && cupom !== null && cupom !== '') {
       if (typeof cupom !== 'string' || cupom.length > 40) return res.status(422).json({ erro: 'Cupom inválido.', campos: ['cupom'] });
-      const v = await reservarCupom(cupom, req.usuario.clienteId);
-      if (!v.ok) return res.status(422).json({ erro: v.erro, campos: ['cupom'] });
+      const v = await reservarCupom(cupom, req.usuario.clienteId, { ciclo });
+      if (!v.ok) return res.status(422).json({ erro: v.erro, codigo: v.codigo, campos: ['cupom'] });
       cupomUsado = v.cupom;
-      if (cupomUsado.tipo === 'MESES_GRATIS') extra = { carenciaMeses: Math.min(12, Math.max(1, Math.trunc(cupomUsado.valor))) };
+      // Meses gratis (so anual): paga o ano cheio e ganha os meses no fim.
+      if (cupomUsado.tipo === 'MESES_GRATIS') extra = { bonusMeses: Math.min(12, Math.max(1, Math.trunc(cupomUsado.valor))), cupomCodigo: cupomUsado.codigo };
       else extra = { mensalidade: mensalidadeComCupom(obterPlano(plano).precoMensal, cupomUsado.valor) };
     }
     let r;
@@ -294,6 +299,9 @@ roteador.post('/assinar', limitadorAssinatura, async (req, res) => {
       if (cupomUsado) await liberarCupom(cupomUsado.codigo, req.usuario.clienteId).catch((x) => console.error('[conta/assinar] liberar cupom', x?.message));
       throw e;
     }
+    // Trocou pro mensal (ou por outro cupom) antes de pagar: o cupom de meses
+    // gratis anterior volta pra conta.
+    if (r.cupomDescartado) await liberarCupom(r.cupomDescartado, req.usuario.clienteId).catch((x) => console.error('[conta/assinar] devolver cupom', x?.message));
     if (cupomUsado?.tipo === 'PERCENTUAL' && cupomUsado.duracaoMeses) {
       const { registrarDescontoTemporario, somarMeses } = require('../assinatura/cobranca');
       await registrarDescontoTemporario(req.usuario.clienteId, somarMeses(new Date(), cupomUsado.duracaoMeses));
@@ -315,6 +323,8 @@ roteador.post('/assinar', limitadorAssinatura, async (req, res) => {
       faturaId: r.faturaId || null,
       fatura: r.fatura,
       primeiraCobranca: r.primeiraCobranca || null,
+      // Cupom de meses gratis esperando o 1o pagamento (so anual).
+      bonusPendente: extra?.bonusMeses && ciclo === 'ANUAL' ? { cupom: extra.cupomCodigo, meses: extra.bonusMeses } : null,
     });
   } catch (e) {
     if (e.status === 422) return res.status(422).json({ erro: e.message, campos: e.campos || [] });
@@ -395,7 +405,7 @@ roteador.get('/faturas', requerPapelPrivilegiado, async (req, res) => {
       where: { clienteId, status: { not: 'CANCELADA' } }, orderBy: { vencimento: 'desc' }, take: 24,
       select: {
         id: true, competencia: true, valor: true, vencimento: true, status: true, linkPagamento: true, pagaEm: true, formaPagamento: true,
-        periodoInicio: true, periodoFim: true, cobrancaExternaId: true,
+        periodoInicio: true, periodoFim: true, cobrancaExternaId: true, bonusMeses: true, cupomCodigo: true,
       },
     });
     // temRecibo: so faturas pagas pelo Asaas (baixa manual nao tem comprovante).
