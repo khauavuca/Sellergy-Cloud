@@ -211,10 +211,34 @@ Restauração **de verdade** (desastre): `scripts/restaurar-backup.sh banco ARQU
 
 ### 7. Atualizar (nova versão)
 
+> **Atenção: a VPS de produção usa o túnel do Cloudflare.**
+> Hoje a `177.153.71.32` não usa o Caddy: o HTTPS fica com o Cloudflare, por um
+> túnel (`cloudflared` no host). Isso vem do arquivo `docker-compose.tunel.yml`,
+> que **existe só na VPS** (fora do git): ele publica a API em `127.0.0.1:3333`,
+> o CRM em `8088`, a Central de Ajuda em `8089` e o MinIO em `9000`, e desliga o
+> Caddy. Rodar só com o `docker-compose.prod.yml` sobe o Caddy, tira a porta da
+> API e o `api.sellergycloud.com` responde **502**.
+
 ```bash
 cd ~/Sellergy-Cloud && git pull
-docker compose -f docker-compose.prod.yml up -d --build
+docker compose -f docker-compose.prod.yml -f docker-compose.tunel.yml up -d --build
 docker image prune -f          # apaga imagens antigas (libera disco)
+curl -s -o /dev/null -w "%{http_code}\n" https://api.sellergycloud.com/saude   # 200
+```
+
+Se o Caddy subiu por engano (rodou sem o `tunel.yml`), suba de novo com as duas
+camadas e remova o container dele:
+`docker stop sellergy_cloud_prod-caddy && docker rm sellergy_cloud_prod-caddy`.
+
+VPS montada com o Caddy (sem túnel, passos 1 a 5 acima): use só o
+`docker-compose.prod.yml`.
+
+Scripts de manutenção (`backend/scripts/`) não vão na imagem. Rode mandando o
+arquivo pela entrada padrão, com o caminho do `src` ajustado:
+
+```bash
+sed "s#require('../src/#require('./src/#" backend/scripts/NOME.js \
+  | docker compose -f docker-compose.prod.yml -f docker-compose.tunel.yml exec -T backend node - [argumentos]
 ```
 
 As migrações pendentes rodam sozinhas (serviço `migrate`). Se mudou o front,
