@@ -1,5 +1,5 @@
-// /app/hoje — o dia da dona. No computador: números do dia + 3 colunas
-// (atendimento agora / a seguir / Cobrar rápido · agenda do dia · avisos).
+// /app/hoje — o dia da dona. No computador: números do dia + 2 colunas
+// (agora + agenda do dia · cobrar rápido + avisos, fixos ao lado).
 // No celular: os mesmos blocos em abas Hoje / Agenda / Cobrar (Pix na hora).
 // Mockup: layout/project/Hoje.dc.html. Backend: /hoje e /agenda/:id/concluir.
 
@@ -198,39 +198,84 @@ function CobrarRapido({ pagamentoConfigurado, exigeCpf = false, aoMudar }) { // 
   );
 }
 
-/** Cartão do horário que já começou e ainda não foi concluído. */
-function EmAtendimento({ horario, concluindo, aoConcluir }) {
+/** Situação de cada horário em relação a agora. */
+function situacao(h, agora) {
+  if (h.status === 'COMPLETED') return 'feito';
+  const ini = new Date(h.inicio).getTime();
+  const fim = h.fim ? new Date(h.fim).getTime() : ini + 30 * 60000;
+  if (agora < ini) return 'futuro';
+  return agora < fim ? 'agora' : 'pendente';
+}
+
+function Avatar({ nome, pequeno = false }) {
+  return (
+    <span aria-hidden="true" className={clsx('rounded-full grid place-items-center flex-shrink-0 bg-[var(--primary-soft)] text-[var(--primary)] font-bold', pequeno ? 'w-8 h-8 text-[11px]' : 'w-10 h-10 text-sm')}>
+      {iniciais(nome)}
+    </span>
+  );
+}
+
+const detalheHorario = (h) => [h.servico, h.profissional && `com ${h.profissional}`].filter(Boolean).join(' ') || 'Sem serviço informado';
+
+/** O que pede ação agora: quem está sendo atendido, o que passou da hora sem concluir e o próximo. */
+function PainelAgora({ emCurso, pendentes, proximo, minutosProximo, concluindo, aoConcluir }) {
+  const vazio = !emCurso.length && !pendentes.length;
   return (
     <Painel
-      titulo="Em atendimento"
-      acoes={<Badge variant="success">começou {fmtHora(horario.inicio)}</Badge>}
-      className="border-[var(--primary)]! shadow-[0_0_0_3px_var(--primary-soft)]"
-    >
-      <div className="flex items-center gap-3 min-w-0">
-        <span aria-hidden="true" className="w-11 h-11 rounded-full grid place-items-center flex-shrink-0 bg-[var(--primary-soft)] text-[var(--primary)] font-bold text-sm">
-          {iniciais(horario.cliente)}
+      titulo="Agora"
+      subtitulo={vazio ? 'Ninguém em atendimento neste momento' : undefined}
+      acoes={proximo ? (
+        <span className="text-xs font-medium text-[var(--text-muted)]">
+          Próximo: <b className="text-[var(--text-main)] tabular-nums">{fmtHora(proximo.inicio)}</b> · {proximo.cliente} · {fmtFalta(minutosProximo)}
         </span>
-        <div className="min-w-0">
-          <div className="text-[15px] font-bold text-[var(--text-main)] [overflow-wrap:anywhere]">{horario.cliente}</div>
-          <div className="text-xs font-medium text-[var(--text-muted)]">{horario.rotuloStatus}</div>
+      ) : <span className="text-xs text-[var(--text-muted)]">Nenhum outro horário hoje</span>}
+      semPadding
+    >
+      {emCurso.length > 0 && (
+        <ul className="m-0 p-0 list-none">
+          {emCurso.map((h) => (
+            <li key={h.id} className="flex flex-wrap items-center gap-3 px-4 py-3 border-b border-[var(--border-subtle)] last:border-b-0 bg-[var(--primary-soft)]">
+              <Avatar nome={h.cliente} />
+              <div className="flex-1 min-w-[180px]">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-[15px] font-bold text-[var(--text-main)] [overflow-wrap:anywhere]">{h.cliente}</span>
+                  <Badge variant="success">em atendimento desde {fmtHora(h.inicio)}</Badge>
+                </div>
+                <div className="text-xs text-[var(--text-muted)] mt-0.5">{detalheHorario(h)}</div>
+              </div>
+              <Button size="sm" icon={CheckCircle2} loading={concluindo === h.id} onClick={() => aoConcluir(h)} className="max-sm:w-full max-sm:h-11">
+                Concluir e cobrar
+              </Button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {pendentes.length > 0 && (
+        <div className={clsx(emCurso.length > 0 && 'border-t border-[var(--border-subtle)]')}>
+          <p className="m-0 px-4 pt-3 pb-1 text-xs font-semibold text-[var(--warning-text)]">
+            Passou do horário e não foi concluído ({pendentes.length})
+          </p>
+          <ul className="m-0 p-0 list-none">
+            {pendentes.map((h) => (
+              <li key={h.id} className="grid grid-cols-[48px_1fr_auto] gap-3 items-center px-4 py-2.5 border-b border-[var(--border-subtle)] last:border-b-0 text-[13px]">
+                <span className="font-bold tabular-nums text-[var(--text-main)]">{fmtHora(h.inicio)}</span>
+                <span className="min-w-0">
+                  <span className="block font-semibold text-[var(--text-main)] [overflow-wrap:anywhere]">{h.cliente}</span>
+                  <span className="block text-xs text-[var(--text-muted)] truncate">{detalheHorario(h)}</span>
+                </span>
+                <Button size="sm" variant="secondary" loading={concluindo === h.id} onClick={() => aoConcluir(h)} aria-label={`Concluir e cobrar o horário de ${h.cliente}`}>
+                  Concluir
+                </Button>
+              </li>
+            ))}
+          </ul>
         </div>
-      </div>
-      <div className="mt-3 rounded-lg bg-[var(--bg-subtle)] px-3 py-2.5 text-[13px] text-[var(--text-secondary)] space-y-1.5">
-        <div className="flex flex-wrap justify-between gap-x-3 gap-y-1">
-          <span>Serviço</span>
-          <span className="font-semibold text-[var(--text-main)] [overflow-wrap:anywhere]">{horario.servico || 'Não informado'}</span>
-        </div>
-        {horario.profissional && (
-          <div className="flex flex-wrap justify-between gap-x-3 gap-y-1">
-            <span>Com</span>
-            <span className="font-semibold text-[var(--text-main)]">{horario.profissional}</span>
-          </div>
-        )}
-      </div>
-      <Button fullWidth className="mt-3 max-lg:h-12" icon={CheckCircle2} loading={concluindo} onClick={() => aoConcluir(horario)}>
-        Concluir e cobrar
-      </Button>
-      <p className="m-0 mt-2 text-xs text-[var(--text-muted)]">Marca como feito e lança a venda do serviço no caixa.</p>
+      )}
+      {vazio && (
+        <p className="m-0 px-4 py-3 text-[13px] text-[var(--text-muted)]">
+          {proximo ? `O próximo é ${proximo.cliente}, ${detalheHorario(proximo)}.` : 'Tudo concluído por hoje.'}
+        </p>
+      )}
     </Painel>
   );
 }
@@ -288,22 +333,13 @@ export default function HojePage() {
   };
 
   const agenda = dados?.agenda || null;
-  const horarios = useMemo(() => agenda?.horarios || [], [agenda]);
+  const horarios = useMemo(() => (agenda?.horarios || []).map((h) => ({ ...h, situacao: situacao(h, agora) })), [agenda, agora]);
 
-  // Por profissional, o último horário que já começou; se ainda não foi
-  // concluído, está em atendimento.
-  const emAtendimento = useMemo(() => {
-    const ultimoPorProf = new Map();
-    horarios.forEach((h) => { if (h.passou) ultimoPorProf.set(h.profissional || '', h); });
-    return [...ultimoPorProf.values()]
-      .filter((h) => h.status !== 'COMPLETED')
-      .sort((a, b) => new Date(a.inicio) - new Date(b.inicio));
-  }, [horarios]);
-  const idsAgora = useMemo(() => new Set(emAtendimento.map((h) => h.id)), [emAtendimento]);
-
-  const futuros = horarios.filter((h) => !h.passou && h.status !== 'COMPLETED');
+  const emCurso = horarios.filter((h) => h.situacao === 'agora');
+  const pendentes = horarios.filter((h) => h.situacao === 'pendente');
+  const futuros = horarios.filter((h) => h.situacao === 'futuro');
   const proximo = futuros[0] || null;
-  const atendidos = horarios.filter((h) => h.status === 'COMPLETED').length;
+  const atendidos = horarios.filter((h) => h.situacao === 'feito').length;
 
   const profissionais = useMemo(
     () => [...new Set(horarios.map((h) => h.profissional).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'pt-BR')),
@@ -326,14 +362,16 @@ export default function HojePage() {
   }
 
   const ABAS = [['hoje', 'Hoje'], ...(agenda ? [['agenda', 'Agenda']] : []), ['cobrar', 'Cobrar']];
-  const naAba = (id) => aba !== id && 'hidden lg:flex';
+  // No celular cada bloco mora numa aba; no computador tudo aparece.
+  const soNaAba = (...ids) => !ids.includes(aba) && 'max-lg:hidden';
 
   const minutosProximo = proximo ? Math.max(0, Math.round((new Date(proximo.inicio).getTime() - agora) / 60000)) : 0;
+  const naoLidos = dados.avisos.filter((a) => !a.lida).length;
 
   const blocoAvisos = (
     <Painel
       titulo={<span className="inline-flex items-center gap-2"><Bell size={14} aria-hidden /> Avisos</span>}
-      acoes={dados.avisos.some((a) => !a.lida) ? <Badge variant="info">{dados.avisos.filter((a) => !a.lida).length} novos</Badge> : null}
+      acoes={naoLidos ? <Badge variant="info">{naoLidos} {naoLidos === 1 ? 'novo' : 'novos'}</Badge> : null}
       semPadding
     >
       {dados.avisos.length === 0 ? (
@@ -343,6 +381,7 @@ export default function HojePage() {
           {dados.avisos.map((a) => {
             const conteudo = (
               <>
+                <span aria-hidden="true" className={clsx('mt-1.5 w-1.5 h-1.5 rounded-full flex-shrink-0', a.lida ? 'bg-transparent' : 'bg-[var(--info)]')} />
                 <span className="flex-1 min-w-0">
                   <span className={clsx('block text-[13px] [overflow-wrap:anywhere]', a.lida ? 'text-[var(--text-secondary)]' : 'font-semibold text-[var(--text-main)]')}>{a.titulo}</span>
                   <span className="block text-xs text-[var(--text-muted)] truncate">{a.mensagem}</span>
@@ -353,8 +392,8 @@ export default function HojePage() {
             return (
               <li key={a.id} className="border-b border-[var(--border-subtle)] last:border-b-0">
                 {a.link
-                  ? <Link to={a.link} className="flex items-center gap-3 px-4 py-3 min-h-11 hover:bg-[var(--bg-subtle)]">{conteudo}</Link>
-                  : <div className="flex items-center gap-3 px-4 py-3">{conteudo}</div>}
+                  ? <Link to={a.link} className="flex items-start gap-2.5 px-4 py-2.5 min-h-11 hover:bg-[var(--bg-subtle)]">{conteudo}</Link>
+                  : <div className="flex items-start gap-2.5 px-4 py-2.5">{conteudo}</div>}
               </li>
             );
           })}
@@ -363,10 +402,12 @@ export default function HojePage() {
     </Painel>
   );
 
+  const ROTULO_SITUACAO = { agora: ['success', 'Agora'], pendente: ['warning', 'Concluir'] };
+
   const blocoAgenda = agenda && (
     <Painel
       titulo="Agenda do dia"
-      subtitulo={`${fmtDia(dados.data)} · ${agenda.total} ${agenda.total === 1 ? 'horário' : 'horários'}`}
+      subtitulo={`${agenda.total} ${agenda.total === 1 ? 'horário' : 'horários'} · ${atendidos} ${atendidos === 1 ? 'concluído' : 'concluídos'}`}
       acoes={profissionais.length > 1 ? (
         <AbasPilula
           rotulo="Filtrar por profissional"
@@ -384,23 +425,24 @@ export default function HojePage() {
       ) : (
         <ul className="m-0 p-0 list-none">
           {horariosVisiveis.map((h) => {
-            const ehAgora = idsAgora.has(h.id);
-            const feito = h.status === 'COMPLETED';
+            const feito = h.situacao === 'feito';
+            const marca = ROTULO_SITUACAO[h.situacao];
             return (
               <li
                 key={h.id}
                 className={clsx(
-                  'grid grid-cols-[56px_1fr_auto] gap-3 items-center px-4 py-3 border-b border-[var(--border-subtle)] last:border-b-0 text-[13px]',
-                  ehAgora && 'bg-[var(--primary-soft)]'
+                  'grid grid-cols-[48px_1fr_auto] gap-3 items-center px-4 py-2.5 border-b border-[var(--border-subtle)] last:border-b-0 text-[13px]',
+                  h.situacao === 'agora' && 'bg-[var(--primary-soft)]',
+                  feito && 'opacity-60'
                 )}
               >
-                <span className={clsx('font-bold tabular-nums', feito ? 'text-[var(--text-muted)]' : 'text-[var(--text-main)]')}>{fmtHora(h.inicio)}</span>
+                <span className="font-bold tabular-nums text-[var(--text-main)]">{fmtHora(h.inicio)}</span>
                 <span className="min-w-0">
-                  <span className={clsx('block font-semibold [overflow-wrap:anywhere]', feito ? 'text-[var(--text-secondary)]' : 'text-[var(--text-main)]')}>{h.cliente}</span>
+                  <span className={clsx('block font-semibold [overflow-wrap:anywhere] text-[var(--text-main)]', feito && 'line-through decoration-[var(--text-muted)]')}>{h.cliente}</span>
                   <span className="block text-xs text-[var(--text-muted)] truncate">{[h.servico, h.profissional].filter(Boolean).join(' · ') || 'Sem serviço informado'}</span>
                 </span>
-                {ehAgora
-                  ? <Badge variant="success">Agora</Badge>
+                {marca
+                  ? <Badge variant={marca[0]}>{marca[1]}</Badge>
                   : <Badge variant={VARIANTE_STATUS[h.status] || 'neutral'}>{h.rotuloStatus}</Badge>}
               </li>
             );
@@ -454,9 +496,10 @@ export default function HojePage() {
         )}
         {agenda && (
           <Numero
-            rotulo="Faltam"
-            valor={futuros.length}
-            detalhe={proximo ? `Próximo às ${fmtHora(proximo.inicio)}` : 'Nenhum outro hoje'}
+            rotulo={pendentes.length ? 'Para concluir' : 'Faltam'}
+            valor={pendentes.length || futuros.length}
+            tom={pendentes.length ? 'alerta' : 'neutro'}
+            detalhe={pendentes.length ? 'Passou da hora, sem concluir' : proximo ? `Próximo às ${fmtHora(proximo.inicio)}` : 'Nenhum outro hoje'}
           />
         )}
       </FaixaNumeros>
@@ -476,47 +519,24 @@ export default function HojePage() {
         ))}
       </div>
 
-      <div className="flex flex-wrap gap-4 items-start">
-        {/* Coluna 1: atendimento agora, a seguir e Cobrar rápido */}
-        <section aria-label="Atendimento agora" className={clsx('min-w-0 flex flex-col gap-4', aba === 'agenda' && 'hidden lg:flex')} style={{ flex: '1 1 340px' }}>
+      {/* Duas colunas: o dia (agora + agenda) e, ao lado, cobrar e avisos. */}
+      <div className="grid gap-4 items-start lg:grid-cols-[minmax(0,1fr)_360px]">
+        <div className="min-w-0 flex flex-col gap-4">
           {agenda && (
-            <div className={clsx('flex flex-col gap-4', naAba('hoje'))}>
-              {emAtendimento.map((h) => (
-                <EmAtendimento key={h.id} horario={h} concluindo={concluindo === h.id} aoConcluir={concluir} />
-              ))}
-              <Painel titulo="A seguir" acoes={proximo ? <span className="text-xs font-medium text-[var(--text-muted)]">{fmtFalta(minutosProximo)}</span> : null}>
-                {proximo ? (
-                  <div className="flex flex-wrap items-center justify-between gap-3">
-                    <div className="min-w-0">
-                      <div className="text-sm font-bold text-[var(--text-main)] [overflow-wrap:anywhere]">{fmtHora(proximo.inicio)} · {proximo.cliente}</div>
-                      <div className="text-xs font-medium text-[var(--text-muted)]">
-                        {[proximo.servico, proximo.profissional && `com ${proximo.profissional}`].filter(Boolean).join(' ') || 'Sem serviço informado'}
-                      </div>
-                    </div>
-                    <Badge variant={VARIANTE_STATUS[proximo.status] || 'neutral'}>{proximo.rotuloStatus}</Badge>
-                  </div>
-                ) : (
-                  <p className="m-0 text-[13px] text-[var(--text-muted)]">Nenhum outro horário hoje.</p>
-                )}
-              </Painel>
+            <div className={clsx('min-w-0', soNaAba('hoje'))}>
+              <PainelAgora emCurso={emCurso} pendentes={pendentes} proximo={proximo} minutosProximo={minutosProximo} concluindo={concluindo} aoConcluir={concluir} />
             </div>
           )}
-          <div className={clsx('flex flex-col', naAba('cobrar'))}>
+          {agenda && <div className={clsx('min-w-0', soNaAba('agenda'))}>{blocoAgenda}</div>}
+          {!agenda && <div className={clsx('min-w-0', soNaAba('hoje'))}>{blocoAvisos}</div>}
+        </div>
+
+        <aside aria-label="Cobrar e avisos" className="min-w-0 flex flex-col gap-4">
+          <div className={clsx('min-w-0', soNaAba('cobrar'))}>
             <CobrarRapido pagamentoConfigurado={dados.pagamentoConfigurado} exigeCpf={dados.pagamentoExigeCpf} aoMudar={carregar} />
           </div>
-        </section>
-
-        {/* Coluna 2: agenda do dia em lista */}
-        {agenda && (
-          <div className={clsx('min-w-0 flex flex-col', naAba('agenda'))} style={{ flex: '2 1 420px' }}>
-            {blocoAgenda}
-          </div>
-        )}
-
-        {/* Coluna 3: avisos */}
-        <div className={clsx('min-w-0 flex flex-col gap-4', naAba('hoje'))} style={{ flex: '1 1 300px' }}>
-          {blocoAvisos}
-        </div>
+          {agenda && <div className={clsx('min-w-0', soNaAba('hoje'))}>{blocoAvisos}</div>}
+        </aside>
       </div>
     </Pagina>
   );

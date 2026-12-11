@@ -14,7 +14,7 @@ O **Início** mostra como está o seu negócio: vendas do dia, saldo em caixa, a
 
 <Passo n="1">
 
-No menu, abra **Hoje**. Em **Atendimento agora** aparece quem está sendo atendido.
+No menu, abra **Hoje**. No quadro **Agora** aparece quem está sendo atendido, o próximo horário e, em **Passou do horário e não foi concluído**, os atendimentos que já acabaram e ainda não foram fechados. Ao lado ficam o **Cobrar rápido** e os **Avisos**.
 
 <!-- PRINT: tela Hoje com o atendimento agora e os próximos horários -->
 
@@ -22,7 +22,7 @@ No menu, abra **Hoje**. Em **Atendimento agora** aparece quem está sendo atendi
 
 <Passo n="2">
 
-Ao terminar o atendimento, clique em **Concluir e cobrar**. Isso lança a venda do serviço no caixa.
+Ao terminar o atendimento, clique em **Concluir e cobrar** (ou em **Concluir**, nos que passaram do horário). Isso lança a venda do serviço no caixa.
 
 </Passo>
 

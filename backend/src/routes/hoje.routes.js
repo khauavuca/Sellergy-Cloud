@@ -82,6 +82,8 @@ roteador.get('/', async (req, res) => {
             status: a.status,
             rotuloStatus: ROTULO_STATUS_AGENDA[a.status] || a.status,
             passou: new Date(a.data).getTime() < agora.getTime(),
+            // Fim previsto: separa "em atendimento" de "passou da hora e nao foi concluido".
+            fim: new Date(new Date(a.data).getTime() + (Number(a.duracao) > 0 ? Number(a.duracao) : 30) * 60000),
         })),
       },
       avisos,
