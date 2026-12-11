@@ -22,7 +22,7 @@ const prisma = require('../prisma');
 const { PLANOS, PLANOS_BASE, LIMITES, ILIMITADO, planosPersonalizados } = require('../planos/catalogo');
 
 const CHAVE_CUPONS = 'cupons';
-const STATUS_ASSINANTE = ['ATIVA', 'ATRASADA', 'SUSPENSA'];
+const STATUS_ASSINANTE = ['AGUARDANDO_PAGAMENTO', 'ATIVA', 'ATRASADA', 'SUSPENSA'];
 
 function limitesParaJson(limites) {
   return Object.fromEntries(Object.entries(limites).map(([k, v]) => [k, v === ILIMITADO ? null : v]));

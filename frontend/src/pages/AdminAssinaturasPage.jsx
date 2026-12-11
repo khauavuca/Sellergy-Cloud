@@ -17,6 +17,7 @@ import {
 const FILTROS = [
   { valor: 'TODOS', rotulo: 'Todos' },
   { valor: 'TRIAL', rotulo: 'Em teste' },
+  { valor: 'AGUARDANDO_PAGAMENTO', rotulo: 'Aguardando pagamento' },
   { valor: 'ATIVA', rotulo: 'Ativas' },
   { valor: 'ATRASADA', rotulo: 'Atrasadas' },
   { valor: 'SUSPENSA', rotulo: 'Suspensas' },
@@ -33,6 +34,10 @@ function marco(c) {
     return { rotulo: 'Teste até', valor: dataCurta(c.trialAte), extra: dias ? `${dias} dia(s)` : dias === 0 ? 'vencido' : null };
   }
   if (c.statusAssinatura === 'CANCELADA') return { rotulo: 'Cancelada em', valor: dataCurta(c.canceladoEm) };
+  if (c.statusAssinatura === 'AGUARDANDO_PAGAMENTO') {
+    const primeira = (c.faturasAssinatura || [])[0];
+    return { rotulo: '1ª cobrança', valor: primeira ? dataCurta(primeira.vencimento) : '—', extra: primeira ? brl(primeira.valor) : null };
+  }
   return { rotulo: 'Próxima cobrança', valor: dataCurta(c.proximaCobrancaEm) };
 }
 
@@ -93,7 +98,7 @@ function PainelCliente({ cliente, planos, onFechar, onMudou }) {
   };
 
   const st = STATUS_ASSINATURA[cliente.statusAssinatura] || { rotulo: cliente.statusAssinatura, variante: 'neutral' };
-  const podeSuspender = ['TRIAL', 'ATIVA', 'ATRASADA'].includes(cliente.statusAssinatura);
+  const podeSuspender = ['TRIAL', 'AGUARDANDO_PAGAMENTO', 'ATIVA', 'ATRASADA'].includes(cliente.statusAssinatura);
   const podeReativar = ['SUSPENSA', 'CANCELADA'].includes(cliente.statusAssinatura);
   const precoTabela = planos.find((p) => p.codigo === cliente.plano)?.precoMensal || null;
   const valorDesconto = mensalidade.trim() === '' ? 0 : Number(mensalidade.replace(',', '.'));
@@ -483,7 +488,8 @@ export default function AdminAssinaturasPage() {
         <KpiCard icon={CheckCircle2} color="success" label="Recebido no mês" carregando={!resumo} valor={resumo ? brl(resumo.recebidoNoMes) : null} />
         <KpiCard icon={FileText} color="danger" label="Vencido" carregando={!resumo} valor={resumo ? brl(resumo.vencidoTotal) : null}
           subvalor={resumo ? `${resumo.faturasVencidas} fatura(s) vencida(s)` : null} />
-        <KpiCard icon={Users} color="neutral" label="Pagantes" carregando={!resumo} valor={resumo ? String(resumo.pagantes) : null} />
+        <KpiCard icon={Users} color="neutral" label="Pagantes" carregando={!resumo} valor={resumo ? String(resumo.pagantes) : null}
+          subvalor={resumo?.aguardandoPagamento ? `${resumo.aguardandoPagamento} aguardando o 1º pagamento` : null} />
         <KpiCard icon={UserPlus} color="accent" label="Cadastros no mês" carregando={!resumo} valor={resumo ? String(resumo.cadastrosNoMes) : null} />
       </div>
 

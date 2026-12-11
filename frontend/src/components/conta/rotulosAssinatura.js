@@ -5,6 +5,7 @@ export const NOME_PLANO = { BASIC: 'Essencial', PRO: 'Profissional', PREMIUM: 'N
 
 export const STATUS_ASSINATURA = {
   TRIAL: { rotulo: 'Em teste', variante: 'info' },
+  AGUARDANDO_PAGAMENTO: { rotulo: 'Aguardando pagamento', variante: 'warning' },
   ATIVA: { rotulo: 'Ativa', variante: 'success' },
   ATRASADA: { rotulo: 'Atrasada', variante: 'warning' },
   SUSPENSA: { rotulo: 'Suspensa', variante: 'danger' },

@@ -14,14 +14,15 @@
 // Rotina diaria (worker.js, 06:00), nos dois modos:
 //   1. (manual) gera a fatura de quem vence em ate 3 dias;
 //   2. marca como VENCIDA a fatura ABERTA que passou do vencimento;
-//   3. recalcula o status (ATIVA -> ATRASADA -> SUSPENSA em 10 dias);
+//   3. recalcula o status (ATIVA -> ATRASADA -> SUSPENSA em 10 dias;
+//      AGUARDANDO_PAGAMENTO -> SUSPENSA 3 dias depois da 1a cobranca vencer);
 //   4. regua: avisa no sistema e no WhatsApp 3 dias antes, no dia, e com
 //      1, 3 e 7 dias de atraso; teste gratis acabando (3 e 1 dia) e acabado.
 // =====================================================================
 
 const prisma = require('../prisma');
 const { obterPlano, DESCONTO_ANUAL, DIAS_DE_TRIAL } = require('../planos/catalogo');
-const { proximoStatusPorFaturas, situacaoAssinatura, DIA_MS, DIAS_ATE_SUSPENDER } = require('./situacao');
+const { proximoStatusPorFaturas, situacaoAssinatura, DIA_MS, DIAS_ATE_SUSPENDER, DIAS_TOLERANCIA_PRIMEIRA } = require('./situacao');
 const asaas = require('./asaasPlataforma');
 const { avisar } = require('./avisos');
 
@@ -104,9 +105,12 @@ async function recalcularStatus(clienteId, agora = new Date()) {
   if (novo !== cliente.statusAssinatura) {
     await prisma.cliente.update({ where: { id: clienteId }, data: { statusAssinatura: novo } });
     if (novo === 'SUSPENSA') {
+      const primeira = cliente.statusAssinatura === 'AGUARDANDO_PAGAMENTO';
       await avisar(clienteId, {
         titulo: 'Conta em modo somente leitura',
-        mensagem: `A mensalidade está em atraso há mais de ${DIAS_ATE_SUSPENDER} dias. Você ainda consulta tudo, mas não registra vendas nem agendamentos até regularizar. Nenhum dado foi apagado.`,
+        mensagem: primeira
+          ? `O primeiro pagamento do plano venceu há ${DIAS_TOLERANCIA_PRIMEIRA} dias e não foi confirmado. Você ainda consulta tudo, mas não registra vendas nem agendamentos até pagar. Nenhum dado foi apagado.`
+          : `A mensalidade está em atraso há mais de ${DIAS_ATE_SUSPENDER} dias. Você ainda consulta tudo, mas não registra vendas nem agendamentos até regularizar. Nenhum dado foi apagado.`,
       });
     }
     if (novo === 'ATIVA' && ['ATRASADA', 'SUSPENSA'].includes(cliente.statusAssinatura)) {
@@ -125,8 +129,8 @@ async function marcarFaturaPaga(faturaId, agora = new Date(), { formaPagamento }
     where: { id: faturaId },
     data: { status: 'PAGA', pagaEm: agora, ...(formaPagamento ? { formaPagamento } : {}) },
   });
-  // Pagou durante o teste ou cancelado reativando: vira ATIVA.
-  await prisma.cliente.updateMany({ where: { id: fatura.clienteId, statusAssinatura: { in: ['TRIAL'] } }, data: { statusAssinatura: 'ATIVA' } });
+  // Primeiro pagamento confirmado (contratou no teste ou depois dele): vira ATIVA.
+  await prisma.cliente.updateMany({ where: { id: fatura.clienteId, statusAssinatura: { in: ['TRIAL', 'AGUARDANDO_PAGAMENTO'] } }, data: { statusAssinatura: 'ATIVA' } });
   await recalcularStatus(fatura.clienteId, agora);
   return fatura;
 }
@@ -148,11 +152,12 @@ async function assinarPlano(clienteId, plano, { ciclo = 'MENSAL', formaPagamento
   });
   if (!atual) throw Object.assign(new Error('Cliente nao encontrado.'), { code: 'P2025' });
 
-  // Assinou ainda no teste: a primeira cobranca so vence quando o teste
-  // acaba (nada de cobrar pelos dias gratis). Fora do teste: em 3 dias.
+  // D0 (comeco do periodo pago) = fim do teste, ou hoje se o teste ja acabou.
+  // Assinou no teste: a primeira cobranca so vence quando o teste acaba (os
+  // dias gratis que sobram continuam valendo). Fora do teste: vence hoje.
   const fimTeste = atual.statusAssinatura === 'TRIAL' && atual.trialAte && new Date(atual.trialAte) > agora ? new Date(atual.trialAte) : null;
   // Cupom de meses gratis empurra a primeira cobranca.
-  const vencimentoBase = fimTeste || new Date(agora.getTime() + DIAS_ANTES_PARA_FATURAR * DIA_MS);
+  const vencimentoBase = fimTeste || new Date(agora);
   const vencimento = carenciaMeses > 0 ? somarMeses(vencimentoBase, carenciaMeses) : vencimentoBase;
   // Mensalidade negociada (cupom de %): passa a valer ja nesta assinatura.
   if (mensalidade !== undefined) {
@@ -161,6 +166,10 @@ async function assinarPlano(clienteId, plano, { ciclo = 'MENSAL', formaPagamento
   }
   const valor = valorDoCiclo(plano, ciclo, atual.mensalidade);
   const documento = cpfCnpj || atual.cpfCnpj;
+  // Assinar nunca e pagar: quem vem do teste ou de um cancelamento espera o
+  // primeiro pagamento confirmado pra virar ATIVA. Quem ja assina (troca de
+  // plano) fica no status em que esta.
+  const statusAssinatura = statusAoAssinar(atual.statusAssinatura);
 
   if (asaas.ativo()) {
     if (!documento) throw Object.assign(new Error('Informe o CPF ou CNPJ para emitir a cobrança.'), { status: 422, campos: ['cpfCnpj'] });
@@ -186,9 +195,7 @@ async function assinarPlano(clienteId, plano, { ciclo = 'MENSAL', formaPagamento
       data: {
         plano, cicloAssinatura: ciclo, formaPagamento, cpfCnpj: documento,
         asaasCustomerId: customerId, asaasAssinaturaId: assinaturaId,
-        // Assinou = ATIVA (mesmo no teste: os dias gratis restantes viram
-        // carencia, porque a primeira cobranca so vence no fim do teste).
-        statusAssinatura: ['TRIAL', 'CANCELADA'].includes(atual.statusAssinatura) ? 'ATIVA' : atual.statusAssinatura,
+        statusAssinatura,
         proximaCobrancaEm: null, canceladoEm: null, motivoCancelamento: null,
       },
       select: { id: true, plano: true, cicloAssinatura: true, statusAssinatura: true },
@@ -199,7 +206,10 @@ async function assinarPlano(clienteId, plano, { ciclo = 'MENSAL', formaPagamento
     const aberta = cobrancas.find((c) => ['PENDING', 'OVERDUE'].includes(c.status));
     const local = aberta ? await sincronizarCobranca(clienteId, aberta) : null;
     // faturaId: a tela abre o pagamento (Pix ou boleto) dentro do sistema.
-    return { cliente, fatura: null, faturaId: local && !local.ignorada ? local.id : null, linkPagamento: aberta?.invoiceUrl || null, modo: 'AUTOMATICO' };
+    return {
+      cliente, fatura: null, faturaId: local && !local.ignorada ? local.id : null, linkPagamento: aberta?.invoiceUrl || null, modo: 'AUTOMATICO',
+      primeiraCobranca: aberta ? { valor: Number(aberta.value), vencimento: new Date(`${aberta.dueDate}T12:00:00-03:00`) } : { valor, vencimento },
+    };
   }
 
   // Modo manual.
@@ -207,17 +217,22 @@ async function assinarPlano(clienteId, plano, { ciclo = 'MENSAL', formaPagamento
     where: { id: clienteId },
     data: {
       plano, cicloAssinatura: ciclo, formaPagamento, cpfCnpj: documento || undefined,
-      statusAssinatura: 'ATIVA', proximaCobrancaEm: vencimento, canceladoEm: null, motivoCancelamento: null,
+      statusAssinatura, proximaCobrancaEm: vencimento, canceladoEm: null, motivoCancelamento: null,
     },
     select: { id: true, plano: true, mensalidade: true, cicloAssinatura: true, statusAssinatura: true },
   });
   const fatura = await gerarFatura(cliente, vencimento);
-  return { cliente, fatura, linkPagamento: null, modo: 'MANUAL' };
+  return { cliente, fatura, linkPagamento: null, modo: 'MANUAL', primeiraCobranca: { valor: fatura.valor, vencimento: fatura.vencimento } };
+}
+
+/** Status depois de assinar. PURA. */
+function statusAoAssinar(statusAtual) {
+  return ['TRIAL', 'CANCELADA'].includes(statusAtual) ? 'AGUARDANDO_PAGAMENTO' : statusAtual;
 }
 
 /** Cancela a assinatura. A conta fica so pra consulta; nada e apagado. */
 async function cancelarAssinatura(clienteId, { motivo = null, agora = new Date() } = {}) {
-  const c = await prisma.cliente.findUnique({ where: { id: clienteId }, select: { asaasAssinaturaId: true } });
+  const c = await prisma.cliente.findUnique({ where: { id: clienteId }, select: { asaasAssinaturaId: true, statusAssinatura: true, trialAte: true } });
   if (!c) throw Object.assign(new Error('Cliente nao encontrado.'), { code: 'P2025' });
   if (c.asaasAssinaturaId && asaas.ativo()) {
     await asaas.cancelarAssinatura(c.asaasAssinaturaId).catch((e) => {
@@ -225,6 +240,21 @@ async function cancelarAssinatura(clienteId, { motivo = null, agora = new Date()
     });
   }
   await prisma.faturaAssinatura.updateMany({ where: { clienteId, status: 'ABERTA' }, data: { status: 'CANCELADA' } });
+  // Desistiu antes do primeiro pagamento com dias de teste sobrando: volta ao
+  // teste, com a mesma data de fim (nao perde nem ganha dias).
+  if (voltaAoTeste(c, agora)) {
+    const cliente = await prisma.cliente.update({
+      where: { id: clienteId },
+      data: { statusAssinatura: 'TRIAL', asaasAssinaturaId: null, proximaCobrancaEm: null, motivoCancelamento: motivo ? String(motivo).slice(0, 300) : null },
+      select: { id: true, statusAssinatura: true, canceladoEm: true, trialAte: true },
+    });
+    await avisar(clienteId, {
+      titulo: 'Assinatura cancelada',
+      mensagem: `Nada foi cobrado. Seu teste grátis continua até ${dataBr(c.trialAte)}.`,
+      whatsapp: false,
+    });
+    return cliente;
+  }
   const cliente = await prisma.cliente.update({
     where: { id: clienteId },
     data: { statusAssinatura: 'CANCELADA', asaasAssinaturaId: null, proximaCobrancaEm: null, canceladoEm: agora, motivoCancelamento: motivo ? String(motivo).slice(0, 300) : null },
@@ -269,6 +299,11 @@ async function reverterDescontosVencidos(agora = new Date()) {
   const resto = lista.filter((d) => new Date(d.ate) > agora);
   await prisma.configPlataforma.update({ where: { chave: CHAVE_DESCONTOS }, data: { valor: resto } });
   return vencidos.length;
+}
+
+/** Cancelou antes de pagar e o teste ainda vale? PURA. */
+function voltaAoTeste(cliente, agora = new Date()) {
+  return cliente?.statusAssinatura === 'AGUARDANDO_PAGAMENTO' && Boolean(cliente.trialAte) && new Date(cliente.trialAte) > agora;
 }
 
 /** Estende o teste gratis (admin). */
@@ -479,7 +514,9 @@ module.exports = {
   recalcularStatus,
   marcarFaturaPaga,
   assinarPlano,
+  statusAoAssinar,
   cancelarAssinatura,
+  voltaAoTeste,
   estenderTeste,
   registrarDescontoTemporario,
   reverterDescontosVencidos,

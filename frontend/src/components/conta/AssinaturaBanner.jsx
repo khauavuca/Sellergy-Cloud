@@ -35,6 +35,9 @@ export default function AssinaturaBanner() {
 
   const emTeste = a.status === 'TRIAL' && !a.aviso;
   if (!emTeste && !a.aviso) return null;
+  // Contratou e ainda nao pagou: o aviso de teste some; a primeira cobranca
+  // aparece em Meu plano (e na regua de avisos), nao no topo de toda tela.
+  if (a.aviso === 'AGUARDANDO_PAGAMENTO') return null;
 
   const critico = a.somenteLeitura || a.aviso === 'PAGAMENTO_ATRASADO';
   const Icone = a.somenteLeitura ? Lock : critico ? AlertTriangle : Sparkles;
@@ -45,7 +48,7 @@ export default function AssinaturaBanner() {
     try { (critico ? sessionStorage : localStorage).setItem(CHAVE_FECHADO, motivo); } catch { /* sem storage: so some agora */ }
     setFechado(motivo);
   };
-  const podeAssinar = user?.perfil === 'CLIENT' && ['TRIAL', 'ATIVA', 'ATRASADA', 'CANCELADA'].includes(a.status);
+  const podeAssinar = user?.perfil === 'CLIENT' && ['TRIAL', 'AGUARDANDO_PAGAMENTO', 'ATIVA', 'ATRASADA', 'CANCELADA'].includes(a.status);
 
   return (
     <>

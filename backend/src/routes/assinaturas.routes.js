@@ -28,7 +28,10 @@ const roteador = express.Router();
 roteador.use(middlewareAutenticacao);
 roteador.use(requerAdmin);
 
-const STATUS_VALIDOS = ['TRIAL', 'ATIVA', 'ATRASADA', 'SUSPENSA', 'CANCELADA'];
+const STATUS_VALIDOS = ['TRIAL', 'AGUARDANDO_PAGAMENTO', 'ATIVA', 'ATRASADA', 'SUSPENSA', 'CANCELADA'];
+// Fim do teste e proxima cobranca: no maximo 2 anos a frente. Uma data como
+// 31/12/2099 vira o vencimento da 1a cobranca no Asaas se a conta assinar.
+const MAX_DATA_MS = 2 * 366 * 24 * 60 * 60 * 1000;
 
 roteador.get('/', requerPapelAdmin('clientes.ver'), async (req, res) => {
   try {
@@ -76,6 +79,7 @@ roteador.get('/resumo', requerPapelAdmin('painel.ver'), async (req, res) => {
       mrr: Math.round(mrr * 100) / 100,
       pagantes: pagantes.length,
       emTeste: contagem.TRIAL || 0,
+      aguardandoPagamento: contagem.AGUARDANDO_PAGAMENTO || 0,
       atrasadas: contagem.ATRASADA || 0,
       suspensas: contagem.SUSPENSA || 0,
       canceladas: contagem.CANCELADA || 0,
@@ -209,6 +213,7 @@ roteador.put('/:clienteId', async (req, res) => {
       if (valor === null) { data[campo] = null; continue; }
       const d = new Date(valor);
       if (Number.isNaN(d.getTime())) return res.status(422).json({ erro: `${campo} inválida.`, campos: [campo] });
+      if (d.getTime() - Date.now() > MAX_DATA_MS) return res.status(422).json({ erro: 'Use uma data de até 2 anos à frente.', campos: [campo] });
       data[campo] = d;
     }
     if (mensalidade !== undefined) {

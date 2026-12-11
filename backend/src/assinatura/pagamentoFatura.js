@@ -29,7 +29,7 @@ async function aplicarCobranca(clienteId, pg) {
   const fatura = await sincronizarCobranca(clienteId, pg);
   const pagaAgora = !fatura.ignorada && fatura.status === 'PAGA' && fatura.statusAnterior !== 'PAGA';
   if (pagaAgora) {
-    await prisma.cliente.updateMany({ where: { id: clienteId, statusAssinatura: { in: ['TRIAL', 'CANCELADA'] } }, data: { statusAssinatura: 'ATIVA' } });
+    await prisma.cliente.updateMany({ where: { id: clienteId, statusAssinatura: { in: ['TRIAL', 'AGUARDANDO_PAGAMENTO', 'CANCELADA'] } }, data: { statusAssinatura: 'ATIVA' } });
   }
   await recalcularStatus(clienteId);
   if (pagaAgora) {

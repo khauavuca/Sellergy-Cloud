@@ -2,7 +2,8 @@ const test = require('node:test');
 const assert = require('node:assert');
 
 process.env.ASAAS_PLATAFORMA_WEBHOOK_TOKEN = 'token-de-teste-com-tamanho-bom';
-const { valorDoCiclo, diasEntre, REGUA, somarMeses } = require('./cobranca');
+const { valorDoCiclo, diasEntre, REGUA, somarMeses, statusAoAssinar, voltaAoTeste } = require('./cobranca');
+const { montarComprovanteAssinatura } = require('./emailsConta');
 const { tokenConfere, idDoEvento } = require('./webhookAsaas');
 
 test('valor do ciclo: mensal pelo plano, anual com 20% e mensalidade negociada', () => {
@@ -74,4 +75,36 @@ test('fatura: outra cobranca do mes so assume se veio paga (ou a do mes foi canc
   assert.strictEqual(escolherFatura({ porId: null, porCompetencia: paga, status: 'PAGA' }).acao, 'ignorar');
   const cancelada = { id: 'f7', cobrancaExternaId: 'pay_A', status: 'CANCELADA' };
   assert.strictEqual(escolherFatura({ porId: null, porCompetencia: cancelada, status: 'ABERTA' }).acao, 'atualizar');
+});
+
+test('assinar nao e pagar: teste e cancelada esperam o 1o pagamento; quem ja assina fica como esta', () => {
+  assert.strictEqual(statusAoAssinar('TRIAL'), 'AGUARDANDO_PAGAMENTO');
+  assert.strictEqual(statusAoAssinar('CANCELADA'), 'AGUARDANDO_PAGAMENTO');
+  assert.strictEqual(statusAoAssinar('AGUARDANDO_PAGAMENTO'), 'AGUARDANDO_PAGAMENTO');
+  assert.strictEqual(statusAoAssinar('ATIVA'), 'ATIVA');
+  assert.strictEqual(statusAoAssinar('ATRASADA'), 'ATRASADA');
+  assert.strictEqual(statusAoAssinar('SUSPENSA'), 'SUSPENSA');
+});
+
+test('cancelar antes de pagar volta ao teste so se o teste ainda vale', () => {
+  const agora = new Date('2026-12-10T12:00:00Z');
+  const amanha = new Date('2026-12-11T12:00:00Z');
+  const ontem = new Date('2026-12-09T12:00:00Z');
+  assert.ok(voltaAoTeste({ statusAssinatura: 'AGUARDANDO_PAGAMENTO', trialAte: amanha }, agora));
+  assert.ok(!voltaAoTeste({ statusAssinatura: 'AGUARDANDO_PAGAMENTO', trialAte: ontem }, agora));
+  assert.ok(!voltaAoTeste({ statusAssinatura: 'AGUARDANDO_PAGAMENTO', trialAte: null }, agora));
+  assert.ok(!voltaAoTeste({ statusAssinatura: 'ATIVA', trialAte: amanha }, agora));
+});
+
+test('e-mail da contratacao: com valor e vencimento e sem dizer confirmada antes do pagamento', () => {
+  const email = montarComprovanteAssinatura({
+    plano: 'Profissional', ciclo: 'MENSAL', formaPagamento: 'PIX', valor: 119,
+    vencimento: new Date('2026-12-13T15:00:00Z'), aceite: null, usuario: null, aguardandoPagamento: true,
+  });
+  assert.match(email.assunto, /Recebemos sua assinatura/);
+  assert.doesNotMatch(email.assunto, /confirmada/);
+  assert.match(email.paragrafos[0], /13\/12\/2026/);
+  const linhas = email.blocos[0].linhas.map((l) => l.join(': '));
+  assert.ok(linhas.some((l) => l.startsWith('Valor da primeira cobrança')));
+  assert.ok(linhas.some((l) => l.startsWith('Vencimento')));
 });

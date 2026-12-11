@@ -8,6 +8,7 @@ const linkPagar = 'inline-flex items-center gap-1.5 h-10 px-4 rounded-lg text-sm
 /**
  * Faixa do topo de Meu plano: situação do teste/assinatura.
  * - Teste: dias que faltam + barra "Dia X de Y" + botão de assinar.
+ * - Aguardando pagamento: plano escolhido, 1ª cobrança e botão de pagar.
  * - Atraso, suspensa, teste vencido: bloco vermelho (visual de Conta suspensa)
  *   com o valor em aberto e o botão de pagar.
  */
@@ -69,7 +70,8 @@ export default function FaixaAssinatura({
   }
 
   const emTeste = a.status === 'TRIAL';
-  const acabando = a.aviso === 'TRIAL_ACABANDO';
+  const aguardando = a.status === 'AGUARDANDO_PAGAMENTO';
+  const acabando = a.aviso === 'TRIAL_ACABANDO' || aguardando;
   const cancelada = a.aviso === 'CONTA_CANCELADA';
   const dias = a.diasRestantesTrial;
   const total = Number(diasDeTeste) || null;
@@ -78,7 +80,8 @@ export default function FaixaAssinatura({
   let titulo = `Plano ${a.planoContratado?.nome || '—'}`;
   if (emTeste) {
     titulo = `Teste grátis do ${nomePlanoEfetivo || 'plano'}: ${dias === 1 ? 'falta 1 dia' : `faltam ${dias} dias`}`;
-  } else if (cancelada) titulo = 'Assinatura cancelada';
+  } else if (aguardando) titulo = `Plano ${a.planoContratado?.nome || '—'}: aguardando o primeiro pagamento`;
+  else if (cancelada) titulo = 'Assinatura cancelada';
 
   const corBarra = acabando || cancelada ? 'bg-[var(--warning)]' : 'bg-[var(--primary)]';
 
@@ -120,6 +123,18 @@ export default function FaixaAssinatura({
       )}
       {podeTrocar && (emTeste || cancelada) && (
         <Button className="flex-shrink-0" onClick={onEscolherPlano}>{rotuloEscolher}</Button>
+      )}
+      {aguardando && pagavel && (
+        <a
+          href={fatura.linkPagamento}
+          target="_blank"
+          rel="noopener noreferrer"
+          className={clsx(linkPagar, 'bg-[var(--primary)] text-[var(--text-on-primary)] hover:bg-[var(--primary-hover)] focus-visible:ring-[var(--primary)]')}
+        >
+          Pagar agora
+          <ExternalLink size={14} aria-hidden="true" />
+          <span className="sr-only">primeira cobrança, {brl(fatura.valor)} (abre em nova aba)</span>
+        </a>
       )}
     </section>
   );

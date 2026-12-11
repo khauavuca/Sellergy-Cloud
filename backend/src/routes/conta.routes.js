@@ -300,7 +300,8 @@ roteador.post('/assinar', limitadorAssinatura, async (req, res) => {
     prisma.usuario.findFirst({ where: { id: req.usuario.id, clienteId: req.usuario.clienteId }, select: { nome: true, email: true } })
       .then((usuario) => require('../utils/emailDono').enviarAoDono(req.usuario.clienteId, require('../assinatura/emailsConta').montarComprovanteAssinatura({
         nomeNegocio: r.cliente.brandNome || r.cliente.nome, plano: obterPlano(r.cliente.plano).nome, ciclo: r.cliente.cicloAssinatura,
-        formaPagamento, valor: Number(r.fatura?.valor || 0), vencimento: r.fatura?.vencimento, aceite, usuario,
+        formaPagamento, valor: Number(r.primeiraCobranca?.valor || 0), vencimento: r.primeiraCobranca?.vencimento, aceite, usuario,
+        aguardandoPagamento: r.cliente.statusAssinatura === 'AGUARDANDO_PAGAMENTO',
       })))
       .catch((e) => console.error('[conta/assinar] comprovante', e?.message));
     res.status(201).json({
@@ -311,6 +312,7 @@ roteador.post('/assinar', limitadorAssinatura, async (req, res) => {
       linkPagamento: r.linkPagamento,
       faturaId: r.faturaId || null,
       fatura: r.fatura,
+      primeiraCobranca: r.primeiraCobranca || null,
     });
   } catch (e) {
     if (e.status === 422) return res.status(422).json({ erro: e.message, campos: e.campos || [] });
@@ -368,7 +370,9 @@ roteador.get('/faturas', requerPapelPrivilegiado, async (req, res) => {
     const clienteId = clienteIdDe(req);
     if (!clienteId) return res.status(400).json({ erro: 'clienteId obrigatorio.' });
     const faturas = await prisma.faturaAssinatura.findMany({
-      where: { clienteId }, orderBy: { vencimento: 'desc' }, take: 24,
+      // Cobranca cancelada (desistencia, troca, teste) nao e conta a pagar:
+      // so o CRM mostra. Estorno tambem fica no Asaas.
+      where: { clienteId, status: { not: 'CANCELADA' } }, orderBy: { vencimento: 'desc' }, take: 24,
       select: { id: true, competencia: true, valor: true, vencimento: true, status: true, linkPagamento: true, pagaEm: true, formaPagamento: true },
     });
     res.json(faturas);

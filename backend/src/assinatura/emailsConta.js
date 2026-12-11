@@ -27,13 +27,18 @@ function montarBoasVindas({ nomeResponsavel, nomeNegocio, diasDeTeste, trialAte 
   };
 }
 
-function montarComprovanteAssinatura({ nomeNegocio, plano, ciclo, formaPagamento, valor, vencimento, aceite, usuario }) {
+function montarComprovanteAssinatura({ nomeNegocio, plano, ciclo, formaPagamento, valor, vencimento, aceite, usuario, aguardandoPagamento = false }) {
   return {
-    assunto: `Assinatura do plano ${plano} confirmada`,
+    // Assinar nao e pagar: o e-mail so diz "ativa" depois do pagamento (esse
+    // aviso sai em pagamentoFatura.js, "Pagamento confirmado").
+    assunto: aguardandoPagamento ? `Recebemos sua assinatura do plano ${plano}` : `Plano ${plano} contratado`,
     selo: 'Contratação do plano',
-    titulo: `Plano ${plano} contratado${nomeNegocio ? ` para ${nomeNegocio}` : ''}`,
+    titulo: `Plano ${plano} escolhido${nomeNegocio ? ` para ${nomeNegocio}` : ''}`,
     destaque: valor > 0 ? brl(valor) : undefined,
     paragrafos: [
+      ...(aguardandoPagamento
+        ? [`A assinatura fica ativa assim que o primeiro pagamento for confirmado${vencimento ? `, que vence em ${dataHora(vencimento).split(' às')[0]}` : ''}. Até lá, sua conta continua funcionando normalmente.`]
+        : []),
       'Este é o comprovante da contratação. Guarde este e-mail: ele também registra o seu aceite dos Termos de uso.',
     ],
     blocos: [

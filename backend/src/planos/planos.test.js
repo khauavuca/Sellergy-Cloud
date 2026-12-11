@@ -66,3 +66,23 @@ test('status pelas faturas: em dia, atrasada, suspensa aos 10 dias', () => {
   assert.equal(proximoStatusPorFaturas({ statusAtual: 'ATRASADA', faturaVencidaMaisAntiga: new Date(agora.getTime() - 10 * DIA_MS), agora }), 'SUSPENSA');
   assert.equal(proximoStatusPorFaturas({ statusAtual: 'TRIAL', faturaVencidaMaisAntiga: new Date(0), agora }), 'TRIAL');
 });
+
+test('aguardando pagamento: opera sem aviso de teste e com o maior plano ate o fim do teste', () => {
+  const noTeste = situacaoAssinatura({ statusAssinatura: 'AGUARDANDO_PAGAMENTO', plano: 'BASIC', trialAte: new Date(agora.getTime() + 3 * DIA_MS) }, agora);
+  assert.equal(noTeste.podeOperar, true);
+  assert.equal(noTeste.somenteLeitura, false);
+  assert.equal(noTeste.aviso, 'AGUARDANDO_PAGAMENTO');
+  assert.equal(noTeste.diasRestantesTrial, null);
+  assert.equal(noTeste.planoEfetivo, PLANO_DO_TRIAL); // escolheu Basico, mas o teste ainda vale
+  const premium = situacaoAssinatura({ statusAssinatura: 'AGUARDANDO_PAGAMENTO', plano: 'PREMIUM', trialAte: new Date(agora.getTime() + DIA_MS) }, agora);
+  assert.equal(premium.planoEfetivo, 'PREMIUM');
+  const fimDoTeste = situacaoAssinatura({ statusAssinatura: 'AGUARDANDO_PAGAMENTO', plano: 'BASIC', trialAte: new Date(agora.getTime() - DIA_MS) }, agora);
+  assert.equal(fimDoTeste.planoEfetivo, 'BASIC');
+});
+
+test('aguardando pagamento: nunca vira ativa pelas faturas; so consulta 3 dias depois do vencimento', () => {
+  const st = 'AGUARDANDO_PAGAMENTO';
+  assert.equal(proximoStatusPorFaturas({ statusAtual: st, faturaVencidaMaisAntiga: null, agora }), st);
+  assert.equal(proximoStatusPorFaturas({ statusAtual: st, faturaVencidaMaisAntiga: new Date(agora.getTime() - 2 * DIA_MS), agora }), st);
+  assert.equal(proximoStatusPorFaturas({ statusAtual: st, faturaVencidaMaisAntiga: new Date(agora.getTime() - 3 * DIA_MS), agora }), 'SUSPENSA');
+});

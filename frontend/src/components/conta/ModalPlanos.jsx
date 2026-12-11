@@ -5,7 +5,7 @@ import clsx from 'clsx';
 import api from '../../services/api';
 import Modal from '../Modal';
 import { Button, Input, useToast } from '../ui';
-import { FORMA_PAGAMENTO, brl, mascararCpfCnpj } from './rotulosAssinatura';
+import { FORMA_PAGAMENTO, brl, dataCurta, mascararCpfCnpj } from './rotulosAssinatura';
 import { PagarFatura } from './PagarFatura';
 import AceiteTermos from '../legal/AceiteTermos';
 
@@ -165,6 +165,13 @@ export default function ModalPlanos({ isOpen, onClose, assinatura, onAssinado })
               <p className="font-semibold text-[var(--text-main)]">
                 Plano {resultado.plano} ({resultado.ciclo === 'ANUAL' ? 'anual' : 'mensal'}) registrado.
               </p>
+              {resultado.statusAssinatura === 'AGUARDANDO_PAGAMENTO' && (
+                <p>
+                  A assinatura fica ativa assim que o primeiro pagamento for confirmado
+                  {resultado.primeiraCobranca ? ` (${brl(resultado.primeiraCobranca.valor)}, vence em ${dataCurta(resultado.primeiraCobranca.vencimento)})` : ''}.
+                  {' '}Até lá, sua conta continua funcionando normalmente.
+                </p>
+              )}
               {resultado.assinouNoTeste && <p>Os dias grátis que faltam continuam valendo: a primeira cobrança só vence quando o teste acabar.</p>}
             </div>
           </div>

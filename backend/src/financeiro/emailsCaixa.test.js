@@ -67,7 +67,7 @@ test('comprovante da assinatura leva a copia do aceite', () => {
     nomeNegocio: 'Loja', plano: 'Pro', ciclo: 'MENSAL', formaPagamento: 'PIX', valor: 149.9, vencimento: new Date('2026-12-15T15:00:00Z'),
     aceite: { criadoEm: new Date('2026-12-10T18:30:00Z'), versaoTermos: '2026-11-24', ip: '200.1.2.3' }, usuario: { nome: 'Ana', email: 'ana@loja.com' },
   }));
-  assert.equal(e.assunto, 'Assinatura do plano Pro confirmada');
+  assert.equal(e.assunto, 'Plano Pro contratado'); // troca de plano; quem contrata agora recebe "Recebemos sua assinatura"
   assert.match(e.texto, /Versão dos Termos: 24\/11\/2026/);
   assert.match(e.texto, /Data e hora: 10\/12\/2026 às 15:30/);
   assert.match(e.texto, /Aceito por: Ana/);

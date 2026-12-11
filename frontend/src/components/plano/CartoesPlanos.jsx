@@ -33,7 +33,7 @@ export default function CartoesPlanos({
   planos, carregando, erro, onTentarDeNovo, anual, onMudarCiclo, assinatura: a, podeTrocar, onAssinar,
 }) {
   const emTeste = a?.status === 'TRIAL' && !a?.somenteLeitura;
-  const codigoAtual = emTeste ? a?.planoEfetivo : ['ATIVA', 'ATRASADA', 'SUSPENSA'].includes(a?.status) ? a?.planoContratado?.codigo : null;
+  const codigoAtual = emTeste ? a?.planoEfetivo : ['AGUARDANDO_PAGAMENTO', 'ATIVA', 'ATRASADA', 'SUSPENSA'].includes(a?.status) ? a?.planoContratado?.codigo : null;
 
   return (
     <Painel

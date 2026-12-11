@@ -25,6 +25,10 @@ function proximoPasso(a, faturas) {
     case 'TRIAL_ACABANDO':
     case 'TRIAL':
       return `Seu teste vai até ${dataCurta(a.trialAte)}. Escolha um plano antes disso para não ficar só com consulta. Se assinar agora, a primeira cobrança só vence no fim do teste.`;
+    case 'AGUARDANDO_PAGAMENTO':
+      return pendente
+        ? `Primeira cobrança: ${brl(pendente.valor)}, vence em ${dataCurta(pendente.vencimento)}. A assinatura fica ativa assim que o pagamento for confirmado; até lá, tudo continua funcionando.`
+        : 'A assinatura fica ativa assim que o primeiro pagamento for confirmado. Até lá, tudo continua funcionando.';
     case 'PAGAMENTO_ATRASADO':
       return 'Há uma fatura vencida. Pague para não ter a conta limitada.';
     case 'CONTA_SUSPENSA':
@@ -141,8 +145,8 @@ export default function PlanoPage() {
   };
 
   const status = a ? STATUS_ASSINATURA[a.status] || { rotulo: a.status, variante: 'neutral' } : null;
-  const podeTrocar = Boolean(ehDono && a && ['TRIAL', 'ATIVA', 'ATRASADA', 'CANCELADA'].includes(a.status));
-  const podeCancelar = Boolean(ehDono && a && ['TRIAL', 'ATIVA', 'ATRASADA'].includes(a.status));
+  const podeTrocar = Boolean(ehDono && a && ['TRIAL', 'AGUARDANDO_PAGAMENTO', 'ATIVA', 'ATRASADA', 'CANCELADA'].includes(a.status));
+  const podeCancelar = Boolean(ehDono && a && ['TRIAL', 'AGUARDANDO_PAGAMENTO', 'ATIVA', 'ATRASADA'].includes(a.status));
   const rotuloEscolher = a && (a.status === 'TRIAL' || a.status === 'CANCELADA') ? 'Escolher plano' : 'Trocar plano';
 
   useAcaoTopo(

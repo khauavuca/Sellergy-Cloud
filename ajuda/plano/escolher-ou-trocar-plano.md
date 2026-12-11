@@ -44,6 +44,20 @@ Se você assinar durante o teste, os dias grátis que faltam continuam valendo: 
 
 ## Perguntas frequentes
 
+<Pergunta titulo="Por que meu plano aparece como Aguardando pagamento?">
+
+Depois que você assina, o plano fica **Aguardando pagamento** até o primeiro pagamento ser confirmado. Nesse meio tempo a conta continua funcionando normalmente e o aviso do teste grátis some. Assim que o pagamento cair, o plano passa para **Ativa** sozinho.
+
+Se a primeira cobrança vencer e não for paga em até 3 dias, a conta fica só para consulta até o pagamento. Nenhum dado é apagado.
+
+</Pergunta>
+
+<Pergunta titulo="Assinei durante o teste e desisti antes de pagar. O que acontece?">
+
+Cancele em **Meu plano**. Nada é cobrado e você volta para o teste grátis até a data em que ele já terminaria.
+
+</Pergunta>
+
 <Pergunta titulo="O que muda na cobrança quando troco de plano no meio do mês?">
 
 O Sellergy não calcula valor proporcional. O plano novo vale na hora, e o valor novo aparece nas próximas faturas, em **Meu plano**.
