@@ -18,9 +18,9 @@ async function destinosDoDono(clienteId) {
 /** Monta com o modelo unico e manda. Devolve { ok, motivo? }. */
 async function enviarAoDono(clienteId, conteudo) {
   try {
-    const { destinos } = await destinosDoDono(clienteId);
+    const { destinos, nomeNegocio } = await destinosDoDono(clienteId);
     if (destinos.length === 0) return { ok: false, motivo: 'SEM_DESTINO' };
-    return await enviarEmail({ para: destinos, ...montarEmail(conteudo) });
+    return await enviarEmail({ para: destinos, ...montarEmail({ saudacao: nomeNegocio ? `Olá, ${nomeNegocio}!` : 'Olá!', ...conteudo }) });
   } catch (e) {
     console.error(`[email/dono] ${clienteId}:`, e?.message);
     return { ok: false, motivo: 'FALHA' };
