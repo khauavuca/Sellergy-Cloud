@@ -177,6 +177,18 @@ async function atualizarPeriodoPagoAte(clienteId) {
 }
 
 /**
+ * Ciclo que a fatura paga de fato cobre. PURA. Conta anual so vale como ano
+ * (e ganha bonus de cupom) se o valor for de ano: uma mensalidade que ficou
+ * em aberto antes de trocar pro anual cobre 1 mes. Corte em metade do valor
+ * anual do plano atual (anual ~ 9,6 mensalidades).
+ */
+function cicloDaFatura(valor, cliente) {
+  if (cliente?.cicloAssinatura !== 'ANUAL') return 'MENSAL';
+  const anual = valorDoCiclo(cliente.plano, 'ANUAL', cliente.mensalidade);
+  return Number(valor) >= anual / 2 ? 'ANUAL' : 'MENSAL';
+}
+
+/**
  * Grava o periodo da fatura que acabou de ser paga. Idempotente.
  * Cupom de meses gratis pendente (so anual) entra aqui: a fatura passa a
  * cobrir 12 + N meses e a proxima cobranca do Asaas anda N meses.
@@ -185,8 +197,8 @@ async function registrarPeriodoPago(faturaId) {
   const f = await prisma.faturaAssinatura.findUnique({
     where: { id: faturaId },
     select: {
-      id: true, clienteId: true, status: true, vencimento: true, periodoInicio: true,
-      cliente: { select: { cicloAssinatura: true, cupomPendente: true, bonusPendenteMeses: true } },
+      id: true, clienteId: true, status: true, vencimento: true, periodoInicio: true, valor: true,
+      cliente: { select: { cicloAssinatura: true, plano: true, mensalidade: true, cupomPendente: true, bonusPendenteMeses: true } },
     },
   });
   if (!f || f.status !== 'PAGA') return null;
@@ -197,7 +209,7 @@ async function registrarPeriodoPago(faturaId) {
     where: { id: f.id, periodoInicio: null }, data: { periodoInicio: new Date(f.vencimento) },
   });
   if (marcou.count === 1) {
-    const ciclo = f.cliente?.cicloAssinatura;
+    const ciclo = cicloDaFatura(f.valor, f.cliente);
     // Pega o bonus do cliente (updateMany): nunca soma 2 vezes.
     if (ciclo === 'ANUAL' && f.cliente?.bonusPendenteMeses > 0) {
       const pegou = await prisma.cliente.updateMany({
@@ -271,7 +283,7 @@ async function aplicarBonusPendentes(agora = new Date()) {
  * @param {{ ciclo?: 'MENSAL'|'ANUAL', formaPagamento?: string, cpfCnpj?: string, agora?: Date }} [op]
  * @returns {Promise<{ cliente: object, fatura: object|null, linkPagamento: string|null, modo: 'AUTOMATICO'|'MANUAL' }>}
  */
-async function assinarPlano(clienteId, plano, { ciclo = 'MENSAL', formaPagamento = 'UNDEFINED', cpfCnpj, mensalidade, bonusMeses = 0, cupomCodigo = null, agora = new Date() } = {}) {
+async function assinarPlano(clienteId, plano, { ciclo = 'MENSAL', formaPagamento = 'UNDEFINED', cpfCnpj, mensalidade, cupomDesconto, bonusMeses = 0, cupomCodigo = null, agora = new Date() } = {}) {
   const atual = await prisma.cliente.findUnique({
     where: { id: clienteId },
     select: {
@@ -293,7 +305,7 @@ async function assinarPlano(clienteId, plano, { ciclo = 'MENSAL', formaPagamento
   const vencimento = fimTeste || new Date(agora);
   // Mensalidade negociada (cupom de %): passa a valer ja nesta assinatura.
   if (mensalidade !== undefined) {
-    await prisma.cliente.update({ where: { id: clienteId }, data: { mensalidade } });
+    await prisma.cliente.update({ where: { id: clienteId }, data: { mensalidade, ...(cupomDesconto !== undefined ? { cupomDescontoCodigo: cupomDesconto } : {}) } });
     atual.mensalidade = mensalidade;
   }
   const valor = valorDoCiclo(plano, ciclo, atual.mensalidade);
@@ -427,7 +439,7 @@ async function reverterDescontosVencidos(agora = new Date()) {
   if (!vencidos.length) return 0;
   for (const d of vencidos) {
     const c = await prisma.cliente.update({
-      where: { id: d.clienteId }, data: { mensalidade: 0 },
+      where: { id: d.clienteId }, data: { mensalidade: 0, cupomDescontoCodigo: null },
       select: { plano: true, cicloAssinatura: true, asaasAssinaturaId: true },
     }).catch(() => null);
     if (c?.asaasAssinaturaId && asaas.ativo()) {
@@ -698,6 +710,7 @@ module.exports = {
   periodoDaFatura,
   registrarPeriodoPago,
   aplicarBonusNoAsaas,
+  cicloDaFatura,
   aplicarBonusPendentes,
   bonusAoAssinar,
   descricaoAssinatura,

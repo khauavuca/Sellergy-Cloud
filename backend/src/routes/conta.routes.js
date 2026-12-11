@@ -21,7 +21,7 @@ const { configLembreteEfetiva, contarLembretesDoMes } = require('../agenda/lembr
 const { limiteDo } = require('../planos/recursos');
 const { contarNotasDoMes } = require('../fiscal/limiteNotas');
 const rateLimit = require('express-rate-limit');
-const { lerCupons, validarCupomParaAssinatura, reservarCupom, liberarCupom, mensalidadeComCupom, cupomPublico } = require('../admin/planos');
+const { lerCupons, validarCupomParaAssinatura, reservarCupom, liberarCupom, mensalidadeComCupom, cupomPublico, ciclosDoCupom } = require('../admin/planos');
 const { assinarPlano, cancelarAssinatura } = require('../assinatura/cobranca');
 const { validarDocumento } = require('../utils/validacaoFiscal');
 const asaasPlataforma = require('../assinatura/asaasPlataforma');
@@ -290,7 +290,16 @@ roteador.post('/assinar', limitadorAssinatura, async (req, res) => {
       cupomUsado = v.cupom;
       // Meses gratis (so anual): paga o ano cheio e ganha os meses no fim.
       if (cupomUsado.tipo === 'MESES_GRATIS') extra = { bonusMeses: Math.min(12, Math.max(1, Math.trunc(cupomUsado.valor))), cupomCodigo: cupomUsado.codigo };
-      else extra = { mensalidade: mensalidadeComCupom(obterPlano(plano).precoMensal, cupomUsado.valor) };
+      else extra = { mensalidade: mensalidadeComCupom(obterPlano(plano).precoMensal, cupomUsado.valor), cupomDesconto: cupomUsado.codigo };
+    }
+    // Desconto de % de um cupom anterior que nao vale no ciclo novo (ex.: so
+    // mensal e agora assina o anual): volta ao preco cheio.
+    if (extra.mensalidade === undefined) {
+      const c = await prisma.cliente.findUnique({ where: { id: req.usuario.clienteId }, select: { cupomDescontoCodigo: true } });
+      if (c?.cupomDescontoCodigo) {
+        const anterior = (await lerCupons()).find((x) => x.codigo === c.cupomDescontoCodigo);
+        if (!anterior || !ciclosDoCupom(anterior).includes(ciclo)) extra = { ...extra, mensalidade: 0, cupomDesconto: null };
+      }
     }
     let r;
     try {

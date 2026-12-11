@@ -45,8 +45,8 @@ stub('./asaasPlataforma', fakeAsaas);
 const { registrarPeriodoPago, aplicarBonusPendentes } = require('./cobranca');
 
 test('anual com 1 mes gratis: periodo de 13 meses e renovacao empurrada', async () => {
-  db.cliente = { id: 'c1', cicloAssinatura: 'ANUAL', cupomPendente: 'ANUAL1', bonusPendenteMeses: 1, asaasAssinaturaId: 'sub_1' };
-  db.faturas = [{ id: 'f1', clienteId: 'c1', status: 'PAGA', vencimento: new Date('2026-12-25T15:00:00Z'), periodoInicio: null, cobrancaExternaId: 'pay_1', bonusMeses: 0, bonusAplicadoEm: null }];
+  db.cliente = { id: 'c1', cicloAssinatura: 'ANUAL', plano: 'PRO', mensalidade: 0, cupomPendente: 'ANUAL1', bonusPendenteMeses: 1, asaasAssinaturaId: 'sub_1' };
+  db.faturas = [{ id: 'f1', clienteId: 'c1', status: 'PAGA', valor: 1142.4, vencimento: new Date('2026-12-25T15:00:00Z'), periodoInicio: null, cobrancaExternaId: 'pay_1', bonusMeses: 0, bonusAplicadoEm: null }];
   await Promise.all([registrarPeriodoPago('f1'), registrarPeriodoPago('f1')]);
   const f = db.faturas[0];
   assert.equal(f.periodoFim.toISOString().slice(0, 10), '2028-01-25');
@@ -60,8 +60,8 @@ test('anual com 1 mes gratis: periodo de 13 meses e renovacao empurrada', async 
 
 test('Asaas fora do ar: a rotina repete o bonus depois', async () => {
   asaasChamadas.length = 0;
-  db.cliente = { id: 'c2', cicloAssinatura: 'ANUAL', cupomPendente: 'ANUAL1', bonusPendenteMeses: 1, asaasAssinaturaId: 'sub_2' };
-  db.faturas = [{ id: 'f2', clienteId: 'c2', status: 'PAGA', vencimento: new Date('2026-12-25T15:00:00Z'), periodoInicio: null, cobrancaExternaId: 'pay_1', bonusMeses: 0, bonusAplicadoEm: null }];
+  db.cliente = { id: 'c2', cicloAssinatura: 'ANUAL', plano: 'PRO', mensalidade: 0, cupomPendente: 'ANUAL1', bonusPendenteMeses: 1, asaasAssinaturaId: 'sub_2' };
+  db.faturas = [{ id: 'f2', clienteId: 'c2', status: 'PAGA', valor: 1142.4, vencimento: new Date('2026-12-25T15:00:00Z'), periodoInicio: null, cobrancaExternaId: 'pay_1', bonusMeses: 0, bonusAplicadoEm: null }];
   const original = fakeAsaas.atualizarProximoVencimento;
   fakeAsaas.atualizarProximoVencimento = async () => { throw Object.assign(new Error('fora'), { status: 503 }); };
   await registrarPeriodoPago('f2');
@@ -79,4 +79,15 @@ test('mensal nunca ganha bonus', async () => {
   await registrarPeriodoPago('f3');
   assert.equal(db.faturas[0].periodoFim.toISOString().slice(0, 10), '2027-01-25');
   assert.equal(db.faturas[0].bonusMeses, 0);
+});
+
+test('mensalidade em aberto paga depois de trocar pro anual: 1 mes e sem bonus', async () => {
+  asaasChamadas.length = 0;
+  db.cliente = { id: 'c4', cicloAssinatura: 'ANUAL', plano: 'PRO', mensalidade: 0, cupomPendente: 'ANUAL1', bonusPendenteMeses: 1, asaasAssinaturaId: 'sub_4' };
+  db.faturas = [{ id: 'f4', clienteId: 'c4', status: 'PAGA', valor: 119, vencimento: new Date('2026-12-25T15:00:00Z'), periodoInicio: null, bonusMeses: 0 }];
+  await registrarPeriodoPago('f4');
+  assert.equal(db.faturas[0].periodoFim.toISOString().slice(0, 10), '2027-01-25');
+  assert.equal(db.faturas[0].bonusMeses, 0);
+  assert.equal(db.cliente.bonusPendenteMeses, 1);
+  assert.deepEqual(asaasChamadas, []);
 });

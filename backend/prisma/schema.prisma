@@ -118,6 +118,8 @@ model Cliente {
   // Cupom de meses gratis (so anual) esperando o 1o pagamento pra virar acesso.
   cupomPendente          String?
   bonusPendenteMeses     Int      @default(0)
+  // Cupom de % que gerou a mensalidade (null = preco cheio ou negociado no CRM).
+  cupomDescontoCodigo    String?
   faturasAssinatura      FaturaAssinatura[]
   // Cobranca automatica pelo Asaas da PLATAFORMA (ver src/assinatura/asaasPlataforma.js).
   // Quando asaasAssinaturaId existe, quem gera as faturas e o Asaas (webhook);

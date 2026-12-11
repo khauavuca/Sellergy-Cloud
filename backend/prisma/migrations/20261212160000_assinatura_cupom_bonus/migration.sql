@@ -5,7 +5,10 @@
 
 -- AlterTable
 ALTER TABLE "clientes" ADD COLUMN "cupomPendente" TEXT,
-ADD COLUMN "bonusPendenteMeses" INTEGER NOT NULL DEFAULT 0;
+ADD COLUMN "bonusPendenteMeses" INTEGER NOT NULL DEFAULT 0,
+-- Cupom de % que gerou a mensalidade negociada: trocar pra um ciclo em que
+-- ele nao vale tira o desconto.
+ADD COLUMN "cupomDescontoCodigo" TEXT;
 
 -- AlterTable
 ALTER TABLE "faturas_assinatura" ADD COLUMN "cupomCodigo" TEXT,

@@ -157,3 +157,12 @@ test('cupom de meses gratis: periodo com bonus e o que fica pendente', () => {
   assert.match(descricaoAssinatura('PRO', 'ANUAL', { bonusMeses: 1, cupomCodigo: 'ANUAL1' }), /anual\) \+ 1 mês grátis \(cupom ANUAL1\)/);
   assert.doesNotMatch(descricaoAssinatura('PRO', 'ANUAL'), /grátis/);
 });
+
+test('cicloDaFatura: conta anual so conta ano quando o valor e de ano', () => {
+  const { cicloDaFatura, valorDoCiclo: v } = require('./cobranca');
+  const anual = { cicloAssinatura: 'ANUAL', plano: 'PRO', mensalidade: 0 };
+  assert.equal(cicloDaFatura(v('PRO', 'ANUAL'), anual), 'ANUAL');
+  assert.equal(cicloDaFatura(v('PRO', 'MENSAL'), anual), 'MENSAL');
+  assert.equal(cicloDaFatura(v('PREMIUM', 'MENSAL'), anual), 'MENSAL');
+  assert.equal(cicloDaFatura(v('PRO', 'ANUAL'), { ...anual, cicloAssinatura: 'MENSAL' }), 'MENSAL');
+});
