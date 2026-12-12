@@ -10,7 +10,7 @@ Entrar em https://sellergycloud.com/login
 | Clínica Bem Viver | Modelo de clínica: agenda por profissional, consultas, exames e venda de produtos | Clínicas e consultórios |
 | TecFix Assistência Técnica | Modelo de serviços em geral: serviço agendado mais venda de peças e acessórios | Assistências, oficinas, prestadores de serviço |
 | Boutique Aurora | Modelo de loja de produtos: estoque, vendas, loja online e aluguel de vestidos | Lojas e comércio |
-| Espaço Vitalle Estética | Modelo de estética e salão: agenda, comissão por profissional e pacotes de serviço | Salões, estética e beleza |
+| Espaço Vitalle Estética | Modelo de estética e salão: agenda e comissão por profissional | Salões, estética e beleza |
 
 As quatro lojas de apresentação e a Fashion ficam liberadas por tempo indeterminado, sem cobrança de plano. Loja de cliente comum paga o plano e emite nota só em produção.
 
