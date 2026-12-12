@@ -599,7 +599,7 @@ export default function VendasPage() {
           ) : (
             <>
               <div className="overflow-x-auto">
-                <table className="w-full text-[13px]">
+                <table className="w-full text-[13px] tabela-cartao">
                   <thead>
                     <tr>
                       {['Nº', 'Quando', 'Cliente', 'Itens', 'Vendedor', 'Pagamento'].map((t) => (

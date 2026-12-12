@@ -673,7 +673,7 @@ function TabelaLeads({ leads, total, pagina, totalPaginas, onPagina, stagesPorId
   return (
     <>
       <div className="overflow-x-auto">
-        <table className="w-full text-[13px]">
+        <table className="w-full text-[13px] tabela-cartao">
           <thead>
             <tr>
               <th className={TH}>Cliente</th>

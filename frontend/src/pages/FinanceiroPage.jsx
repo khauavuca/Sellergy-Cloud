@@ -673,7 +673,7 @@ export default function FinanceiroPage() {
             ) : (
               <>
               <div className="overflow-x-auto">
-                <table className="w-full text-[13px]">
+                <table className="w-full text-[13px] tabela-cartao">
                   <thead>
                     <tr>
                       {/* Checkbox 'selecionar todos elegíveis' (não-venda, não-pago, não-cancelado). */}
@@ -863,7 +863,7 @@ export default function FinanceiroPage() {
               />
             ) : (
               <div className="overflow-x-auto">
-                <table className="w-full text-[13px]">
+                <table className="w-full text-[13px] tabela-cartao">
                   <thead>
                     <tr>
                       <th className={TH}>Nome</th>
@@ -1965,7 +1965,7 @@ function ListaContasPagar({ contas, carregando, podeCriar = true, podeEditar = t
             <p className="m-0 px-4 py-8 text-center text-[13px] text-[var(--text-muted)]">Nenhuma conta neste filtro.</p>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full text-[13px]">
+              <table className="w-full text-[13px] tabela-cartao">
                 <thead>
                   <tr>
                     <th className={TH}>Vencimento</th>

@@ -485,7 +485,7 @@ function TabelaLancamentos({ pessoa, competencia, versao }) {
         <p className="px-4 py-3 text-[13px] text-[var(--text-muted)]">Nada lançado neste mês.</p>
       ) : (
         <div className="overflow-x-auto">
-          <table className="w-full text-[13px]">
+          <table className="w-full text-[13px] tabela-cartao">
             <thead>
               <tr>
                 <th className={th}>Data</th>

@@ -2,6 +2,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './App.jsx';
 import './index.css';
+import { ligarTabelasCartao } from './utils/tabelaCartao';
 
 // Depois de uma atualizacao do site, quem estava com a pagina aberta pede um
 // pedaco de codigo que nao existe mais (404) e a tela ficava branca. Aqui a
@@ -25,6 +26,8 @@ window.addEventListener('unhandledrejection', (ev) => {
     recarregarVersaoNova();
   }
 });
+
+ligarTabelasCartao();
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>

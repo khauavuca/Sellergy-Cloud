@@ -311,7 +311,7 @@ export default function PagamentosPage() {
             <div className="text-[13px] text-[var(--text-muted)] py-10 text-center">Nenhuma cobrança com esse filtro.</div>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full text-[13px]">
+              <table className="w-full text-[13px] tabela-cartao">
                 <thead>
                   <tr>
                     {['Criada', 'Origem', 'Método', 'Valor', 'Situação', 'Vence'].map((t) => (

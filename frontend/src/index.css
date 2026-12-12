@@ -302,3 +302,65 @@ a:focus-visible {
     print-color-adjust: exact !important;
   }
 }
+
+/* ===========================================================
+   TABELA VIRA CARTAO NO CELULAR (classe tabela-cartao)
+   Os nomes das colunas vem de utils/tabelaCartao.js (data-label).
+   =========================================================== */
+@media (max-width: 639px) {
+  table.tabela-cartao,
+  table.tabela-cartao tbody { display: block; width: 100%; }
+  table.tabela-cartao thead { display: none; }
+  table.tabela-cartao tr {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 8px 16px;
+    padding: 14px 16px;
+    border-bottom: 1px solid var(--border-subtle, var(--border-main));
+    position: relative;
+  }
+  table.tabela-cartao td {
+    display: block;
+    padding: 0 !important;
+    border: 0 !important;
+    text-align: left !important;
+    white-space: normal !important;
+    min-width: 0;
+    flex: 1 1 calc(50% - 16px);
+  }
+  table.tabela-cartao td:first-child {
+    flex-basis: 100%;
+    font-weight: 600;
+  }
+  table.tabela-cartao td[data-label]:not(:first-child)::before {
+    content: attr(data-label);
+    display: block;
+    margin-bottom: 2px;
+    font-size: 11px;
+    font-weight: 500;
+    color: var(--text-muted);
+  }
+  table.tabela-cartao td:empty,
+  table.tabela-cartao td[data-label='']:not(:first-child)::before,
+  table.tabela-cartao td[data-label='Ações']:not(:first-child)::before { display: none; }
+  /* Coluna de acoes: ultima linha do cartao, alinhada a direita. */
+  table.tabela-cartao td:last-child:not(:first-child)[data-label=''],
+  table.tabela-cartao td:last-child:not(:first-child)[data-label='Ações'] {
+    flex-basis: 100%;
+    display: flex;
+    justify-content: flex-end;
+  }
+  /* Caixinha de selecao na 1a coluna: fica pequena, e a coluna seguinte vira o titulo. */
+  table.tabela-cartao td:first-child:has(input[type='checkbox']) {
+    flex: 0 0 auto;
+    padding-right: 0 !important;
+  }
+  table.tabela-cartao td:first-child:has(input[type='checkbox']) + td {
+    flex: 1 1 calc(100% - 40px);
+    font-weight: 600;
+  }
+  table.tabela-cartao td:first-child:has(input[type='checkbox']) + td:not(:first-child)::before { display: none; }
+  /* Linha unica de vazio/carregando ocupa o cartao todo. */
+  table.tabela-cartao td[colspan] { flex-basis: 100%; padding-right: 0 !important; font-weight: 400; }
+}

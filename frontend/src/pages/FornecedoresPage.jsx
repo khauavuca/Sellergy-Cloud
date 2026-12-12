@@ -148,7 +148,7 @@ export default function FornecedoresPage() {
             />
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full text-[13px]">
+              <table className="w-full text-[13px] tabela-cartao">
                 <thead>
                   <tr>
                     <th className={TH}>Nome</th>

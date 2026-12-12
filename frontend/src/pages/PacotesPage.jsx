@@ -392,7 +392,7 @@ export default function PacotesPage() {
             <div className="px-4 py-8 text-[13px] text-center text-[var(--text-muted)]">{textoVazio}</div>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full text-[13px]">
+              <table className="w-full text-[13px] tabela-cartao">
                 <thead>
                   <tr>
                     {['Cliente', 'Pacote', 'Sessões', 'Validade', 'Pagamento', 'Valor', 'Situação'].map((t) => (

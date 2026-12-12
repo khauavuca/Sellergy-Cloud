@@ -504,7 +504,7 @@ export default function CampanhasPage() {
             <div className="text-center py-10 text-[var(--text-muted)] text-[13px]">Nenhuma campanha nessa situação.</div>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full text-[13px]">
+              <table className="w-full text-[13px] tabela-cartao">
                 <thead>
                   <tr>
                     <th className={th}>Campanha</th>
@@ -628,7 +628,7 @@ export default function CampanhasPage() {
             />
           ) : (
             <div className={clsx('overflow-x-auto transition-opacity duration-150', carregando && 'opacity-50 pointer-events-none')} aria-busy={carregando}>
-              <table className="w-full text-[13px]">
+              <table className="w-full text-[13px] tabela-cartao">
                 <thead>
                   <tr>
                     <th className={th}>Cliente</th>

@@ -353,7 +353,7 @@ export default function DevolucoesPage() {
             />
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full text-[13px]">
+              <table className="w-full text-[13px] tabela-cartao">
                 <caption className="sr-only">
                   {FILTROS.find((f) => f.valor === filtro)?.label}: {listaFiltrada.length} item(ns)
                 </caption>
