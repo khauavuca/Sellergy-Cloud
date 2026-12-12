@@ -283,4 +283,32 @@ roteador.post('/cobrancas/:id/sincronizar', async (req, res) => {
   }
 });
 
+// GET /pagamentos/cobrancas/:id/estorno -> da para estornar agora? Se nao, o
+// motivo diz onde cancelar antes (regras em services/estornoCobranca).
+roteador.get('/cobrancas/:id/estorno', async (req, res) => {
+  try {
+    const r = await require('../services/estornoCobranca').consultarEstorno({ clienteId: req.usuario.clienteId, cobrancaId: req.params.id });
+    if (r.codigo === 'NAO_ENCONTRADA') return res.status(404).json({ erro: r.motivo });
+    res.json(r);
+  } catch (e) {
+    console.error('[pagamentos/estorno consulta]', e);
+    res.status(500).json({ erro: 'Erro ao consultar o estorno.' });
+  }
+});
+
+// POST /pagamentos/cobrancas/:id/estornar -> devolve o dinheiro no provedor.
+roteador.post('/cobrancas/:id/estornar', async (req, res) => {
+  try {
+    const r = await require('../services/estornoCobranca').estornarCobranca({
+      clienteId: req.usuario.clienteId, cobrancaId: req.params.id, usuarioNome: req.usuario?.nome || null,
+    });
+    if (!r.ok) return res.status(r.status).json({ erro: r.erro, codigo: r.codigo });
+    const cobranca = await prisma.cobranca.findFirst({ where: { id: req.params.id, clienteId: req.usuario.clienteId }, select: CAMPOS_COBRANCA });
+    res.json({ ok: true, valor: r.valor, cobranca });
+  } catch (e) {
+    console.error('[pagamentos/estornar]', e);
+    res.status(500).json({ erro: 'Erro ao estornar a cobrança.' });
+  }
+});
+
 module.exports = roteador;

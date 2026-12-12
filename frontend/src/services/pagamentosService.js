@@ -36,4 +36,16 @@ export async function resumoCobrancas() {
   return r.data;
 }
 
-export default { obterConfig, salvarConfig, listarCobrancas, criarCobranca, sincronizar, resumoCobrancas };
+/** Dá para estornar agora? Devolve { pode, motivo, valor, metodo, emDobro }. */
+export async function consultarEstorno(id) {
+  const r = await api.get(`/pagamentos/cobrancas/${id}/estorno`);
+  return r.data;
+}
+
+/** Devolve o dinheiro no provedor. Devolve { ok, valor, cobranca }. */
+export async function estornar(id) {
+  const r = await api.post(`/pagamentos/cobrancas/${id}/estornar`);
+  return r.data;
+}
+
+export default { obterConfig, salvarConfig, listarCobrancas, criarCobranca, sincronizar, resumoCobrancas, consultarEstorno, estornar };

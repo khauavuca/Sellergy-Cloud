@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { CreditCard, Plus, RefreshCw, QrCode, Link as LinkIcon, Copy, ExternalLink, ChevronRight } from 'lucide-react';
+import { CreditCard, Plus, RefreshCw, QrCode, Link as LinkIcon, Copy, ExternalLink, ChevronRight, Undo2 } from 'lucide-react';
 import {
   Button, Badge, EmptyState, Input, Select, useToast, BotaoExportar,
   Pagina, FaixaNumeros, Numero, ColunasPagina, Painel, LinhaInfo, BarraFerramentas, AbasPilula,
@@ -115,6 +115,7 @@ export default function PagamentosPage() {
   const [selId, setSelId] = useState(null);
   const [detalheAberto, setDetalheAberto] = useState(false);
   const [sincronizandoId, setSincronizandoId] = useState(null);
+  const [estornoId, setEstornoId] = useState(null);
   const telaLarga = useTelaLarga();
 
   const ver = (id) => {
@@ -154,6 +155,13 @@ export default function PagamentosPage() {
     </Button>,
     [configAtiva]
   );
+
+  const aoEstornar = (atualizada, valor) => {
+    if (atualizada) setCobrancas((lista) => lista.map((c) => (c.id === atualizada.id ? { ...c, ...atualizada } : c)));
+    pagamentosService.resumoCobrancas().then(setResumoServidor).catch(() => {});
+    setEstornoId(null);
+    toast.success(`Estorno feito: ${fmtBRL(valor)} devolvidos.`);
+  };
 
   const sincronizar = async (id) => {
     setSincronizandoId(id);
@@ -335,6 +343,7 @@ export default function PagamentosPage() {
                   carregando={carregando}
                   onSincronizar={sincronizar}
                   sincronizando={sincronizandoId === selecionada?.id}
+                  onEstornar={setEstornoId}
                 />
                 <LinhaDoTempo cobranca={selecionada} />
               </>
@@ -465,6 +474,13 @@ export default function PagamentosPage() {
         onClose={() => setDetalheAberto(false)}
         onSincronizar={sincronizar}
         sincronizando={sincronizandoId === noModal?.id}
+        onEstornar={setEstornoId}
+      />
+
+      <EstornarCobranca
+        cobranca={estornoId ? cobrancas.find((c) => c.id === estornoId) || null : null}
+        onFechar={() => setEstornoId(null)}
+        onEstornada={aoEstornar}
       />
     </Pagina>
   );
@@ -593,7 +609,7 @@ function CampoCopia({ id, rotulo, valor, emModal, mono = false, className, child
 const cobrancaTravada = (c) => c.status === 'PAGO' || c.status === 'ESTORNADO';
 
 // --- Coluna direita: detalhe da cobrança selecionada ---
-function DetalheCobranca({ cobranca: c, carregando, onSincronizar, sincronizando }) {
+function DetalheCobranca({ cobranca: c, carregando, onSincronizar, sincronizando, onEstornar }) {
   if (carregando) {
     return (
       <Painel titulo="Detalhe da cobrança">
@@ -622,6 +638,11 @@ function DetalheCobranca({ cobranca: c, carregando, onSincronizar, sincronizando
         <Button variant="secondary" size="sm" icon={RefreshCw} onClick={() => onSincronizar(c.id)} loading={sincronizando} disabled={cobrancaTravada(c)} className="h-9">
           Atualizar situação
         </Button>
+        {c.status === 'PAGO' && onEstornar && (
+          <Button variant="secondary" size="sm" icon={Undo2} onClick={() => onEstornar(c.id)} className="h-9">
+            Estornar pagamento
+          </Button>
+        )}
         <p className="m-0 text-xs text-[var(--text-muted)]">{OBS_STATUS[c.status]}</p>
       </div>
     </Painel>
@@ -629,7 +650,7 @@ function DetalheCobranca({ cobranca: c, carregando, onSincronizar, sincronizando
 }
 
 // --- Celular e telas estreitas: o mesmo detalhe, em modal ---
-function DetalheCobrancaModal({ cobranca: c, onClose, onSincronizar, sincronizando }) {
+function DetalheCobrancaModal({ cobranca: c, onClose, onSincronizar, sincronizando, onEstornar }) {
   if (!c) return null;
   return (
     <Modal isOpen onClose={onClose} title={fmtBRL(c.valor)} description={subtituloCobranca(c)} size="md" fecharAoClicarFora>
@@ -647,6 +668,77 @@ function DetalheCobrancaModal({ cobranca: c, onClose, onSincronizar, sincronizan
           <Button icon={RefreshCw} onClick={() => onSincronizar(c.id)} loading={sincronizando} className="max-sm:h-11 whitespace-nowrap">
             Atualizar situação
           </Button>
+        )}
+        {c.status === 'PAGO' && onEstornar && (
+          <Button variant="secondary" icon={Undo2} onClick={() => onEstornar(c.id)} className="max-sm:h-11 whitespace-nowrap">
+            Estornar
+          </Button>
+        )}
+      </RodapeModal>
+    </Modal>
+  );
+}
+
+// --- Estorno: consulta se pode, mostra o motivo quando não pode, e confirma ---
+function EstornarCobranca({ cobranca: c, onFechar, onEstornada }) {
+  const toast = useToast();
+  const id = c?.id || null;
+  const [consulta, setConsulta] = useState({ id: null, dados: null, erro: null });
+  const [enviando, setEnviando] = useState(false);
+
+  useEffect(() => {
+    if (!id) return undefined;
+    let vivo = true;
+    pagamentosService.consultarEstorno(id)
+      .then((dados) => { if (vivo) setConsulta({ id, dados, erro: null }); })
+      .catch((e) => { if (vivo) setConsulta({ id, dados: null, erro: e.response?.data?.erro || 'Não foi possível consultar o estorno. Tente de novo.' }); });
+    return () => { vivo = false; };
+  }, [id]);
+
+  if (!c) return null;
+  const pronta = consulta.id === id;
+  const dados = pronta ? consulta.dados : null;
+  const bloqueio = pronta ? (consulta.erro || (dados && !dados.pode ? dados.motivo : null)) : null;
+  const pode = !!dados?.pode;
+
+  const confirmar = async () => {
+    setEnviando(true);
+    try {
+      const r = await pagamentosService.estornar(id);
+      onEstornada(r.cobranca, r.valor);
+    } catch (e) {
+      toast.error(e.response?.data?.erro || 'Não foi possível estornar agora.');
+    } finally {
+      setEnviando(false);
+    }
+  };
+
+  return (
+    <Modal isOpen onClose={enviando ? () => {} : onFechar} title="Estornar pagamento" description={subtituloCobranca(c)} size="sm">
+      <div className="space-y-4">
+        <div className="flex items-baseline justify-between gap-3">
+          <span className="text-sm text-[var(--text-secondary)]">Valor que volta para o cliente</span>
+          <strong className="text-xl text-[var(--text-primary)] tabular-nums">{fmtBRL(c.valor)}</strong>
+        </div>
+        {!pronta && <div className="h-16 rounded-lg bg-[var(--bg-subtle)] animate-pulse" aria-label="Consultando" />}
+        {bloqueio && (
+          <p role="alert" className="m-0 rounded-lg bg-[var(--warning-soft)] px-3 py-2.5 text-[13px] leading-relaxed text-[var(--warning-text)]">
+            {bloqueio}
+          </p>
+        )}
+        {pode && (
+          <ul className="m-0 pl-4 space-y-1.5 text-[13px] text-[var(--text-secondary)] leading-relaxed">
+            {dados.emDobro && <li>Há outro pagamento desta mesma compra: este é devolvido e a compra continua valendo.</li>}
+            <li>O dinheiro volta pelo mesmo meio em que foi pago.</li>
+            <li>No Pix costuma cair na hora; no cartão pode aparecer só na próxima fatura.</li>
+            <li>Não dá para desfazer depois.</li>
+          </ul>
+        )}
+      </div>
+      <RodapeModal>
+        <Button variant="secondary" onClick={onFechar} disabled={enviando}>{pode ? 'Voltar' : 'Fechar'}</Button>
+        {pode && (
+          <Button variant="primary" icon={Undo2} loading={enviando} onClick={confirmar}>Estornar</Button>
         )}
       </RodapeModal>
     </Modal>
