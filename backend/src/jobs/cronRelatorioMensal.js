@@ -80,6 +80,9 @@ async function executar() {
         } catch (e) {
           console.error(`[cronRelatorioMensal] notificação tenant ${r.nome}:`, e?.message);
         }
+        // O mesmo fechamento por e-mail, com os numeros do mes.
+        await require('../financeiro/emailsCaixa').enviarFechamentoMensal({ clienteId: r.clienteId, ano, mes })
+          .catch((e) => console.error(`[cronRelatorioMensal] e-mail tenant ${r.nome}:`, e?.message));
       }
     } else {
       // Dia comum — não faz nada.

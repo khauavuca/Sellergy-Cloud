@@ -33,6 +33,7 @@ const CATEGORIA_POR_TIPO = {
   WHATSAPP_CLOUD_TOKEN: 'WhatsApp',
   WHATSAPP_BAILEYS_SESSION: 'WhatsApp',
   DEEPSEEK_KEY: 'IA',
+  MELHOR_ENVIO_APP: 'Frete',
 };
 
 // Schema esperado de `dados` por tipo. Os nomes dos campos batem com o que cada
@@ -45,16 +46,22 @@ const CATEGORIA_POR_TIPO = {
 // nenhum efeito real. O identificador que de fato importa pro roteamento —
 // qual numero pertence a qual bot — vive em Bot.identificadorCanal.
 const SCHEMA_POR_TIPO = {
-  WHATSAPP_CLOUD_TOKEN: { obrigatorios: ['accessToken'], opcionais: [] },
-  MERCADO_PAGO_KEY: { obrigatorios: ['accessToken'], opcionais: ['webhookSecret'] },
+  // appSecret: segredo do app DO CLIENTE na Meta; confere a assinatura do
+  // webhook (cada cliente usa o proprio app). Ver assinaturaWebhookMeta.js.
+  WHATSAPP_CLOUD_TOKEN: { obrigatorios: ['accessToken'], opcionais: ['appSecret'] },
+  MERCADO_PAGO_KEY: { obrigatorios: ['accessToken'], opcionais: ['webhookSecret', 'publicKey'] },
   ASAAS_KEY: { obrigatorios: ['apiKey'], opcionais: ['webhookSecret'] },
-  PAGARME_KEY: { obrigatorios: ['secretKey'], opcionais: ['webhookSecret'] },
+  PAGARME_KEY: { obrigatorios: ['secretKey'], opcionais: ['webhookSecret', 'publicKey'] },
   FOCUS_NFE_KEY: { obrigatorios: ['token'], opcionais: [] },
-  NUVEM_FISCAL_KEY: { obrigatorios: ['accessToken'], opcionais: [] },
+  // clientId + clientSecret (opcionais): o adapter renova o token OAuth sozinho.
+  NUVEM_FISCAL_KEY: { obrigatorios: ['accessToken'], opcionais: ['clientId', 'clientSecret'] },
   // Credencial de PLATAFORMA (uma so, da Sellergy — nao do tenant). Nao passa
   // pela rota /admin/clientes/:id/credenciais como as demais; tem rota propria
   // (admin-credencial-ia.routes.js) porque nao pertence a nenhum cliente.
   DEEPSEEK_KEY: { obrigatorios: ['apiKey'], opcionais: [] },
+  // Tambem de PLATAFORMA: o aplicativo do Sellergy no Melhor Envio (OAuth2).
+  // Fora de TIPOS_VALIDOS de proposito: nenhum cliente cadastra esta chave.
+  MELHOR_ENVIO_APP: { obrigatorios: ['clientId', 'clientSecret'], opcionais: ['sandbox', 'contato'] },
 };
 
 const TAM_MAX_NOME = 120;

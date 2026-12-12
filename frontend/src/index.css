@@ -27,14 +27,14 @@
   --text-main:        #0A0A0A;   /* near-black, titulos */
   --text-secondary:   #525252;   /* corpo de texto */
   --text-muted:       #8A8A85;   /* labels, helpers */
-  --text-on-primary:  #FFFFFF;   /* texto sobre primario preto */
+  --text-on-primary:  #FFFFFF;   /* texto sobre o verde da marca */
   --text-on-accent:   #FFFFFF;   /* texto sobre accent terracota */
 
-  /* ── Primary (acoes principais) ──────────────────────────── */
-  --primary:         #0A0A0A;
-  --primary-hover:   #1F1F1F;
-  --primary-active:  #2A2A2A;
-  --primary-soft:    #F0F0EC;
+  /* ── Primary (acoes principais): verde da marca, igual ao prototipo ── */
+  --primary:         #136F4D;
+  --primary-hover:   #0F5C40;
+  --primary-active:  #0B4A33;
+  --primary-soft:    #E3F1EA;
 
   /* ── Accent (terracota) ──────────────────────────────────── */
   --accent:          #C4704A;
@@ -75,6 +75,15 @@
   --radius-xl:    12px;
   --radius-2xl:   14px;
   --radius-full:  9999px;
+
+  /* ── Menu lateral escuro (igual nos dois temas) ─────────── */
+  --sb-bg:        #0F1A15;
+  --sb-borda:     rgba(255, 255, 255, 0.08);
+  --sb-texto:     #B7C4BD;
+  --sb-titulo:    #8FA399;
+  --sb-hover:     rgba(255, 255, 255, 0.06);
+  --sb-ativo:     #1E8A60;
+  --sb-sub-ativo: rgba(255, 255, 255, 0.10);
 }
 
 /* ===========================================================
@@ -95,13 +104,13 @@
   --text-main:        #FAFAF7;
   --text-secondary:   #B4B4B0;
   --text-muted:       #707070;
-  --text-on-primary:  #0A0A0A;
+  --text-on-primary:  #04140D;   /* verde claro pede texto escuro */
   --text-on-accent:   #FFFFFF;
 
-  --primary:         #FAFAF7;
-  --primary-hover:   #E8E8E5;
-  --primary-active:  #D4D4D0;
-  --primary-soft:    #1C1C1C;
+  --primary:         #3DBE8B;
+  --primary-hover:   #55CB9B;
+  --primary-active:  #2FA97A;
+  --primary-soft:    #14281F;
 
   --accent:          #D4845C;
   --accent-hover:    #C4704A;
@@ -131,6 +140,9 @@
   --shadow-md:  0 8px 24px rgba(0, 0, 0, 0.5);
   --shadow-lg:  0 20px 48px rgba(0, 0, 0, 0.6);
   --shadow-focus: 0 0 0 3px rgba(212, 132, 92, 0.2);
+
+  --sb-bg:        #0B120F;
+  --sb-borda:     rgba(255, 255, 255, 0.07);
 }
 
 /* ===========================================================
@@ -138,10 +150,14 @@
    =========================================================== */
 html {
   background-color: var(--bg-app);
+  /* Tabela larga rola por dentro do quadro; a pagina nunca fica mais larga
+     que a tela (no celular o navegador abria a pagina larga e miniaturizava). */
+  overflow-x: clip;
 }
 
 body {
   margin: 0;
+  overflow-x: clip;
   font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto',
     'Helvetica Neue', sans-serif;
   font-feature-settings: 'cv11', 'ss01', 'ss03';
@@ -154,6 +170,17 @@ body {
 
 * {
   -webkit-tap-highlight-color: transparent;
+}
+
+/* Celular: o Safari do iPhone dá zoom sozinho ao tocar num campo com letra
+   menor que 16px (os campos usam text-sm, 14px). Fora das camadas do Tailwind
+   pra valer sobre o text-sm; os campos de letra grande ficam como estão. */
+@media (pointer: coarse) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not(.text-lg):not(.text-xl):not(.text-2xl):not(.text-3xl):not(.text-4xl),
+  select:not(.text-lg):not(.text-xl):not(.text-2xl),
+  textarea:not(.text-lg):not(.text-xl):not(.text-2xl) {
+    font-size: 16px;
+  }
 }
 
 ::selection {
@@ -224,30 +251,10 @@ a:focus-visible {
   outline-offset: 3px;
 }
 
-/* ===========================================================
-   COMPATIBILIDADE COM PAGINAS LEGADAS
-   (componentes antigos com classes hardcoded estilo dark)
-   Vamos remover esses overrides quando reescrevermos cada pagina.
-   =========================================================== */
-
-:not(.dark) .text-white {
-  color: var(--text-main) !important;
-}
-:not(.dark) .text-gray-200,
-:not(.dark) .text-gray-300 { color: var(--text-secondary) !important; }
-:not(.dark) .text-gray-400,
-:not(.dark) .text-gray-500,
-:not(.dark) .text-gray-600 { color: var(--text-muted) !important; }
-
-:not(.dark) [class*="bg-white\/"] {
-  background-color: var(--bg-subtle) !important;
-}
-:not(.dark) [class*="bg-black\/"] {
-  background-color: var(--bg-subtle) !important;
-}
-:not(.dark) [class*="border-white\/"] {
-  border-color: var(--border-main) !important;
-}
+/* Placeholder legivel no tema claro. (Os overrides antigos de text-white,
+   text-gray-* e bg-white/ das paginas legadas foram removidos em 24/11/2026:
+   nenhuma pagina usava mais, e eles escureciam texto branco em fundo
+   escuro na landing, em botoes de perigo e nos avisos.) */
 
 :not(.dark) input::placeholder,
 :not(.dark) textarea::placeholder {
@@ -294,4 +301,81 @@ a:focus-visible {
     -webkit-print-color-adjust: exact !important;
     print-color-adjust: exact !important;
   }
+}
+
+/* ===========================================================
+   TABELA VIRA CARTAO NO CELULAR (classe tabela-cartao)
+   Os nomes das colunas vem de utils/tabelaCartao.js (data-label).
+   =========================================================== */
+@media (max-width: 639px) {
+  table.tabela-cartao,
+  table.tabela-cartao tbody { display: block; width: 100%; }
+  table.tabela-cartao thead { display: none; }
+  table.tabela-cartao tr {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 8px 16px;
+    padding: 14px 16px;
+    border-bottom: 1px solid var(--border-subtle, var(--border-main));
+    position: relative;
+  }
+  table.tabela-cartao td {
+    display: block;
+    padding: 0 !important;
+    border: 0 !important;
+    text-align: left !important;
+    white-space: normal !important;
+    min-width: 0;
+    flex: 1 1 calc(50% - 16px);
+  }
+  table.tabela-cartao td:first-child {
+    flex-basis: 100%;
+    font-weight: 600;
+  }
+  table.tabela-cartao td[data-label]:not(:first-child)::before {
+    content: attr(data-label);
+    display: block;
+    margin-bottom: 2px;
+    font-size: 11px;
+    font-weight: 500;
+    color: var(--text-muted);
+  }
+  table.tabela-cartao td:empty,
+  table.tabela-cartao td[data-label='']:not(:first-child)::before,
+  table.tabela-cartao td[data-label='Ações']:not(:first-child)::before { display: none; }
+  /* Coluna de acoes: ultima linha do cartao, alinhada a direita. */
+  table.tabela-cartao td:last-child:not(:first-child)[data-label=''],
+  table.tabela-cartao td:last-child:not(:first-child)[data-label='Ações'] {
+    flex-basis: 100%;
+    display: flex;
+    justify-content: flex-end;
+  }
+  /* Caixinha de selecao na 1a coluna: fica pequena, e a coluna seguinte vira o titulo. */
+  table.tabela-cartao td:first-child:has(input[type='checkbox']) {
+    flex: 0 0 auto;
+    padding-right: 0 !important;
+  }
+  table.tabela-cartao td:first-child:has(input[type='checkbox']) + td {
+    flex: 1 1 calc(100% - 40px);
+    font-weight: 600;
+  }
+  table.tabela-cartao td:first-child:has(input[type='checkbox']) + td:not(:first-child)::before { display: none; }
+  /* Linha unica de vazio/carregando ocupa o cartao todo. */
+  table.tabela-cartao td[colspan] { flex-basis: 100%; padding-right: 0 !important; font-weight: 400; }
+}
+
+/* Celular: texto comprido sem espaco (e-mail, link, codigo) quebra a linha
+   em vez de empurrar a tela pro lado. */
+@media (max-width: 639px) {
+  main, header, [role='dialog'] { overflow-wrap: break-word; }
+  main img, main video, main iframe { max-width: 100%; }
+}
+
+/* Celular: campos com 16px (o iPhone nao da zoom ao tocar) e rotulos legiveis. */
+@media (max-width: 639px) {
+  input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='color']),
+  select,
+  textarea { font-size: 16px !important; }
+  [role='dialog'] label { font-size: 14px; }
 }

@@ -5,24 +5,46 @@
 // do JWT (ou do query.clienteId quando o solicitante e ADMIN).
 
 const prisma = require('../prisma');
+const R = require('../financeiro/regras');
 
 // =====================================================================
 // Helpers de periodo
 // =====================================================================
 // O front passa `?inicio=ISO&fim=ISO` (ou um dos presets).
 // Default: ultimos 30 dias (incluindo hoje), exclusive de fim+1d.
+// "YYYY-MM-DD" vira inicio/fim do dia em Brasilia; ISO completo e usado
+// como veio. Data invalida ou inicio depois do fim -> 422 (comPeriodoValido).
 function resolverPeriodo(query) {
-  const fim = query.fim ? new Date(query.fim) : new Date();
-  const inicio = query.inicio ? new Date(query.inicio) : (() => {
-    const d = new Date(fim);
-    d.setDate(d.getDate() - 29); // 30 dias inclusivos
-    d.setHours(0, 0, 0, 0);
-    return d;
-  })();
-  // fim sempre vai ate fim do dia
-  const fimDia = new Date(fim);
-  fimDia.setHours(23, 59, 59, 999);
-  return { inicio, fim: fimDia };
+  const p = R.lerPeriodo({ inicio: query.inicio, fim: query.fim }, { padraoDias: 30 });
+  if (!p.ok) throw Object.assign(new Error(p.erro), { status: 422 });
+  return { inicio: p.inicio, fim: p.fim };
+}
+
+// Valida o periodo antes de entrar no relatorio (que trata erro como 500).
+function comPeriodoValido(fn) {
+  return (req, res) => {
+    const p = R.lerPeriodo({ inicio: req.query.inicio, fim: req.query.fim }, { padraoDias: 30 });
+    if (!p.ok) return res.status(422).json({ erro: p.erro });
+    return fn(req, res);
+  };
+}
+
+// Movimentacao de VENDA so conta se a venda esta concluida (cancelada ou
+// estornada sai do CMV e dos rankings; saida manual sem venda tambem).
+const VENDA_CONCLUIDA = { venda: { is: { status: 'COMPLETED' } } };
+
+// A venda grava CREDITO/DEBITO; agenda, pacote e lancamento gravam CARTAO_*.
+// No relatorio e o mesmo cartao: agrupa e filtra pelos dois nomes.
+const APELIDOS_METODO = { CARTAO_CREDITO: 'CREDITO', CARTAO_DEBITO: 'DEBITO' };
+// Vence hoje nao e atraso: so conta depois que o dia acabou (horario de Brasilia).
+const inicioDeHojeBr = () => new Date(`${new Date(Date.now() - 3 * 3600 * 1000).toISOString().slice(0, 10)}T00:00:00-03:00`);
+function metodoCanonico(m) {
+  return APELIDOS_METODO[m] || m;
+}
+function filtroDeMetodo(m) {
+  const canon = metodoCanonico(m);
+  const nomes = [canon, ...Object.keys(APELIDOS_METODO).filter((k) => APELIDOS_METODO[k] === canon)];
+  return nomes.length > 1 ? { in: nomes } : canon;
 }
 
 // Calcula periodo anterior do mesmo tamanho (pra comparar "vs anterior").
@@ -84,7 +106,7 @@ async function visaoExecutiva(req, res) {
           clienteId,
           tipo: 'RECEITA',
           status: 'PENDENTE',
-          dataVencimento: { lt: hoje },
+          dataVencimento: { lt: inicioDeHojeBr() },
         },
         _sum: { valor: true },
         _count: true,
@@ -97,6 +119,7 @@ async function visaoExecutiva(req, res) {
           tipo: 'VENDA',
           data: { gte: periodo.inicio, lte: periodo.fim },
           variacao: { produto: { clienteId } },
+          ...VENDA_CONCLUIDA,
         },
         select: {
           quantidade: true,
@@ -131,6 +154,7 @@ async function visaoExecutiva(req, res) {
           tipo: 'VENDA',
           data: { gte: periodo.inicio, lte: periodo.fim },
           variacao: { produto: { clienteId } },
+          ...VENDA_CONCLUIDA,
         },
         select: {
           quantidade: true,
@@ -271,11 +295,25 @@ async function relatorioCRM(req, res) {
     const filtroEtapa = typeof req.query.etapaId === 'string' && req.query.etapaId ? req.query.etapaId : null;
     const filtroOrigem = typeof req.query.origem === 'string' && req.query.origem ? req.query.origem : null;
 
+    // Cliente "do periodo": chegou, foi atualizado ou teve contato dentro dele.
+    // E o que faz o funil e os totais acompanharem o filtro de datas.
+    const noPeriodo = { gte: periodo.inicio, lte: periodo.fim };
+    const ondeParados = {
+      clienteId,
+      OR: [
+        { ultimoContato: null, criadoEm: { lt: seteDiasAtras } },
+        { ultimoContato: { lt: seteDiasAtras } },
+      ],
+      ...(filtroEtapa ? { etapaId: filtroEtapa } : {}),
+      ...(filtroOrigem ? { origem: filtroOrigem } : {}),
+    };
+
     const [
       etapas,
       leadsTodos,
       leadsCriadosNoPeriodo,
       leadsParados,
+      totalParados,
       vendasComLead,
       topProdutosFunil,
       historicoMovimentos,
@@ -287,10 +325,11 @@ async function relatorioCRM(req, res) {
         select: { id: true, nome: true, ordem: true, cor: true },
       }),
 
-      // 2. Todos os leads ATUAIS — pra montar o funil
+      // 2. Leads com movimento NO PERIODO, na etapa em que estao hoje — pra montar o funil
       prisma.lead.findMany({
         where: {
           clienteId,
+          OR: [{ criadoEm: noPeriodo }, { ultimoContato: noPeriodo }, { atualizadoEm: noPeriodo }],
           ...(filtroEtapa ? { etapaId: filtroEtapa } : {}),
           ...(filtroOrigem ? { origem: filtroOrigem } : {}),
         },
@@ -319,15 +358,7 @@ async function relatorioCRM(req, res) {
       // 4. Leads parados — sem ultimoContato (ou criadoEm) em > 7 dias
       // Limita a 50 pra UI nao explodir.
       prisma.lead.findMany({
-        where: {
-          clienteId,
-          OR: [
-            { ultimoContato: null, criadoEm: { lt: seteDiasAtras } },
-            { ultimoContato: { lt: seteDiasAtras } },
-          ],
-          ...(filtroEtapa ? { etapaId: filtroEtapa } : {}),
-          ...(filtroOrigem ? { origem: filtroOrigem } : {}),
-        },
+        where: ondeParados,
         orderBy: [{ ultimoContato: 'asc' }, { criadoEm: 'asc' }],
         take: 50,
         select: {
@@ -336,6 +367,9 @@ async function relatorioCRM(req, res) {
           criadoEm: true, ultimoContato: true,
         },
       }),
+
+      // 4b. Quantos estao parados ao todo (a lista acima mostra so os 50 mais antigos).
+      prisma.lead.count({ where: ondeParados }),
 
       // 5. Vendas associadas a leads (pra calcular conversao por origem)
       prisma.venda.findMany({
@@ -368,12 +402,12 @@ async function relatorioCRM(req, res) {
       }),
 
       // 7. Historico — pra calcular tempo medio que leads ficam em cada etapa.
-      // Pega so MOVIDO (entradas em etapa) das ultimas 60 dias.
+      // Pega so MOVIDO (entradas em etapa) dentro do periodo.
       prisma.historicoLead.findMany({
         where: {
           lead: { clienteId },
           acao: 'MOVIDO',
-          criadoEm: { gte: new Date(hoje.getTime() - 60 * 24 * 60 * 60 * 1000) },
+          criadoEm: noPeriodo,
         },
         orderBy: { criadoEm: 'asc' },
         select: {
@@ -441,10 +475,19 @@ async function relatorioCRM(req, res) {
       item.conversoes += 1;
       item.valorConversoes += Number(v.valor || 0);
     }
+    // Taxa = dos clientes NOVOS da origem, quantos compraram (cliente, nao venda).
+    const novosQueCompraram = R.conversaoDeNovos(leadsCriadosNoPeriodo.map((l) => l.id), vendasComLead);
+    const compraramPorOrigem = new Map();
+    for (const l of leadsCriadosNoPeriodo) {
+      if (!novosQueCompraram.compraram.has(l.id)) continue;
+      const orig = (l.origem || 'Manual').trim() || 'Manual';
+      compraramPorOrigem.set(orig, (compraramPorOrigem.get(orig) || 0) + 1);
+    }
     const origens = [...origemMap.values()]
       .map((o) => ({
         ...o,
-        taxaConversao: o.leads > 0 ? Number(((o.conversoes / o.leads) * 100).toFixed(1)) : null,
+        novosQueCompraram: compraramPorOrigem.get(o.origem) || 0,
+        taxaConversao: o.leads > 0 ? Number((((compraramPorOrigem.get(o.origem) || 0) / o.leads) * 100).toFixed(1)) : null,
       }))
       .sort((a, b) => b.leads - a.leads);
 
@@ -532,9 +575,7 @@ async function relatorioCRM(req, res) {
     const valorTotalFunil = leadsTodos.reduce((acc, l) => acc + Number(l.valor || 0), 0);
     const totalCriadosPeriodo = leadsCriadosNoPeriodo.length;
     const totalConversoesPeriodo = vendasComLead.length;
-    const taxaConversaoGeral = totalCriadosPeriodo > 0
-      ? Number(((totalConversoesPeriodo / totalCriadosPeriodo) * 100).toFixed(1))
-      : null;
+    const taxaConversaoGeral = novosQueCompraram.taxa;
 
     res.json({
       periodo: {
@@ -547,8 +588,10 @@ async function relatorioCRM(req, res) {
         criadosPeriodo: totalCriadosPeriodo,
         conversoesPeriodo: totalConversoesPeriodo,
         taxaConversao: taxaConversaoGeral,
+        novosQueCompraram: novosQueCompraram.compraram.size,
         leadsSemEtapa,
         valorSemEtapa,
+        parados: totalParados,
       },
       funil,
       origens,
@@ -608,7 +651,7 @@ async function relatorioFinanceiro(req, res) {
           clienteId,
           tipo: 'RECEITA',
           status: 'PENDENTE',
-          dataVencimento: { lt: hoje },
+          dataVencimento: { lt: inicioDeHojeBr() },
           ...(filtroCategoria ? { categoriaId: filtroCategoria } : {}),
         },
         select: {
@@ -622,20 +665,23 @@ async function relatorioFinanceiro(req, res) {
 
       // Indice de eficacia (mesma logica do dashboard financeiro)
       (async () => {
-        const seteDiasAtras = new Date(hoje.getTime() - 7 * 24 * 60 * 60 * 1000);
+        // Das receitas que venceram nos ultimos 7 dias (nao canceladas),
+        // quantas ja foram pagas. Nunca passa de 100%.
+        const hojeBRT = R.lerLimite(R.diaBRT(hoje), 'inicio', 'Hoje').data;
+        const seteDiasAtras = new Date(hojeBRT.getTime() - 7 * R.DIA_MS);
         const [recuperados, totalVencidosSemana, saldoEmRiscoAg] = await Promise.all([
           prisma.lancamentoFinanceiro.count({
-            where: { clienteId, status: 'PAGO', atualizadoEm: { gte: seteDiasAtras }, dataVencimento: { lt: hoje } },
+            where: { clienteId, tipo: 'RECEITA', status: 'PAGO', dataVencimento: { gte: seteDiasAtras, lt: hojeBRT } },
           }),
           prisma.lancamentoFinanceiro.count({
-            where: { clienteId, tipo: 'RECEITA', dataVencimento: { gte: seteDiasAtras, lt: hoje } },
+            where: { clienteId, tipo: 'RECEITA', status: { not: 'CANCELADO' }, dataVencimento: { gte: seteDiasAtras, lt: hojeBRT } },
           }),
           prisma.lancamentoFinanceiro.aggregate({
-            where: { clienteId, tipo: 'RECEITA', status: 'PENDENTE', dataVencimento: { lt: hoje } },
+            where: { clienteId, tipo: 'RECEITA', status: 'PENDENTE', dataVencimento: { lt: inicioDeHojeBr() } },
             _sum: { valor: true }, _count: true,
           }),
         ]);
-        const indiceEficacia = totalVencidosSemana > 0 ? (recuperados / totalVencidosSemana) * 100 : 0;
+        const indiceEficacia = R.indiceEficacia(recuperados, totalVencidosSemana);
         const saldoEmRisco = saldoEmRiscoAg._sum.valor || 0;
         return {
           saldoEmRisco,
@@ -761,7 +807,7 @@ async function relatorioFinanceiro(req, res) {
     const metodoMap = new Map();
     for (const l of lancamentosPagos) {
       if (l.tipo !== 'RECEITA') continue;
-      const m = l.metodoPagamento || 'Não informado';
+      const m = metodoCanonico(l.metodoPagamento) || 'Não informado';
       if (!metodoMap.has(m)) metodoMap.set(m, { metodo: m, valor: 0, qtd: 0 });
       const item = metodoMap.get(m);
       item.valor += Number(l.valor || 0);
@@ -805,14 +851,14 @@ async function relatorioVendas(req, res) {
     // Pra filtrar por origem da venda (que vem do lead): precisa join com Lead.
     const filtroLead = filtroOrigem ? { lead: { is: { origem: filtroOrigem } } } : {};
 
-    const [vendas, movimentacoesVenda, leadsCriadosPeriodo] = await Promise.all([
+    const [vendas, movimentacoesVenda, leadsCriados] = await Promise.all([
       // Todas vendas COMPLETED no periodo, com lead pra agregar por origem.
       prisma.venda.findMany({
         where: {
           clienteId,
           status: 'COMPLETED',
           data: { gte: periodo.inicio, lte: periodo.fim },
-          ...(filtroMetodo ? { metodoPagamento: filtroMetodo } : {}),
+          ...(filtroMetodo ? { metodoPagamento: filtroDeMetodo(filtroMetodo) } : {}),
           ...filtroLead,
         },
         include: {
@@ -828,12 +874,13 @@ async function relatorioVendas(req, res) {
           vendaId: { not: null },
           data: { gte: periodo.inicio, lte: periodo.fim },
           variacao: { produto: { clienteId } },
-          ...(filtroOrigem || filtroMetodo
-            ? { venda: {
-                ...(filtroMetodo ? { metodoPagamento: filtroMetodo } : {}),
-                ...filtroLead,
-              } }
-            : {}),
+          venda: {
+            is: {
+              status: 'COMPLETED',
+              ...(filtroMetodo ? { metodoPagamento: filtroDeMetodo(filtroMetodo) } : {}),
+              ...filtroLead,
+            },
+          },
         },
         include: {
           variacao: {
@@ -851,8 +898,9 @@ async function relatorioVendas(req, res) {
       }),
 
       // Leads criados no periodo — pra calcular taxa de conversao
-      prisma.lead.count({
+      prisma.lead.findMany({
         where: { clienteId, criadoEm: { gte: periodo.inicio, lte: periodo.fim } },
+        select: { id: true },
       }),
     ]);
 
@@ -884,9 +932,11 @@ async function relatorioVendas(req, res) {
 
     // Conversao lead -> venda. Vendas com leadId vinculado / leads criados.
     const vendasComLead = vendas.filter((v) => v.leadId).length;
-    const taxaConversao = leadsCriadosPeriodo > 0
-      ? Number(((vendasComLead / leadsCriadosPeriodo) * 100).toFixed(1))
-      : null;
+    // Dos clientes cadastrados no periodo, quantos compraram (cliente, nao venda).
+    const leadsCriadosPeriodo = leadsCriados.length;
+    const novos = R.conversaoDeNovos(leadsCriados.map((l) => l.id), vendas);
+    const taxaConversao = novos.taxa;
+    const novosQueCompraram = novos.compraram.size;
 
     // ============== POR CANAL/ORIGEM ==============
     const canalMap = new Map();
@@ -930,11 +980,28 @@ async function relatorioVendas(req, res) {
     }
 
     // ============== POR CATEGORIA ==============
+    // Valor = o que foi VENDIDO (Venda.valor, com desconto), repartido entre
+    // os itens da venda proporcional a qtd x preco de tabela. Antes usava o
+    // preco atual do produto e somava vendas canceladas.
+    const vendaPorId = new Map(vendas.map((v) => [v.id, v]));
+    const movsPorVenda = new Map();
+    for (const m of movimentacoesVenda) {
+      if (!vendaPorId.has(m.vendaId)) continue;
+      if (!movsPorVenda.has(m.vendaId)) movsPorVenda.set(m.vendaId, []);
+      movsPorVenda.get(m.vendaId).push(m);
+    }
+    const valorVendidoPorMov = new Map();
+    for (const [vendaId, movs] of movsPorVenda) {
+      const pesos = movs.map((m) => Math.abs(m.quantidade || 0) * Number(m.variacao?.preco || 0));
+      const partes = R.repartirPorPeso(Number(vendaPorId.get(vendaId).valor || 0), pesos);
+      movs.forEach((m, i) => valorVendidoPorMov.set(m.id, partes[i]));
+    }
     const catMap = new Map();
     for (const m of movimentacoesVenda) {
+      if (!valorVendidoPorMov.has(m.id)) continue;
       const cat = m.variacao?.produto?.categoria?.nome || 'Sem categoria';
       const qtd = Math.abs(m.quantidade || 0);
-      const valor = qtd * Number(m.variacao?.preco || 0);
+      const valor = valorVendidoPorMov.get(m.id);
       // Custo congelado da venda (snapshot); fallback pro custo atual em vendas antigas.
       const custo = qtd * Number(m.custoUnitario ?? m.variacao?.precoCusto ?? 0);
       if (!catMap.has(cat)) {
@@ -944,6 +1011,15 @@ async function relatorioVendas(req, res) {
       item.qtd += qtd;
       item.valor += valor;
       item.custo += custo;
+    }
+    // Venda sem produto (servico de agendamento, venda avulsa): entra como
+    // "Serviços" pra o quadro fechar com o faturamento. Sem custo de produto.
+    for (const v of vendas) {
+      if (movsPorVenda.has(v.id)) continue;
+      if (!catMap.has('Serviços')) catMap.set('Serviços', { categoria: 'Serviços', qtd: 0, valor: 0, custo: 0, semCusto: true });
+      const item = catMap.get('Serviços');
+      item.qtd += 1;
+      item.valor += Number(v.valor || 0);
     }
     const porCategoria = [...catMap.values()]
       .map((c) => ({
@@ -956,7 +1032,7 @@ async function relatorioVendas(req, res) {
     // ============== POR METODO DE PAGAMENTO ==============
     const metodoMap = new Map();
     for (const v of vendas) {
-      const m = v.metodoPagamento || 'Não informado';
+      const m = metodoCanonico(v.metodoPagamento) || 'Não informado';
       if (!metodoMap.has(m)) metodoMap.set(m, { metodo: m, qtd: 0, valor: 0 });
       const item = metodoMap.get(m);
       item.qtd += 1;
@@ -1014,6 +1090,7 @@ async function relatorioVendas(req, res) {
         margemBruta: Number(margemBruta.toFixed(2)),
         leadsCriadosPeriodo,
         vendasComLead,
+        novosQueCompraram,
         taxaConversao,
       },
       porCanal,
@@ -1069,6 +1146,7 @@ async function relatorioEstoque(req, res) {
         },
         select: {
           tipo: true, quantidade: true, data: true, vendaId: true,
+          venda: { select: { status: true } },
           variacao: {
             select: {
               id: true, nome: true, preco: true, precoCusto: true, imagemUrl: true,
@@ -1135,6 +1213,7 @@ async function relatorioEstoque(req, res) {
     const vendaPorVariacao = new Map();
     for (const m of movimentacoesPeriodo) {
       if (m.tipo !== 'VENDA') continue;
+      if (m.venda && m.venda.status !== 'COMPLETED') continue;
       const v = m.variacao;
       if (!v) continue;
       const qtd = Math.abs(m.quantidade || 0);
@@ -1440,10 +1519,13 @@ async function relatorioCaixa(req, res) {
 }
 
 module.exports = {
-  visaoExecutiva,
-  relatorioCRM,
-  relatorioFinanceiro,
-  relatorioVendas,
-  relatorioEstoque,
-  relatorioCaixa,
+  visaoExecutiva: comPeriodoValido(visaoExecutiva),
+  relatorioCRM: comPeriodoValido(relatorioCRM),
+  relatorioFinanceiro: comPeriodoValido(relatorioFinanceiro),
+  relatorioVendas: comPeriodoValido(relatorioVendas),
+  relatorioEstoque: comPeriodoValido(relatorioEstoque),
+  relatorioCaixa: comPeriodoValido(relatorioCaixa),
+  resolverPeriodo,
+  metodoCanonico,
+  filtroDeMetodo,
 };

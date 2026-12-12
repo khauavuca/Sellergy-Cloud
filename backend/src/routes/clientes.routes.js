@@ -4,6 +4,7 @@ const middlewareAutenticacao = require('../middlewares/auth.middleware');
 const { requerAdmin } = require('../middlewares/permissoes.middleware');
 const { modulosLiberadosPorSegmento } = require('../utils/modulosSegmento');
 const bcrypt = require('bcryptjs');
+const crypto = require('crypto');
 
 const roteador = express.Router();
 
@@ -80,6 +81,13 @@ roteador.post('/', async (req, res) => {
       : modulosLiberadosPorSegmento(segmentoNormalizado);
 
     // Usar transacao para garantir integridade
+    // 14 caracteres sem ambiguos (0/O, 1/l), com letra e numero garantidos.
+    const alfabeto = 'abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    const sorteio = crypto.randomBytes(14);
+    let senhaProvisoria = '';
+    for (const b of sorteio.subarray(0, 12)) senhaProvisoria += alfabeto[b % alfabeto.length];
+    senhaProvisoria += `${2 + (sorteio[12] % 8)}${alfabeto[sorteio[13] % 24]}`;
+
     const resultado = await prisma.$transaction(async (tx) => {
       // 1. Criar o Cliente
       const cliente = await tx.cliente.create({
@@ -95,10 +103,10 @@ roteador.post('/', async (req, res) => {
       });
 
       // 2. Criar o Usuario "dono" do cliente.
-      // Senha padrao 123456 - intencional na UX de onboarding;
+      // Senha provisoria ALEATORIA (uma senha fixa deixava qualquer um que
+      // soubesse o e-mail entrar antes do dono). O admin ve uma vez e repassa;
       // deveTrocarSenha=true forca a troca no primeiro login.
-      const senhaPadrao = '123456';
-      const senhaHasheada = await bcrypt.hash(senhaPadrao, 12);
+      const senhaHasheada = await bcrypt.hash(senhaProvisoria, 12);
 
       await tx.usuario.create({
         data: {
@@ -116,7 +124,7 @@ roteador.post('/', async (req, res) => {
       return cliente;
     });
 
-    res.status(201).json(resultado);
+    res.status(201).json({ ...resultado, senhaProvisoria });
   } catch (erro) {
     console.error('[clientes/create]', erro);
     if (erro.code === 'P2002') {

@@ -7,12 +7,38 @@
 // mesmo tenant.
 
 const prisma = require('../prisma');
-const { TIPOS_VALIDOS } = require('../utils/notificacoes');
+const { TIPOS_VALIDOS, filtroAvisosDaEquipe } = require('../utils/notificacoes');
+
+/** Usuario com perfil e permissoes do banco (o middleware ja carregou). */
+function usuarioDaVez(req) {
+  return { perfil: req.usuario?.perfil, permissoes: req.usuarioAtual?.permissoes || null };
+}
+
+/**
+ * O que esse usuario enxerga: as dele + os avisos da equipe que o perfil
+ * permite (utils/notificacoes.js -> filtroAvisosDaEquipe).
+ */
+function whereVisivel(req) {
+  const { id: usuarioId, clienteId } = req.usuario;
+  const equipe = filtroAvisosDaEquipe(usuarioDaVez(req));
+  const ou = [{ usuarioId }];
+  if (equipe) ou.push({ usuarioId: null, ...equipe });
+  return { clienteId, OR: ou };
+}
+
+/** Das visiveis, as ainda nao lidas POR ESSA PESSOA. */
+function whereNaoLidas(req) {
+  const { id: usuarioId, clienteId } = req.usuario;
+  const equipe = filtroAvisosDaEquipe(usuarioDaVez(req));
+  const ou = [{ usuarioId, lida: false }];
+  if (equipe) ou.push({ usuarioId: null, lida: false, leituras: { none: { usuarioId } }, ...equipe });
+  return { clienteId, OR: ou };
+}
 
 class NotificacaoController {
 
   // GET /notificacoes?limite=30&apenasNaoLidas=true
-  // Lista do usuário atual + as não-direcionadas (usuarioId=null) do tenant.
+  // Lista do usuário atual + os avisos da equipe que ele pode ver.
   async listar(req, res) {
     try {
       const { id: usuarioId, clienteId } = req.usuario;
@@ -21,31 +47,21 @@ class NotificacaoController {
       const limite = Math.min(parseInt(req.query.limite, 10) || 30, 100);
       const apenasNaoLidas = req.query.apenasNaoLidas === 'true';
 
-      const where = {
-        clienteId,
-        OR: [
-          { usuarioId },
-          { usuarioId: null },
-        ],
-      };
-      if (apenasNaoLidas) where.lida = false;
-
       const [itens, totalNaoLidas] = await Promise.all([
         prisma.notificacao.findMany({
-          where,
+          where: apenasNaoLidas ? whereNaoLidas(req) : whereVisivel(req),
           orderBy: { criadoEm: 'desc' },
           take: limite,
+          include: { leituras: { where: { usuarioId }, select: { lidaEm: true }, take: 1 } },
         }),
-        prisma.notificacao.count({
-          where: {
-            clienteId,
-            OR: [{ usuarioId }, { usuarioId: null }],
-            lida: false,
-          },
-        }),
+        prisma.notificacao.count({ where: whereNaoLidas(req) }),
       ]);
 
-      res.json({ itens, totalNaoLidas });
+      // Aviso da equipe: "lida" e a leitura dessa pessoa, nao a de outra.
+      const saida = itens.map(({ leituras, ...n }) => (n.usuarioId || n.lida || !leituras.length
+        ? n
+        : { ...n, lida: true, lidaEm: leituras[0].lidaEm }));
+      res.json({ itens: saida, totalNaoLidas });
     } catch (e) {
       console.error('[notificacoes/listar]', e?.message);
       res.status(500).json({ error: 'Erro ao listar notificações.' });
@@ -59,21 +75,21 @@ class NotificacaoController {
       const { id } = req.params;
       if (!clienteId) return res.status(403).json({ error: 'Acesso negado.' });
 
-      // Confere posse antes de atualizar (tenant + (usuário ou broadcast))
-      const notif = await prisma.notificacao.findFirst({
-        where: {
-          id,
-          clienteId,
-          OR: [{ usuarioId }, { usuarioId: null }],
-        },
-      });
+      // Confere posse antes de atualizar (tenant + dela ou aviso que pode ver)
+      const notif = await prisma.notificacao.findFirst({ where: { AND: [{ id }, whereVisivel(req)] } });
       if (!notif) return res.status(404).json({ error: 'Notificação não encontrada.' });
 
-      const atualizada = await prisma.notificacao.update({
-        where: { id },
-        data: { lida: true, lidaEm: new Date() },
+      if (notif.usuarioId) {
+        const atualizada = await prisma.notificacao.update({ where: { id }, data: { lida: true, lidaEm: new Date() } });
+        return res.json(atualizada);
+      }
+      // Aviso da equipe: a leitura e de quem leu (nao some pros outros).
+      const leitura = await prisma.notificacaoLeitura.upsert({
+        where: { notificacaoId_usuarioId: { notificacaoId: id, usuarioId } },
+        create: { notificacaoId: id, usuarioId },
+        update: {},
       });
-      res.json(atualizada);
+      return res.json({ ...notif, lida: true, lidaEm: leitura.lidaEm });
     } catch (e) {
       console.error('[notificacoes/marcarLida]', e?.message);
       res.status(500).json({ error: 'Erro ao marcar notificação.' });
@@ -86,15 +102,20 @@ class NotificacaoController {
       const { id: usuarioId, clienteId } = req.usuario;
       if (!clienteId) return res.status(403).json({ error: 'Acesso negado.' });
 
-      const r = await prisma.notificacao.updateMany({
-        where: {
-          clienteId,
-          OR: [{ usuarioId }, { usuarioId: null }],
-          lida: false,
-        },
-        data: { lida: true, lidaEm: new Date() },
-      });
-      res.json({ atualizadas: r.count });
+      const equipe = filtroAvisosDaEquipe(usuarioDaVez(req));
+      const [dela, avisos] = await Promise.all([
+        prisma.notificacao.updateMany({ where: { clienteId, usuarioId, lida: false }, data: { lida: true, lidaEm: new Date() } }),
+        equipe
+          ? prisma.notificacao.findMany({
+            where: { clienteId, usuarioId: null, lida: false, leituras: { none: { usuarioId } }, ...equipe },
+            select: { id: true }, orderBy: { criadoEm: 'desc' }, take: 1000,
+          })
+          : [],
+      ]);
+      if (avisos.length) {
+        await prisma.notificacaoLeitura.createMany({ data: avisos.map((n) => ({ notificacaoId: n.id, usuarioId })), skipDuplicates: true });
+      }
+      res.json({ atualizadas: dela.count + avisos.length });
     } catch (e) {
       console.error('[notificacoes/marcarTodasLidas]', e?.message);
       res.status(500).json({ error: 'Erro ao marcar todas as notificações.' });

@@ -25,20 +25,61 @@ try {
   localStorage.removeItem('@sellergy:token');
 } catch { /* navegador com storage bloqueado: nada a fazer */ }
 
+// Conta as gravacoes em andamento (POST/PUT/PATCH/DELETE). O Modal usa isso
+// pra segurar o segundo clique em Salvar ate a primeira terminar.
+let escritasPendentes = 0;
+export const haEscritaPendente = () => escritasPendentes > 0;
+const ehEscrita = (c) => c && !['get', 'head', 'options'].includes(String(c.method || 'get').toLowerCase());
+const fimEscrita = (c) => { if (ehEscrita(c)) escritasPendentes = Math.max(0, escritasPendentes - 1); };
+
 api.interceptors.request.use((config) => {
+  if (ehEscrita(config)) escritasPendentes += 1;
   // O cabecalho prova que a requisicao partiu do nosso front: um site atacante
   // consegue fazer o navegador enviar o cookie, mas nao consegue ler este valor.
   if (csrfEmMemoria) {
     config.headers['X-CSRF-Token'] = csrfEmMemoria;
   }
-  // Pula a pagina de aviso do ngrok-free: sem isso, ao chamar a API pelo tunel,
-  // o ngrok devolve HTML (a interstitial) no lugar do JSON. Inofensivo fora do ngrok.
-  config.headers['ngrok-skip-browser-warning'] = 'true';
   return config;
 });
 
+// Admin sem o codigo em 2 etapas, com ADMIN_2FA_OBRIGATORIO ligado: a API
+// barra tudo (403) menos perfil/configurar/ativar. Leva direto pra tela de
+// configurar o codigo, com o aviso ligado pela query string.
+export const ROTA_CONFIGURAR_2FA = '/admin/configuracoes/perfil';
+export const EVENTO_SESSAO_EXPIRADA = 'sellergy:sessao-expirada';
+
+api.interceptors.response.use(
+  (resposta) => { fimEscrita(resposta?.config); return resposta; },
+  (erro) => {
+    fimEscrita(erro?.config);
+    // Parte da API responde { error } e parte { erro }; as telas leem `erro`.
+    // Normaliza aqui pra mensagem certa sempre aparecer (o servidor tambem manda os dois).
+    const dados = erro?.response?.data;
+    if (dados && typeof dados === 'object' && !Array.isArray(dados)) {
+      if (dados.erro == null && typeof dados.error === 'string') dados.erro = dados.error;
+      if (dados.error == null && typeof dados.erro === 'string') dados.error = dados.erro;
+    }
+    if (erro?.response?.status === 403 && erro.response.data?.codigo === 'ADMIN_2FA_OBRIGATORIO') {
+      if (typeof window !== 'undefined' && window.location.pathname !== ROTA_CONFIGURAR_2FA) {
+        window.location.assign(`${ROTA_CONFIGURAR_2FA}?aviso=2fa`);
+      }
+    }
+    // Sessao vencida com a tela aberta (o token do admin vale 12h, o do cliente
+    // 7 dias): em vez de cada tela mostrar "Token invalido ou expirado", avisa a
+    // loja de sessao, que manda pro login. Fora: login/2FA e rotas publicas.
+    const caminho = String(erro?.config?.url || '');
+    if (erro?.response?.status === 401
+      && /^token (invalido|nao fornecido)/i.test(String(dados?.erro || ''))
+      && !/^\/?(autenticacao|publico)\//.test(caminho)
+      && typeof window !== 'undefined') {
+      window.dispatchEvent(new Event(EVENTO_SESSAO_EXPIRADA));
+    }
+    return Promise.reject(erro);
+  },
+);
+
 // URL publica do backend para colar em servicos externos (Meta, MP, etc).
-// Em dev, vem do tunel ngrok; em prod, do dominio publico real.
+// Vem de VITE_URL_PUBLICA (o dominio publico, ex.: api.sellergycloud.com).
 // Fallback para a baseURL da API quando nao definida.
 export function urlPublica() {
   const publica = import.meta.env.VITE_URL_PUBLICA;

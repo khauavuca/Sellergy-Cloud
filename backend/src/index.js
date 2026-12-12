@@ -5,6 +5,8 @@
 const path = require('path');
 require('dotenv').config();
 require('dotenv').config({ path: path.resolve(__dirname, '../../.env') });
+// Em producao nao sobe com segredo fraco, faltando ou valor de exemplo.
+require('./seguranca/validarAmbiente').garantirAmbienteSeguro();
 
 const express = require('express');
 const cors = require('cors');
@@ -20,7 +22,6 @@ const rotasAlertas = require('./routes/alertas.routes');
 const rotasCRM = require('./routes/crm.routes');
 const rotasCredenciais = require('./routes/credenciais.routes');
 const rotasBotVariables = require('./routes/bot-variables.routes');
-const rotasUsuarios = require('./routes/usuarios.routes');
 const rotasAgenda = require('./routes/agenda.routes');
 const rotasEspecialistas = require('./routes/especialistas.routes');
 const rotasCatalogo = require('./routes/catalogo.routes');
@@ -48,9 +49,10 @@ const middlewareAutenticacao = require('./middlewares/auth.middleware');
 const { SEGREDO_JWT } = require('./middlewares/auth.middleware');
 const { limitadorApi } = require('./middlewares/rateLimit.middleware');
 const middlewareCsrf = require('./middlewares/csrf.middleware');
-const { NOME_SESSAO, lerCookie } = require('./utils/sessaoCookie');
+const { nomeSessao, lerCookie } = require('./utils/sessaoCookie');
 const { ehAdmin } = require('./middlewares/permissoes.middleware');
 const prisma = require('./prisma');
+const { usuarioDoSocket, podeVerBots } = require('./seguranca/sessaoSocket');
 
 // Origens permitidas por CORS. Em desenvolvimento, libera localhost.
 // Em producao, exige a variavel CORS_ORIGINS (lista separada por virgula).
@@ -70,20 +72,22 @@ const opcoesCors = {
 };
 
 const app = express();
-// Atras de proxy/tunel (ngrok, nginx, load balancer): confia no
-// primeiro hop pra que req.ip e X-Forwarded-For funcionem corretamente.
-// Necessario pro express-rate-limit nao reclamar e identificar o cliente real.
-app.set('trust proxy', 1);
+// A API so recebe trafego pelo tunel do Cloudflare (cloudflared no host ou na
+// rede do Docker) e pela propria maquina. Confia no X-Forwarded-For SO quando o
+// salto vem de loopback/rede interna: antes ('trust proxy' 1) qualquer um que
+// mandasse um X-Forwarded-For falso zerava o limite de tentativas de login.
+// O IP real do visitante pelo tunel e lido em seguranca/ipCliente.js.
+app.set('trust proxy', 'loopback, linklocal, uniquelocal');
 const servidor = http.createServer(app);
 const io = new Server(servidor, {
   cors: opcoesCors,
 });
 
 // Autenticacao do Socket.IO via JWT no handshake.
-io.use((socket, next) => {
+io.use(async (socket, next) => {
   // Mesma ordem do middleware HTTP: cookie httpOnly primeiro (navegador),
   // depois as formas explicitas usadas por clientes fora do navegador.
-  const token = lerCookie(socket.handshake, NOME_SESSAO)
+  const token = lerCookie(socket.handshake, nomeSessao(socket.handshake))
     || socket.handshake?.auth?.token
     || socket.handshake?.headers?.authorization?.replace(/^Bearer\s+/i, '');
 
@@ -93,14 +97,33 @@ io.use((socket, next) => {
 
   try {
     const dados = jwt.verify(token, SEGREDO_JWT);
-    socket.usuario = dados;
+    // So token de sessao (o desafio do 2FA nao abre o tempo real).
+    if (!dados?.id || !dados?.perfil || dados.etapa) return next(new Error('Token invalido'));
+    // Sessao de suporte (so leitura) nao abre o tempo real: ali ha eventos que escrevem.
+    if (dados.suporte) return next(new Error('Sessao de suporte nao usa o tempo real'));
+    // Sessao conferida no banco, como no HTTP: logout, exclusao, senha nova
+    // ou papel desativado valem aqui tambem (seguranca/sessaoSocket.js).
+    const usuario = await usuarioDoSocket(dados, token);
+    if (!usuario) return next(new Error('Sessao encerrada'));
+    socket.usuario = usuario;
     return next();
   } catch (erro) {
     return next(new Error('Token invalido ou expirado'));
   }
 });
 
+// Erros sempre com `erro` e sem detalhe interno no 5xx (seguranca/respostaSegura.js).
+const { mensagemPadronizada, tratadorFinal } = require('./seguranca/respostaSegura');
+app.use(mensagemPadronizada);
 app.use(helmet());
+// Em producao a API so atende HTTPS: o Cloudflare avisa o esquema original no
+// X-Forwarded-Proto. 308 mantem metodo e corpo (POST continua POST).
+app.use((req, res, next) => {
+  if (process.env.NODE_ENV === 'production' && req.headers['x-forwarded-proto'] === 'http') {
+    return res.redirect(308, `https://${req.headers.host}${req.originalUrl}`);
+  }
+  return next();
+});
 app.use(cors(opcoesCors));
 
 // Captura o corpo cru (rawBody) junto do parse JSON — necessario pros webhooks
@@ -133,13 +156,29 @@ app.use(limitadorApi);
 
 // Rotas Base
 app.use('/autenticacao', rotasAutenticacao);
-app.use('/usuarios', rotasUsuarios);
 
 // Gerenciamento de Usuarios do Cliente (CRM)
 const routerCrmUsuarios = express.Router();
 routerCrmUsuarios.use(middlewareAutenticacao);
 routerCrmUsuarios.get('/', (req, res) => CrmUsuariosController.listar(req, res));
-routerCrmUsuarios.post('/', (req, res) => CrmUsuariosController.criar(req, res));
+// Conta so leitura (teste vencido / suspensa) nao cria usuario novo, como nos
+// convites. Editar e remover acesso continuam livres.
+routerCrmUsuarios.post('/', async (req, res, next) => {
+  const clienteId = req.usuario?.clienteId;
+  if (!clienteId) return next();
+  try {
+    const { CAMPOS_ASSINATURA } = require('./planos/recursos');
+    const { situacaoAssinatura } = require('./assinatura/situacao');
+    const cliente = await prisma.cliente.findUnique({ where: { id: clienteId }, select: CAMPOS_ASSINATURA });
+    if (cliente && situacaoAssinatura(cliente).somenteLeitura) {
+      return res.status(402).json({ erro: 'Sua conta está em modo somente leitura. Regularize a assinatura para cadastrar pessoas.', codigo: 'ASSINATURA_BLOQUEADA' });
+    }
+    return next();
+  } catch (e) {
+    console.error('[crm/usuarios/assinatura]', e);
+    return res.status(500).json({ erro: 'Erro ao validar a conta.' });
+  }
+}, (req, res) => CrmUsuariosController.criar(req, res));
 routerCrmUsuarios.put('/:id', (req, res) => CrmUsuariosController.atualizar(req, res));
 routerCrmUsuarios.delete('/:id', (req, res) => CrmUsuariosController.excluir(req, res));
 app.use('/crm/usuarios', routerCrmUsuarios);
@@ -157,9 +196,21 @@ app.use('/estoque', rotasEstoque);
 app.use('/fornecedores', rotasFornecedores);
 app.use('/notas-compra', rotasNotasCompra);
 // Admin gerencia as integracoes (credenciais) de cada cliente — rota segura, admin-only.
+// Com a API do painel num endereco proprio (API_PAINEL_HOSTS), as rotas de
+// admin nem existem no endereco do site.
+{
+  const { hostsPainel } = require('./seguranca/acessoAdmin');
+  app.use('/admin', (req, res, next) => {
+    const hosts = hostsPainel();
+    if (hosts.length && !hosts.includes(String(req.hostname || '').toLowerCase())) return res.status(404).json({ erro: 'Rota não encontrada' });
+    return next();
+  });
+}
 app.use('/admin/clientes', rotasAdminCredenciais);
 // Credencial de IA da PLATAFORMA (uma so, da Sellergy) — rota separada da
 // acima porque nao pertence a nenhum cliente.
+// Cobranca dos planos (Asaas da plataforma): antes da rota geral de /admin/plataforma.
+app.use('/admin/plataforma/asaas', require('./routes/adminAsaasPlataforma.routes'));
 app.use('/admin/plataforma', rotasAdminCredencialIA);
 app.use('/financeiro', rotasFinanceiro);
 app.use('/contas-pagar', rotasContasPagar);
@@ -172,6 +223,36 @@ app.use('/campanhas', rotasCampanhas);
 app.use('/faq', rotasFaq);
 app.use('/pagamentos', rotasPagamentos);
 app.use('/fiscal', rotasFiscal);
+// Fase 1: conta (plano, assinatura, assistente de inicio) e rotas publicas
+// (agendamento pelo link, confirmacao do lembrete, planos da landing).
+app.use('/conta', require('./routes/conta.routes'));
+app.use('/aparencia', require('./routes/aparencia.routes'));
+// Fase 2 (rotas publicas mais especificas antes de /publico).
+app.use('/publico/encaixe', require('./routes/publicoEncaixe.routes'));
+app.use('/publico/loja', require('./frete/ambiente').carregarAmbiente, require('./routes/publicoCatalogo.routes'));
+app.use('/publico/convite', require('./routes/publicoConvite.routes'));
+app.use('/publico', require('./routes/publico.routes'));
+app.use('/og', require('./routes/previaPublica.routes')); // previa dos links pra robos (WhatsApp, Instagram...)
+app.use('/encaixe', require('./routes/encaixe.routes'));
+app.use('/pacotes', require('./routes/pacotes.routes'));
+app.use('/comissoes', require('./routes/comissoes.routes'));
+app.use('/pedidos', require('./frete/ambiente').carregarAmbiente, require('./routes/pedidos.routes'));
+app.use('/frete', require('./frete/ambiente').carregarAmbiente, require('./routes/frete.routes'));
+app.use('/conta-recebimento', require('./routes/contaRecebimento.routes'));
+app.use('/importacao', require('./routes/importacao.routes'));
+app.use('/convites', require('./routes/convites.routes'));
+app.use('/hoje', require('./routes/hoje.routes'));
+app.use('/suporte', require('./routes/suporte.routes'));
+app.use('/comunicados', require('./routes/comunicados.routes'));
+// Caixa de entrada do WhatsApp (tela /app/whatsapp).
+app.use('/conversas', require('./routes/conversas.routes'));
+app.use('/admin/suporte', require('./routes/adminSuporte.routes'));
+app.use('/admin/saude', require('./routes/adminSaude.routes'));
+app.use('/admin/comunicados', require('./routes/adminComunicados.routes'));
+app.use('/admin/uso', require('./routes/adminUso.routes'));
+app.use('/admin/equipe', require('./routes/adminEquipe.routes'));
+app.use('/admin/planos', require('./routes/adminPlanos.routes'));
+app.use('/admin/assinaturas', require('./routes/assinaturas.routes'));
 
 // Webhooks externos — SEM autenticacao de usuario (o chamador e o provedor/Meta;
 // a autenticidade vem da assinatura/verify token validada no handler).
@@ -183,18 +264,28 @@ app.get('/saude', (req, res) => {
   res.json({ status: 'ok', data: new Date() });
 });
 
+// Ultimo da cadeia: erro nao tratado (CORS, JSON quebrado, excecao) vira JSON seguro.
+app.use(tratadorFinal);
+
 io.on('connection', (socket) => {
   console.log('Novo cliente conectado:', socket.id, 'usuario:', socket.usuario?.id);
 
+  // Sala do negocio (tenant): eventos de bot (bot_atualizado/criado/deletado)
+  // vao so pra quem e do mesmo cliente — nunca io.emit global. Admin da
+  // plataforma entra na sala "admins".
+  if (ehAdmin(socket.usuario)) socket.join('admins');
+  else if (socket.usuario?.clienteId) socket.join(`cliente:${socket.usuario.clienteId}`);
+
   // Sala por bot — usada SO pelo pareamento Baileys (QR code + status), que
-  // precisa ficar restrito a quem e dono do bot. Ao contrario dos demais
-  // eventos deste arquivo (io.emit global, aceitavel pra "nome do bot
-  // mudou"), transmitir um QR code escaneavel pra qualquer sessao logada de
+  // precisa ficar restrito a quem e dono do bot. Transmitir um QR code
+  // escaneavel pra qualquer sessao logada de
   // QUALQUER tenant seria uma falha real de isolamento — quem escanear
   // primeiro pareia. Por isso valida o dono do bot antes de entrar na sala.
   socket.on('join_bot', async (botId) => {
     try {
       if (typeof botId !== 'string' || !botId) return;
+      // O QR pareia o WhatsApp do negocio: so quem pode ver os bots.
+      if (!podeVerBots(socket.usuario)) return;
       const bot = await prisma.bot.findFirst({
         where: ehAdmin(socket.usuario) ? { id: botId } : { id: botId, clienteId: socket.usuario?.clienteId },
         select: { id: true },
@@ -228,10 +319,33 @@ io.on('connection', (socket) => {
   });
 })();
 
+// Tempo real da caixa de entrada do WhatsApp: sala conversas:<clienteId>
+// (join validado no banco) + relay Redis dos eventos da API e do worker.
+require('./conversas/tempoReal').ligarTempoReal(io);
+
+// Rota que nao existe: JSON curto (sem a pagina padrao do Express).
+app.use((req, res) => res.status(404).json({ erro: 'Rota não encontrada' }));
+
+// Erros que escaparam das rotas: resposta curta, sem stack trace nem caminho
+// de arquivo (o Express em modo dev devolvia o erro inteiro em HTML).
+// eslint-disable-next-line no-unused-vars
+app.use((err, req, res, next) => {
+  if (res.headersSent) return next(err);
+  if (/Origem nao permitida pelo CORS/.test(err?.message || '')) return res.status(403).json({ erro: 'Origem não permitida.' });
+  if (err?.type === 'entity.parse.failed') return res.status(400).json({ erro: 'Corpo da requisição inválido.' });
+  if (err?.type === 'entity.too.large') return res.status(413).json({ erro: 'Requisição grande demais.' });
+  const status = Number(err?.status || err?.statusCode);
+  if (status >= 400 && status < 500) return res.status(status).json({ erro: 'Requisição inválida.' });
+  console.error('[erro nao tratado]', req.method, req.originalUrl, err?.message || err);
+  return res.status(500).json({ erro: 'Erro interno. Tente de novo em instantes.' });
+});
+
 const PORTA = process.env.BACKEND_PORT || 3333;
 
 servidor.listen(PORTA, async () => {
   console.log(`Servidor rodando na porta ${PORTA}`);
+  // Chave do Asaas da plataforma salva pelo CRM (vale mais que a do ambiente).
+  await require('./assinatura/configAsaas').iniciar();
   // Garante que o bucket de midias existe (privado — acesso via URL assinada).
   try {
     const { garantirBucket } = require('./storage/minio');
@@ -267,6 +381,21 @@ servidor.listen(PORTA, async () => {
     iniciarCronDevolucoes();
   } catch (e) {
     console.error('[boot] Falha ao inicializar cron de devoluções:', e?.message);
+  }
+
+  // Campanhas agendadas: confere a cada minuto e dispara as que venceram.
+  try {
+    require('./jobs/cronCampanhasAgendadas').iniciar();
+  } catch (e) {
+    console.error('[boot] Falha ao inicializar campanhas agendadas:', e?.message);
+  }
+
+  // Suporte: apaga a conversa dos chamados resolvidos ha mais de 7 dias
+  // (as fotos ja somem ao resolver). Ver suporte/anexos.js.
+  try {
+    require('./jobs/cronLimpezaSuporte').iniciar();
+  } catch (e) {
+    console.error('[boot] Falha ao inicializar limpeza do suporte:', e?.message);
   }
 });
 

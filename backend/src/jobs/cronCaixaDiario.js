@@ -42,16 +42,18 @@ async function calcularSaldoEsperado(sessaoId, client = prisma) {
   const totalVendas = lancAgreg._sum.valor || 0;
 
   const movs = await client.saldoHistorico.findMany({
-    where: { sessaoCaixaId: sessaoId, tipo: { in: ['SUPRIMENTO', 'SANGRIA'] } },
+    where: { sessaoCaixaId: sessaoId, tipo: { in: ['SUPRIMENTO', 'SANGRIA', 'AJUSTE'] } },
     select: { valor: true, tipo: true },
   });
   let totalSup = 0;
   let totalSan = 0;
+  let totalAju = 0; // ajuste manual (com sinal): a tela ja contava, o fechamento das 00:01 nao
   for (const m of movs) {
     if (m.tipo === 'SUPRIMENTO') totalSup += m.valor;
     else if (m.tipo === 'SANGRIA') totalSan += m.valor;
+    else if (m.tipo === 'AJUSTE') totalAju += m.valor;
   }
-  return sessao.fundoCaixa + totalVendas + totalSup - totalSan;
+  return Math.round((sessao.fundoCaixa + totalVendas + totalSup - totalSan + totalAju) * 100) / 100;
 }
 
 async function executarRotinaDiaria() {
@@ -132,6 +134,17 @@ function agendar() {
   console.log(`[cronCaixaDiario] Proxima execucao em ~${horas}h`);
   setTimeout(async () => {
     await executarRotinaDiaria();
+    // Resumo do dia que acabou, por e-mail, pra cada negocio com movimento.
+    // Com trava: so uma instancia manda, mesmo com mais de uma API no ar.
+    try {
+      const { comTrava } = require('../utils/travaRotina');
+      await comTrava('email-resumo-diario', async () => {
+        const r = await require('../financeiro/emailsCaixa').enviarResumosDiarios();
+        console.log(`[cronCaixaDiario] resumo do dia por e-mail: ${r.enviados}/${r.negocios}`);
+      }, { ttlMs: 30 * 60_000, manterPorMs: 6 * 60 * 60_000 });
+    } catch (e) {
+      console.error('[cronCaixaDiario] resumo por e-mail:', e?.message);
+    }
     agendar(); // re-agenda pra proxima 00:01
   }, ms);
 }
