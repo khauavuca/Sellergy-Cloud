@@ -2,6 +2,7 @@ import { useState, useRef, useEffect } from 'react';
 import { useNavigate, useSearchParams, Link } from 'react-router-dom';
 import clsx from 'clsx';
 import {
+  ChevronLeft, ChevronRight,
   Sun, Moon, Upload, ImageIcon, Trash2, Save, Building2, AlertCircle, Clock, Bell,
   Users, CreditCard, LayoutGrid, CalendarDays, BellRing, Link2, MessageCircle,
   BookOpen, RotateCcw, Receipt, FileUp, Palette, ArrowUpRight, Wallet, Paintbrush
@@ -100,7 +101,19 @@ export default function ConfiguracoesPage() {
   const secoesValidas = grupos.flatMap((g) => g.itens.filter((i) => i.id).map((i) => i.id));
   const pedida = params.get('secao');
   const secao = secoesValidas.includes(pedida) ? pedida : 'negocio';
-  const abrir = (id) => setParams((p) => { const n = new URLSearchParams(p); n.set('secao', id); return n; }, { replace: true });
+  // No celular funciona como os Ajustes do telefone: sem ?secao aparece so a
+  // lista; tocando num item abre a secao em tela cheia, com Voltar pra lista.
+  // No computador continuam lado a lado.
+  const temSecao = secoesValidas.includes(pedida);
+  const rotuloSecao = grupos.flatMap((g) => g.itens).find((i) => i.id === secao)?.rotulo;
+  const abrir = (id) => {
+    setParams((p) => { const n = new URLSearchParams(p); n.set('secao', id); return n; });
+    window.scrollTo({ top: 0 });
+  };
+  const voltarPraLista = () => {
+    setParams((p) => { const n = new URLSearchParams(p); n.delete('secao'); return n; });
+    window.scrollTo({ top: 0 });
+  };
 
   // Coluna da direita so com os primeiros passos; concluidos, ela some e a
   // secao ocupa a largura toda.
@@ -110,9 +123,20 @@ export default function ConfiguracoesPage() {
   return (
     <Pagina>
       <div className="flex flex-wrap gap-4 items-start">
-        <MenuSecoes grupos={grupos} secao={secao} onAbrir={abrir} />
+        <MenuSecoes grupos={grupos} secao={secao} onAbrir={abrir} className={temSecao ? 'max-md:hidden' : ''} />
 
-        <div className="min-w-0 flex flex-col gap-4" style={{ flex: '999 1 520px' }}>
+        <div className={clsx('min-w-0 flex flex-col gap-4', !temSecao && 'max-md:hidden')} style={{ flex: '999 1 520px' }}>
+          <div className="md:hidden flex items-center gap-2 -mt-1">
+            <button
+              type="button"
+              onClick={voltarPraLista}
+              className="inline-flex items-center gap-1 h-10 pl-1 pr-3 -ml-1 rounded-lg text-sm font-semibold text-[var(--primary)] hover:bg-[var(--bg-subtle)]"
+            >
+              <ChevronLeft size={18} aria-hidden="true" />
+              Configurações
+            </button>
+          </div>
+          {rotuloSecao && <h2 className="md:hidden m-0 -mt-2 text-xl font-bold text-[var(--text-main)]">{rotuloSecao}</h2>}
           {secao === 'negocio' && (
             user?.perfil === 'CLIENT' ? (
               <BlocoBranding key={JSON.stringify(user?.branding || null)} user={user} refreshUser={refreshUser} toast={toast} />
@@ -213,7 +237,7 @@ export default function ConfiguracoesPage() {
         </div>
 
         {(asideComConteudo) && (
-        <aside aria-label="Andamento e ajuda" className="min-w-0 flex flex-col gap-4" style={{ flex: '1 1 280px' }}>
+        <aside aria-label="Andamento e ajuda" className={clsx('min-w-0 flex flex-col gap-4', temSecao && 'max-md:hidden')} style={{ flex: '1 1 280px' }}>
           <ProntidaoNegocio inicio={resumo?.inicio} carregando={!resumo} />
         </aside>
         )}
@@ -227,13 +251,12 @@ function abrirSecaoRecebimento(navigate) {
 }
 
 
-function MenuSecoes({ grupos, secao, onAbrir }) {
-  const base = 'w-full flex items-center gap-2.5 h-10 px-3 rounded-lg text-sm text-left transition-colors';
+function MenuSecoes({ grupos, secao, onAbrir, className }) {
+  const base = 'w-full flex items-center gap-2.5 h-12 md:h-10 px-3 rounded-lg text-[15px] md:text-sm text-left transition-colors';
   return (
     <nav
       aria-label="Seções das configurações"
-      className="rounded-[10px] border border-[var(--border-main)] bg-[var(--bg-card)] px-2 pt-1.5 pb-2.5 min-w-[200px] md:sticky md:top-[5.5rem] md:max-h-[calc(100vh-6.5rem)] md:overflow-y-auto overscroll-contain"
-      style={{ flex: '0 1 240px' }}
+      className={clsx(className, "rounded-[10px] border border-[var(--border-main)] bg-[var(--bg-card)] px-2 pt-1.5 pb-2.5 min-w-[200px] md:sticky md:top-[5.5rem] md:max-h-[calc(100vh-6.5rem)] md:overflow-y-auto overscroll-contain basis-full md:basis-[240px] md:grow-0 md:shrink")}
     >
       {grupos.map((g) => (
         <div key={g.titulo}>
@@ -274,6 +297,7 @@ function MenuSecoes({ grupos, secao, onAbrir }) {
                         <span className="sr-only">(pendente)</span>
                       </>
                     )}
+                    <ChevronRight size={16} aria-hidden="true" className="md:hidden flex-shrink-0 text-[var(--text-muted)]" />
                   </button>
                 </li>
               );

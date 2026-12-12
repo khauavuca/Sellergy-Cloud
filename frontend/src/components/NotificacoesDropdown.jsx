@@ -117,7 +117,7 @@ export default function NotificacoesDropdown() {
       </button>
 
       {aberto && (
-        <div className="absolute right-0 mt-2 w-[360px] max-h-[480px] bg-[var(--bg-elevated)] border border-[var(--border-main)] rounded-xl shadow-[var(--shadow-lg)] z-50 flex flex-col animate-in fade-in zoom-in-95 duration-150">
+        <div className="max-sm:fixed max-sm:left-3 max-sm:right-3 max-sm:top-[4.5rem] max-sm:w-auto max-sm:max-h-[calc(100dvh-6rem)] sm:absolute sm:right-0 mt-2 w-[360px] max-h-[480px] bg-[var(--bg-elevated)] border border-[var(--border-main)] rounded-xl shadow-[var(--shadow-lg)] z-50 flex flex-col animate-in fade-in zoom-in-95 duration-150">
           <div className="flex items-center justify-between px-4 py-3 border-b border-[var(--border-main)]">
             <div>
               <div className="text-sm font-semibold text-[var(--text-main)]">Notificações</div>

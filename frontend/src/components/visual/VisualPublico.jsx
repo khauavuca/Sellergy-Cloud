@@ -5,7 +5,7 @@ import { MapPin } from 'lucide-react';
 import clsx from 'clsx';
 import { temaPublico, ALTURA_CAPA, COR_AVISO, useFonteGoogle } from './temaPublico';
 
-export default function VisualPublico({ aparencia = {}, className, children }) {
+export default function VisualPublico({ aparencia = {}, className, children, previa = false }) {
   const t = temaPublico(aparencia);
 
   useFonteGoogle(t.fonteGoogle);
@@ -33,7 +33,7 @@ export default function VisualPublico({ aparencia = {}, className, children }) {
       )}
       {/* Aviso fixo no topo durante o scroll; o fundo da pagina por baixo evita transparencia nas cores com opacidade. */}
       {aparencia.aviso && (
-        <div ref={avisoRef} className="sticky top-0 z-40 bg-[var(--bg-app)]">
+        <div ref={avisoRef} className={clsx(previa ? 'relative' : 'sticky top-0 z-40', 'bg-[var(--bg-app)]')}>
           <div role="note" className={clsx('px-4 py-2 text-center text-sm font-semibold', COR_AVISO[aparencia.corAviso] || COR_AVISO.destaque)}>
             {aparencia.aviso}
           </div>

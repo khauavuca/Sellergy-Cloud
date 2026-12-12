@@ -70,8 +70,8 @@ function PreviaLoja({ ap, nome, logo, produtos }) {
   const titulo = ap.titulo || nome || 'Sua loja';
   const logoEl = (t) => (logo ? <img src={logo} alt="" className={clsx(t, 'rounded-lg object-cover')} /> : <span className={clsx(t, 'rounded-lg bg-[var(--primary)] text-[var(--text-on-primary)] grid place-items-center text-[10px] font-bold')}>{(nome || 'LO').slice(0, 2).toUpperCase()}</span>);
   return (
-    <div className="relative rounded-[28px] border-[6px] border-neutral-900 overflow-hidden h-[600px] w-full max-w-[320px] mx-auto">
-      <VisualPublico aparencia={{ ...ap, capa: null }} className="!min-h-full h-full overflow-y-auto">
+    <div className="relative isolate transform-gpu rounded-[28px] border-[6px] border-neutral-900 overflow-hidden h-[600px] w-full max-w-[320px] mx-auto">
+      <VisualPublico previa aparencia={{ ...ap, capa: null }} className="!min-h-full h-full overflow-y-auto">
         {ap.capa && capa && (
           <div className="absolute inset-0 z-20 flex flex-col text-white bg-[var(--primary)]">
             <img src={ap.capa} alt="" className="absolute inset-0 w-full h-full object-cover" />
