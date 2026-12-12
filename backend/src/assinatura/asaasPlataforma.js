@@ -215,12 +215,12 @@ async function obterAssinatura(assinaturaId) {
 }
 
 async function obterCobranca(pagamentoId) {
-  return chamar(`/payments/${pagamentoId}`);
+  return chamar(`/payments/${encodeURIComponent(pagamentoId)}`);
 }
 
 /** QR Code e copia e cola do Pix de uma cobranca. */
 async function pixDaCobranca(pagamentoId) {
-  return chamar(`/payments/${pagamentoId}/pixQrCode`);
+  return chamar(`/payments/${encodeURIComponent(pagamentoId)}/pixQrCode`);
 }
 
 /** Linha digitavel do boleto de uma cobranca. */

@@ -50,3 +50,69 @@ test('QR do bot: dono e administrador veem; vendedor so com BOTS.visualizar', ()
   assert.equal(podeVerBots({ perfil: 'VENDEDOR', permissoes: { AGENDA: { visualizar: true } } }), false);
   assert.equal(podeVerBots(null), false);
 });
+
+// ---- Segunda leva (pontos que dependiam de decisao) ----
+
+test('avisos da equipe: dono ve tudo; colaborador so do modulo que pode ver', () => {
+  const { filtroAvisosDaEquipe } = require('../utils/notificacoes');
+  assert.deepEqual(filtroAvisosDaEquipe({ perfil: 'CLIENT' }), {});
+  assert.deepEqual(filtroAvisosDaEquipe({ perfil: 'ADMINISTRADOR' }), {});
+  assert.equal(filtroAvisosDaEquipe({ perfil: 'VENDEDOR', permissoes: {} }), null);
+  assert.equal(filtroAvisosDaEquipe(null), null);
+  const soAgenda = filtroAvisosDaEquipe({ perfil: 'VENDEDOR', permissoes: { AGENDA: { visualizar: true } } });
+  const texto = JSON.stringify(soAgenda);
+  assert.ok(texto.includes('/app/agenda'));
+  assert.ok(!texto.includes('CAIXA_DIVERGENCIA') && !texto.includes('/app/financeiro') && !texto.includes('RELATORIO_MENSAL_PRONTO'));
+  const financeiro = JSON.stringify(filtroAvisosDaEquipe({ perfil: 'VENDEDOR', permissoes: { FINANCEIRO: { visualizar: true } } }));
+  assert.ok(financeiro.includes('CAIXA_DIVERGENCIA') && financeiro.includes('CONTA_PAGAR_VENCENDO'));
+});
+
+test('conta do cliente: senha nova so com sessao aberta pelo codigo ha pouco', () => {
+  const { podeDefinirSenha, sessaoCortada } = require('../clientesFinais/conta');
+  const agora = Date.UTC(2026, 11, 11, 12, 0, 0);
+  const seg = Math.floor(agora / 1000);
+  assert.equal(podeDefinirSenha({ peloCodigo: true, emitidoEm: seg - 60 }, agora), true);
+  assert.equal(podeDefinirSenha({ peloCodigo: true, emitidoEm: seg - 16 * 60 }, agora), false);
+  assert.equal(podeDefinirSenha({ peloCodigo: false, emitidoEm: seg - 60 }, agora), false);
+  assert.equal(podeDefinirSenha(null, agora), false);
+  // corte: token anterior a troca de senha cai; o da propria troca continua
+  const corte = new Date((seg - 100) * 1000);
+  assert.equal(sessaoCortada({ emitidoEm: seg - 101 }, corte), true);
+  assert.equal(sessaoCortada({ emitidoEm: seg - 100 }, corte), false);
+  assert.equal(sessaoCortada({ emitidoEm: seg - 500 }, null), false);
+});
+
+test('teto por negocio: estoura no limite, e por negocio e por acao, e a hora renova', () => {
+  const { cabeNoTeto, limpar } = require('./tetoNegocio');
+  limpar();
+  const t0 = 1_000_000;
+  assert.equal(cabeNoTeto('codigo', 'a', 2, t0), true);
+  assert.equal(cabeNoTeto('codigo', 'a', 2, t0 + 1), true);
+  assert.equal(cabeNoTeto('codigo', 'a', 2, t0 + 2), false);
+  assert.equal(cabeNoTeto('codigo', 'b', 2, t0 + 2), true);
+  assert.equal(cabeNoTeto('fila', 'a', 2, t0 + 2), true);
+  assert.equal(cabeNoTeto('codigo', 'a', 2, t0 + 3600 * 1000 + 5), true);
+  assert.equal(cabeNoTeto('codigo', '', 2, t0), false);
+  limpar();
+});
+
+test('webhook do Asaas: token da subconta so vale pro status da propria conta', () => {
+  const antes = { ...process.env };
+  process.env.ASAAS_PLATAFORMA_WEBHOOK_TOKEN = 'p'.repeat(40);
+  delete process.env.ASAAS_PLATAFORMA_WEBHOOK_TOKEN_ANTERIOR;
+  const { tokenDaSubconta, tokenDeContaConfere, tokenConfere } = require('../assinatura/webhookAsaas');
+  const a = '11111111-1111-4111-8111-111111111111';
+  const b = '22222222-2222-4222-8222-222222222222';
+  const tA = tokenDaSubconta(a);
+  assert.ok(tA.length >= 32 && tA !== tokenDaSubconta(b) && tA !== process.env.ASAAS_PLATAFORMA_WEBHOOK_TOKEN);
+  assert.equal(tokenDeContaConfere(tA, { conta: a }), true);
+  assert.equal(tokenDeContaConfere(tA, { conta: b }), false);
+  assert.equal(tokenConfere(tA), false); // nunca vale pra cobranca da mensalidade
+  assert.equal(tokenDeContaConfere('p'.repeat(40), { conta: a }), true); // contas antigas
+  process.env.ASAAS_PLATAFORMA_WEBHOOK_TOKEN_ANTERIOR = 'v'.repeat(40);
+  assert.equal(tokenDeContaConfere('v'.repeat(40), {}), true);
+  assert.equal(tokenConfere('v'.repeat(40)), false);
+  process.env.ASAAS_PLATAFORMA_WEBHOOK_TOKEN = antes.ASAAS_PLATAFORMA_WEBHOOK_TOKEN;
+  if (antes.ASAAS_PLATAFORMA_WEBHOOK_TOKEN === undefined) delete process.env.ASAAS_PLATAFORMA_WEBHOOK_TOKEN;
+  delete process.env.ASAAS_PLATAFORMA_WEBHOOK_TOKEN_ANTERIOR;
+});

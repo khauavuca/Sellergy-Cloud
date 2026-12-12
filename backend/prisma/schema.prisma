@@ -958,6 +958,7 @@ model ContaCliente {
   enderecos      Json      @default("[]") // ate 5 enderecos de entrega salvos
   fotoChave      String? // foto do perfil do WhatsApp (MinIO privado)
   ultimoAcesso   DateTime?
+  sessoesDesde   DateTime? // token emitido antes disso nao vale mais (senha trocada)
   criadoEm       DateTime  @default(now())
   atualizadoEm   DateTime  @updatedAt
 
@@ -1902,10 +1903,25 @@ model Notificacao {
 
   cliente Cliente  @relation(fields: [clienteId], references: [id], onDelete: Cascade)
   usuario Usuario? @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+  leituras NotificacaoLeitura[]
 
   @@index([usuarioId, lida])
   @@index([clienteId, criadoEm])
   @@map("notificacoes")
+}
+
+// Aviso pra equipe toda (usuarioId null): cada pessoa marca como lido o seu.
+// (A flag `lida` da notificacao vale so pras direcionadas e pras antigas.)
+model NotificacaoLeitura {
+  notificacaoId String
+  usuarioId     String
+  lidaEm        DateTime @default(now())
+
+  notificacao Notificacao @relation(fields: [notificacaoId], references: [id], onDelete: Cascade)
+
+  @@id([notificacaoId, usuarioId])
+  @@index([usuarioId])
+  @@map("notificacoes_leituras")
 }
 
 // Opt-in/opt-out por tipo. Sem registro = considera ativo (padrão).

@@ -10,6 +10,7 @@
 
 import { useState, useEffect, useMemo, useCallback, useRef, createContext, useContext } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
+import { usePermissao } from '../hooks/usePermissao';
 import { createPortal } from 'react-dom';
 import { useAuthStore } from '../store/auth.store';
 import { useAcaoTopo } from '../hooks/useAcaoTopo';
@@ -90,11 +91,13 @@ const ABAS = {
     titulo: 'Visão executiva',
     descricao: 'Visão consolidada do que está acontecendo no seu negócio.',
     Componente: AbaVisaoExecutiva,
+    dinheiro: true, // pede tambem a permissao de ver o Financeiro
   },
   'mensais': {
     titulo: 'Fechamento mensal',
     descricao: 'Histórico dos meses fechados. Snapshots gerados automaticamente todo dia 7 ou disparados manualmente.',
     Componente: AbaMensais,
+    dinheiro: true, // pede tambem a permissao de ver o Financeiro
     semPeriodo: true,
   },
   'crm': {
@@ -106,11 +109,13 @@ const ABAS = {
     titulo: 'Financeiro',
     descricao: 'Resultado do período, fluxo de caixa, cobranças vencidas e detalhamento por categoria.',
     Componente: AbaFinanceiro,
+    dinheiro: true, // pede tambem a permissao de ver o Financeiro
   },
   'caixa': {
     titulo: 'Caixa',
     descricao: 'Sessões fechadas, retiradas, entradas e auditoria de diferenças de saldo.',
     Componente: AbaCaixa,
+    dinheiro: true, // pede tambem a permissao de ver o Financeiro
   },
   'vendas': {
     titulo: 'Vendas',
@@ -131,7 +136,10 @@ const classeCampo = 'h-9 px-2.5 rounded-lg border border-[var(--border-main)] bg
 export default function RelatoriosPage() {
   const { aba } = useParams();
   const navigate = useNavigate();
-  const slug = ABAS[aba] ? aba : 'visao-executiva';
+  // Abas com dinheiro (resultado, caixa, fechamento) so pra quem ve o Financeiro.
+  const veDinheiro = usePermissao('FINANCEIRO', 'visualizar');
+  const abasVisiveis = Object.entries(ABAS).filter(([, a]) => veDinheiro || !a.dinheiro);
+  const slug = abasVisiveis.some(([k]) => k === aba) ? aba : abasVisiveis[0][0];
   const config = ABAS[slug];
   const [preset, setPreset] = useState('30d');
   const [customInicio, setCustomInicio] = useState('');
@@ -186,7 +194,7 @@ export default function RelatoriosPage() {
                 onChange={(e) => navigate(`/app/relatorios/${e.target.value}`)}
                 className={classeCampo}
               >
-                {Object.entries(ABAS).map(([k, a]) => (
+                {abasVisiveis.map(([k, a]) => (
                   <option key={k} value={k}>{a.titulo}</option>
                 ))}
               </select>

@@ -15,6 +15,7 @@ const { helpers: caixa } = require('../controllers/CaixaController');
 const { criarCobranca } = require('../services/pagamentoService');
 const { exigeCpfCnpj } = require('../services/pagadorCobranca');
 const { intervaloDoDia, valorDosCentavos, ROTULO_STATUS_AGENDA, arred } = require('../hoje/regras');
+const { valorAposSinal } = require('../agenda/sinal');
 
 const roteador = express.Router();
 const LIMITE_HORARIOS_DIA = 1000;
@@ -47,6 +48,7 @@ roteador.get('/', async (req, res) => {
           where: { clienteId, data: { gte: inicio, lt: fim }, status: { not: 'CANCELED' } },
           select: {
             id: true, data: true, nomeCliente: true, servico: true, status: true, duracao: true,
+            preco: true, sinalValor: true, sinalStatus: true, pacoteClienteId: true,
             especialista: { select: { nome: true } },
           },
           orderBy: { data: 'asc' },
@@ -56,7 +58,11 @@ roteador.get('/', async (req, res) => {
         })
         : Promise.resolve(null),
       prisma.notificacao.findMany({
-        where: { clienteId, OR: [{ usuarioId: req.usuario.id }, { usuarioId: null }] },
+        where: (() => {
+          // Avisos da equipe so pra quem pode ver o modulo (utils/notificacoes.js).
+          const equipe = require('../utils/notificacoes').filtroAvisosDaEquipe({ perfil: req.usuario.perfil, permissoes: req.usuarioAtual?.permissoes });
+          return { clienteId, OR: [{ usuarioId: req.usuario.id }, ...(equipe ? [{ usuarioId: null, ...equipe }] : [])] };
+        })(),
         select: { id: true, titulo: true, mensagem: true, link: true, lida: true, criadoEm: true },
         orderBy: { criadoEm: 'desc' },
         take: 6,
@@ -79,6 +85,8 @@ roteador.get('/', async (req, res) => {
             cliente: a.nomeCliente,
             servico: a.servico,
             profissional: a.especialista?.nome || null,
+            // Quanto entra no caixa ao concluir (pacote nao cobra; sinal pago ja entrou).
+            aReceber: a.pacoteClienteId ? 0 : Math.max(0, valorAposSinal({ preco: Number(a.preco) > 0 ? a.preco : 0, sinalValor: a.sinalValor, sinalStatus: a.sinalStatus })),
             status: a.status,
             rotuloStatus: ROTULO_STATUS_AGENDA[a.status] || a.status,
             passou: new Date(a.data).getTime() < agora.getTime(),

@@ -128,7 +128,7 @@ roteador.get('/agenda/:slug/presente/:codigo', limitadorLeitura, async (req, res
 // Presentes do cliente logado nesta agenda (sem o link).
 roteador.get('/agenda/:slug/meus-presentes', limitadorLeitura, async (req, res) => {
   try {
-    const sessao = require('../clientesFinais/conta').lerSessao(req);
+    const sessao = await require('../clientesFinais/conta').lerSessaoConferida(req);
     if (!sessao) return res.json({ presentes: [] });
     const cliente = await negocioComAgendaOnline(req.params.slug);
     if (!cliente) return indisponivel(res);
@@ -144,14 +144,15 @@ roteador.post('/agenda/:slug/agendamentos', limitadorEscrita, async (req, res) =
     const cliente = await negocioComAgendaOnline(req.params.slug);
     if (!cliente) return indisponivel(res);
     const { variacaoId, inicio, nome, telefone, especialistaId, presente } = req.body || {};
+    const cpfCnpj = typeof req.body?.cpfCnpj === 'string' ? req.body.cpfCnpj : null;
     const pacoteModeloId = typeof req.body?.pacoteModeloId === 'string' ? req.body.pacoteModeloId : null;
     // Agendar pelo link exige a conta (codigo pelo WhatsApp): o negocio
     // capta o cliente com numero confirmado, aniversario e e-mail. O
     // telefone do agendamento e sempre o verificado, nunca o digitado.
     const contaCliente = require('../clientesFinais/conta');
-    const sessao = contaCliente.lerSessao(req);
+    const sessao = await contaCliente.lerSessaoConferida(req);
     if (!sessao) return res.status(401).json({ erro: 'Entre com seu WhatsApp pra agendar.', codigo: 'SEM_SESSAO' });
-    const r = await ap.criarAgendamento({ cliente, variacaoId, especialistaId, inicio, nome, telefone: sessao.telefone || telefone, origem: 'LINK_PUBLICO', presente, telefoneVerificado: sessao.telefone, pacoteModeloId, sessao, pacoteNaLoja: req.body?.pacoteNaLoja === true });
+    const r = await ap.criarAgendamento({ cliente, variacaoId, especialistaId, inicio, nome, telefone: sessao.telefone || telefone, origem: 'LINK_PUBLICO', presente, telefoneVerificado: sessao.telefone, pacoteModeloId, sessao, pacoteNaLoja: req.body?.pacoteNaLoja === true, cpfCnpj, sinalObrigatorio: true });
     contaCliente.completarCadastrosDaSessao(sessao).catch(() => {});
     const sinalPublico = r.sinal ? await sinalParaTela({ ...r.sinal, qrCode: r.sinal.qrCode }, r.sinal.qrCodeBase64) : null;
     const { leadId: _l, clienteId: _c, tokenConfirmacao: _t, nomeCliente: _n, telefoneCliente: _f, ...publicoAg } = r.agendamento; // eslint-disable-line no-unused-vars
@@ -171,7 +172,8 @@ roteador.post('/agenda/:slug/agendamentos', limitadorEscrita, async (req, res) =
     });
   } catch (e) {
     if (e?.codigo === 'HORARIO_OCUPADO') return res.status(409).json({ erro: 'Esse horário acabou de ser ocupado. Escolha outro.', codigo: 'HORARIO_OCUPADO' });
-    if (e?.status === 422) return res.status(422).json({ erro: e.message, campos: e.campos });
+    if (e?.status === 422) return res.status(422).json({ erro: e.message, campos: e.campos, codigo: e.codigo });
+    if (e?.codigo === 'SINAL_INDISPONIVEL') return res.status(503).json({ erro: e.message, codigo: e.codigo });
     if (e?.status === 404 || (e?.status === 409 && e?.codigo)) return res.status(409).json({ erro: e.message, codigo: e.codigo || 'PACOTE_INDISPONIVEL' });
     console.error('[publico/agendar]', e);
     res.status(500).json({ erro: 'Erro ao agendar. Tente de novo.' });
@@ -286,7 +288,7 @@ roteador.post('/agenda/:slug/pacotes/:modeloId/comprar', limitadorEscrita, async
   try {
     const cliente = await negocioComAgendaOnline(req.params.slug);
     if (!cliente) return indisponivel(res);
-    const sessao = require('../clientesFinais/conta').lerSessao(req);
+    const sessao = await require('../clientesFinais/conta').lerSessaoConferida(req);
     if (!sessao) return res.status(401).json({ erro: 'Entre com seu WhatsApp pra comprar o pacote.', codigo: 'SEM_SESSAO' });
     const cpfCnpj = typeof req.body?.cpfCnpj === 'string' ? req.body.cpfCnpj : null;
     return res.status(201).json(await pacotesPublico.comprar({ cliente, modeloId: req.params.modeloId, sessao, cpfCnpj }));
@@ -393,8 +395,18 @@ roteador.post('/agenda/:slug/fila', limitadorFila, async (req, res) => {
     const ate = soEsseDia && diaValido
       ? diaValido
       : partesBRT(new Date(Date.now() + 14 * 86400000)).ymd;
+    // Com a conta aberta vale o WhatsApp confirmado, nunca o digitado. Sem
+    // conta o numero e so digitado: ha um teto por negocio, pra ninguem encher
+    // a fila do lojista com telefones alheios (seguranca/tetoNegocio.js).
+    const sessaoFila = await require('../clientesFinais/conta').lerSessaoConferida(req);
+    if (!sessaoFila) {
+      const { cabeNoTeto, TETO_FILA_SEM_CONTA_HORA } = require('../seguranca/tetoNegocio');
+      if (!cabeNoTeto('fila', cliente.id, TETO_FILA_SEM_CONTA_HORA)) {
+        return res.status(429).json({ erro: 'Muita gente entrando na fila agora. Entre com seu WhatsApp e tente de novo.', codigo: 'SEM_SESSAO' });
+      }
+    }
     const r = encaixe.normalizarEntradaFila({
-      nome, telefone, produtoId: variacao.produtoId, especialistaId: especialistaId || null, ate: ate < hoje ? hoje : ate,
+      nome, telefone: sessaoFila?.telefone || telefone, produtoId: variacao.produtoId, especialistaId: especialistaId || null, ate: ate < hoje ? hoje : ate,
       preferencia: soEsseDia && diaValido ? `Pelo link: só no dia ${diaValido.split('-').reverse().join('/')}` : 'Pelo link: qualquer dia nas próximas 2 semanas',
     });
     if (r.erro) return res.status(422).json({ erro: r.erro, campos: r.campos });

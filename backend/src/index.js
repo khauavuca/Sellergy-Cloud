@@ -22,7 +22,6 @@ const rotasAlertas = require('./routes/alertas.routes');
 const rotasCRM = require('./routes/crm.routes');
 const rotasCredenciais = require('./routes/credenciais.routes');
 const rotasBotVariables = require('./routes/bot-variables.routes');
-const rotasUsuarios = require('./routes/usuarios.routes');
 const rotasAgenda = require('./routes/agenda.routes');
 const rotasEspecialistas = require('./routes/especialistas.routes');
 const rotasCatalogo = require('./routes/catalogo.routes');
@@ -157,7 +156,6 @@ app.use(limitadorApi);
 
 // Rotas Base
 app.use('/autenticacao', rotasAutenticacao);
-app.use('/usuarios', rotasUsuarios);
 
 // Gerenciamento de Usuarios do Cliente (CRM)
 const routerCrmUsuarios = express.Router();

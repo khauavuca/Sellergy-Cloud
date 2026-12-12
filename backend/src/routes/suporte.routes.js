@@ -70,10 +70,17 @@ function formatarChamado(c) {
   };
 }
 
+// Dono e administrador veem todos os chamados do negocio. Colaborador so os
+// que ele mesmo abriu (ha chamado de cobranca e de nota fiscal, com fotos).
+function doNegocio(req) {
+  const privilegiado = req.usuario.perfil === 'CLIENT' || req.usuario.perfil === 'ADMINISTRADOR';
+  return privilegiado ? { clienteId: req.usuario.clienteId } : { clienteId: req.usuario.clienteId, usuarioId: req.usuario.id };
+}
+
 roteador.get('/chamados', async (req, res) => {
   try {
     const chamados = await prisma.chamado.findMany({
-      where: { clienteId: req.usuario.clienteId },
+      where: doNegocio(req),
       orderBy: { atualizadoEm: 'desc' },
       take: 30,
       include: { mensagens: { where: VISIVEL, orderBy: { criadoEm: 'desc' }, take: 1 } },
@@ -88,7 +95,7 @@ roteador.get('/chamados', async (req, res) => {
 roteador.get('/chamados/:id', async (req, res) => {
   try {
     const chamado = await prisma.chamado.findFirst({
-      where: { id: req.params.id, clienteId: req.usuario.clienteId },
+      where: { id: req.params.id, ...doNegocio(req) },
       include: { mensagens: { where: VISIVEL, orderBy: { criadoEm: 'asc' } } },
     });
     if (!chamado) return res.status(404).json({ erro: 'Chamado não encontrado.' });
@@ -148,7 +155,7 @@ roteador.post('/chamados/:id/mensagens', async (req, res) => {
   try {
     const texto = textoValido(req.body?.texto, 1, 4000);
     if (!texto) return res.status(422).json({ erro: 'Escreva a mensagem.', campos: ['texto'] });
-    const chamado = await prisma.chamado.findFirst({ where: { id: req.params.id, clienteId: req.usuario.clienteId }, select: { id: true, status: true, conversaApagadaEm: true } });
+    const chamado = await prisma.chamado.findFirst({ where: { id: req.params.id, ...doNegocio(req) }, select: { id: true, status: true, conversaApagadaEm: true } });
     if (!chamado) return res.status(404).json({ erro: 'Chamado não encontrado.' });
     if (chamado.conversaApagadaEm) return res.status(409).json({ erro: 'Essa conversa já foi encerrada. Abra um chamado novo.' });
     if (chamado.status === 'RESOLVIDO') await anexos.aoReabrir(chamado.id);
@@ -168,7 +175,7 @@ roteador.post('/chamados/:id/fotos', aceitarUmaImagem('imagem'), uploadSeguro('i
   try {
     if (!req.file) return res.status(422).json({ erro: 'Escolha uma foto.', campos: ['imagem'] });
     const texto = textoValido(req.body?.texto, 1, 4000) || '';
-    const chamado = await prisma.chamado.findFirst({ where: { id: req.params.id, clienteId: req.usuario.clienteId }, select: { id: true, clienteId: true, status: true, conversaApagadaEm: true } });
+    const chamado = await prisma.chamado.findFirst({ where: { id: req.params.id, ...doNegocio(req) }, select: { id: true, clienteId: true, status: true, conversaApagadaEm: true } });
     if (!chamado) return res.status(404).json({ erro: 'Chamado não encontrado.' });
     if (chamado.conversaApagadaEm) return res.status(409).json({ erro: 'Essa conversa já foi encerrada. Abra um chamado novo.' });
     if (chamado.status === 'RESOLVIDO') await anexos.aoReabrir(chamado.id);
@@ -184,7 +191,7 @@ roteador.post('/chamados/:id/fotos', aceitarUmaImagem('imagem'), uploadSeguro('i
 
 roteador.get('/chamados/:id/fotos/:mensagemId', async (req, res) => {
   const mensagem = await prisma.chamadoMensagem.findFirst({
-    where: { id: req.params.mensagemId, chamadoId: req.params.id, autor: { not: 'INTERNO' }, chamado: { clienteId: req.usuario.clienteId } },
+    where: { id: req.params.mensagemId, chamadoId: req.params.id, autor: { not: 'INTERNO' }, chamado: doNegocio(req) },
     select: { anexoChave: true, anexoTipo: true },
   }).catch(() => null);
   return anexos.enviarFoto(res, mensagem);
@@ -195,7 +202,7 @@ roteador.post('/chamados/:id/avaliar', async (req, res) => {
     const nota = Number(req.body?.nota);
     if (!Number.isInteger(nota) || nota < 0 || nota > 5) return res.status(422).json({ erro: 'Escolha uma nota de 0 a 5.', campos: ['nota'] });
     const comentario = textoValido(req.body?.comentario, 1, 500);
-    const chamado = await prisma.chamado.findFirst({ where: { id: req.params.id, clienteId: req.usuario.clienteId }, select: { id: true, status: true } });
+    const chamado = await prisma.chamado.findFirst({ where: { id: req.params.id, ...doNegocio(req) }, select: { id: true, status: true } });
     if (!chamado) return res.status(404).json({ erro: 'Chamado não encontrado.' });
     if (chamado.status !== 'RESOLVIDO') return res.status(409).json({ erro: 'Dá pra avaliar depois que o chamado for resolvido.' });
     await prisma.chamado.update({ where: { id: chamado.id }, data: { avaliacao: nota, avaliacaoComentario: comentario } });

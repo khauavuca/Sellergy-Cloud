@@ -94,7 +94,9 @@ async function abrir(clienteId, entrada) {
   const corpo = asaas.montarPayloadSubconta(dados, {
     webhookSecret,
     apiUrlPublica: process.env.API_URL_PUBLICA,
-    tokenWebhookPlataforma: process.env.ASAAS_PLATAFORMA_WEBHOOK_TOKEN,
+    // Token PROPRIO desta subconta (derivado): o da plataforma nunca vai pra
+    // dentro da conta do lojista. Ver assinatura/webhookAsaas.js.
+    tokenWebhookPlataforma: require('../assinatura/webhookAsaas').tokenDaSubconta(conta.id),
     contaId: conta.id,
   });
 

@@ -83,3 +83,26 @@ flowchart LR
 - Backend: 829 testes passando (`node --test`), incluindo 6 novos em `backend/src/seguranca/varredura2026.test.js`.
 - ESLint: sem erros nos arquivos alterados (front e back).
 - Nada foi testado em produção e nada foi publicado.
+
+## Segunda leva (11/12, à noite): os pontos que dependiam de decisão
+
+| Ponto | O que foi feito |
+|---|---|
+| Sinal obrigatório que falha | Pelo link, se o sinal era devido e a cobrança falha, o horário é solto. Sem CPF, a tela pede o CPF e tenta de novo |
+| Avisos pra toda a equipe | Dono e administrador veem tudo; colaborador só vê aviso do módulo que pode visualizar. A leitura passou a ser por pessoa |
+| Relatórios financeiros | Visão executiva, Financeiro, Caixa e Fechamento mensal pedem também a permissão de ver o Financeiro |
+| Chamados de suporte | Colaborador só vê os chamados que ele abriu |
+| Rota antiga `/usuarios` | Removida (a tela Equipe substitui) |
+| Token do webhook do Asaas | Cada subconta nova recebe um token próprio, derivado. Token de subconta nunca vale para a cobrança da mensalidade |
+| WhatsApp disparado por desconhecidos | Teto por loja: 120 códigos por hora e 15 entradas na fila sem conta por hora. Com a conta aberta, a fila usa o número confirmado |
+| Senha da conta do cliente final | Senha nova só logo após o código do WhatsApp, e a troca derruba as sessões anteriores |
+| Painel sem CSP | CSP igual à do site no `frontend/nginx-painel.conf` |
+| MinIO pelo Caddy | `/minio/*` responde 404 no `caddy/Caddyfile` |
+| Portas na VPS | Conferido: 3333, 8088, 8089 e 9000 só em `127.0.0.1`; aberta para fora só a 22 (SSH) |
+
+Ainda pendente na VPS (mexe em produção, precisa de OK):
+
+- **Senha do admin:** conferido em 11/12 que `admin@sellergy.cloud` ainda usa a senha do seed antigo. O código em 2 etapas está ativo, então a senha sozinha não entra, mas ela precisa ser trocada.
+- **MinIO no túnel:** em produção o `midia.` aponta direto pro MinIO (sem Caddy), então o filtro de método e de caminho não vale lá. Precisa de um proxy na frente ou de regra no Cloudflare.
+- **Credencial root do MinIO no backend:** criar o usuário restrito ao bucket e trocar no `.env` da VPS.
+- **Girar o token do webhook do Asaas** (`ASAAS_PLATAFORMA_WEBHOOK_TOKEN`) no `.env` e no painel do Asaas. Não há subconta aberta ainda, então nenhuma conta antiga depende do token atual.

@@ -76,9 +76,12 @@ async function pedirCodigo({ telefone, clienteId, nomeNegocio }) {
   return { telefone: telefoneParaExibir(chave), minutos: MINUTOS_CODIGO };
 }
 
-function emitirToken(conta) {
+function emitirToken(conta, { peloCodigo = false } = {}) {
   // Vence em 90 dias sem uso (a loja renova a cada visita, em /renovar).
-  return jwt.sign({ sub: conta.id, tel: conta.telefone }, segredo(), { audience: AUDIENCIA, expiresIn: VALIDADE_SESSAO });
+  // `cod`: sessao aberta agora com o codigo do WhatsApp (so ela define senha).
+  const dados = { sub: conta.id, tel: conta.telefone };
+  if (peloCodigo) dados.cod = 1;
+  return jwt.sign(dados, segredo(), { audience: AUDIENCIA, expiresIn: VALIDADE_SESSAO });
 }
 
 /** Confere (e gasta) o codigo mais recente desse telefone. Lanca erro se nao bater. */
@@ -106,14 +109,14 @@ async function conferirCodigo(chave, codigo) {
 }
 
 /** Sessao aberta: marca o acesso, capta no negocio de onde veio e devolve o token. */
-async function abrirSessao(conta, clienteId) {
+async function abrirSessao(conta, clienteId, opcoes = {}) {
   // Entrou pela loja/agenda (link do Instagram, por exemplo): vira contato
   // desse negocio na hora, mesmo sem comprar, e entra nas campanhas.
   if (clienteId) await captarNoNegocio(conta, clienteId).catch((e) => console.error('[conta-cliente/captar]', e?.message));
   // Foto do perfil do WhatsApp: o numero do negocio busca e a conta recebe em
   // seguida (aparece no proximo carregamento). Sem foto ainda, ou vencida.
   if (clienteId) require('../conversas/fotoContato').pedir({ clienteId, telefone: conta.telefone });
-  return { token: emitirToken(conta), conta: await contaComFoto(conta) };
+  return { token: emitirToken(conta, opcoes), conta: await contaComFoto(conta) };
 }
 
 /** Entrar so com o codigo (sem senha, ou "esqueci a senha"). Cria a conta na 1a vez. */
@@ -125,10 +128,17 @@ async function entrar({ telefone, codigo, clienteId = null }) {
     create: { telefone: chave, ultimoAcesso: new Date() },
     update: { ultimoAcesso: new Date() },
   });
-  return abrirSessao(conta, clienteId);
+  return abrirSessao(conta, clienteId, { peloCodigo: true });
 }
 
 const SENHA_MIN = 6;
+const JANELA_SENHA_MS = 15 * 60 * 1000;
+
+/** Pode definir senha: sessao aberta pelo codigo ha no maximo 15 minutos. PURA. */
+function podeDefinirSenha(sessao, agora = Date.now()) {
+  if (!sessao?.peloCodigo || !sessao.emitidoEm) return false;
+  return agora - sessao.emitidoEm * 1000 <= JANELA_SENHA_MS;
+}
 const lerSenha = (s) => (typeof s === 'string' && s.length >= SENHA_MIN && s.length <= 72 ? s : null);
 
 /** Ja tem conta com esse numero? (pra tela mostrar "senha" ou "criar conta"). */
@@ -170,11 +180,12 @@ async function cadastrar({ telefone, codigo, nome, email, dataNascimento, senha,
 
   await conferirCodigo(chave, codigo);
   const bcrypt = require('bcryptjs');
-  const dados = { nome: n, email: e.valor, senhaHash: await bcrypt.hash(senha, 10), ultimoAcesso: new Date() };
+  // Senha (re)definida com o codigo: as sessoes abertas antes caem.
+  const dados = { nome: n, email: e.valor, senhaHash: await bcrypt.hash(senha, 10), ultimoAcesso: new Date(), sessoesDesde: segundoAtual() };
   if (nasc.valor) dados.dataNascimento = nasc.valor;
   const conta = await prisma.contaCliente.upsert({ where: { telefone: chave }, create: { telefone: chave, ...dados }, update: dados });
   await completarCadastros(conta).catch(() => {});
-  return abrirSessao(conta, clienteId);
+  return abrirSessao(conta, clienteId, { peloCodigo: true });
 }
 
 /** Normaliza um endereco salvo (mesmos campos do checkout). PURA. */
@@ -217,10 +228,33 @@ function lerSessao(req) {
   try {
     // maxAge: token antigo, emitido sem prazo, tambem vence pela data de emissao.
     const p = jwt.verify(m[1], segredo(), { audience: AUDIENCIA, maxAge: VALIDADE_SESSAO });
-    return p?.sub && p?.tel ? { contaId: p.sub, telefone: p.tel } : null;
+    return p?.sub && p?.tel ? { contaId: p.sub, telefone: p.tel, emitidoEm: Number(p.iat) || 0, peloCodigo: p.cod === 1 } : null;
   } catch {
     return null;
   }
+}
+
+/** A sessao foi aberta antes do corte da conta (senha trocada depois)? PURA. */
+function sessaoCortada(sessao, sessoesDesde) {
+  if (!sessoesDesde) return false;
+  return Number(sessao?.emitidoEm || 0) * 1000 < new Date(sessoesDesde).getTime();
+}
+
+/** Inicio do segundo atual (o `iat` do token e em segundos). */
+function segundoAtual(agora = Date.now()) {
+  return new Date(Math.floor(agora / 1000) * 1000);
+}
+
+/**
+ * Sessao conferida no BANCO: alem do token valido, a conta precisa existir e
+ * o token nao pode ser anterior a ultima troca de senha. E a que as rotas usam.
+ */
+async function lerSessaoConferida(req) {
+  const s = lerSessao(req);
+  if (!s) return null;
+  const conta = await prisma.contaCliente.findUnique({ where: { id: s.contaId }, select: { sessoesDesde: true } });
+  if (!conta || sessaoCortada(s, conta.sessoesDesde)) return null;
+  return s;
 }
 
 /** Conta + endereco temporario da foto do perfil (bucket privado). */
@@ -277,7 +311,12 @@ async function salvarPerfil(sessao, corpo = {}) {
   if (typeof corpo.lembretes === 'boolean') data.lembretes = corpo.lembretes;
   if (corpo.senha !== undefined) {
     if (!lerSenha(corpo.senha)) throw erro(`A senha precisa de pelo menos ${SENHA_MIN} caracteres.`, 422, { campos: ['senha'] });
+    // Senha nova so logo depois de confirmar o codigo do WhatsApp: um token
+    // vazado nao consegue trocar a senha e ficar com a conta.
+    if (!podeDefinirSenha(sessao)) throw erro('Pra trocar a senha, confirme de novo o código do WhatsApp.', 403, { codigo: 'PEDE_CODIGO' });
     data.senhaHash = await require('bcryptjs').hash(corpo.senha, 10);
+    // Derruba as sessoes abertas antes desta (outros aparelhos, token vazado).
+    data.sessoesDesde = new Date(sessao.emitidoEm * 1000);
   }
   const conta = await prisma.contaCliente.update({ where: { id: sessao.contaId }, data });
 
@@ -413,7 +452,7 @@ async function cancelarPacote(sessao, id) {
 
 module.exports = {
   cancelarPacote,
-  pedirCodigo, entrar, lerSessao, renovarSessao, minhaConta, salvarPerfil, resumo, completarCadastrosDaSessao,
+  pedirCodigo, entrar, lerSessao, lerSessaoConferida, sessaoCortada, podeDefinirSenha, renovarSessao, minhaConta, salvarPerfil, resumo, completarCadastrosDaSessao,
   situacao, entrarComSenha, cadastrar, salvarEnderecos, lerEndereco,
   // puras
   lerNascimento, lerEmail,

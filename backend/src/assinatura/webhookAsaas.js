@@ -33,6 +33,37 @@ function tokenConfere(recebido) {
   return crypto.timingSafeEqual(a, b);
 }
 
+/**
+ * Token do webhook "status da conta" de UMA subconta: derivado do token da
+ * plataforma e do id da conta. A subconta e do lojista (ele enxerga a propria
+ * configuracao no Asaas): com um token so dela, quem le nao consegue se passar
+ * pela plataforma nem por outra conta. PURA.
+ */
+function tokenDaSubconta(contaId, tokenPlataforma = process.env.ASAAS_PLATAFORMA_WEBHOOK_TOKEN) {
+  if (!contaId || !tokenPlataforma) return null;
+  return crypto.createHmac('sha256', String(tokenPlataforma)).update(`conta-recebimento:${contaId}`).digest('hex');
+}
+
+function iguais(recebido, esperado) {
+  if (!esperado || !recebido) return false;
+  const a = crypto.createHash('sha256').update(String(recebido)).digest();
+  const b = crypto.createHash('sha256').update(String(esperado)).digest();
+  return crypto.timingSafeEqual(a, b);
+}
+
+/**
+ * Evento de status de conta: vale o token proprio da subconta (?conta=) ou,
+ * pras contas abertas antes, o da plataforma (o atual ou o anterior, em
+ * ASAAS_PLATAFORMA_WEBHOOK_TOKEN_ANTERIOR, depois de girar o token). O efeito
+ * desse evento e so reconsultar o status na API.
+ */
+function tokenDeContaConfere(recebido, query) {
+  const contaId = typeof query?.conta === 'string' && /^[0-9a-f-]{36}$/i.test(query.conta) ? query.conta : null;
+  if (contaId && iguais(recebido, tokenDaSubconta(contaId))) return true;
+  if (iguais(recebido, process.env.ASAAS_PLATAFORMA_WEBHOOK_TOKEN)) return true;
+  return iguais(recebido, process.env.ASAAS_PLATAFORMA_WEBHOOK_TOKEN_ANTERIOR);
+}
+
 function idDoEvento(body) {
   if (body?.id) return String(body.id);
   const p = body?.payment || {};
@@ -52,14 +83,22 @@ async function acharCliente(pagamento) {
  */
 async function processarWebhook({ headers, body, query }) {
   if (!process.env.ASAAS_PLATAFORMA_WEBHOOK_TOKEN) return { status: 503, corpo: { erro: 'webhook nao configurado' } };
-  if (!tokenConfere(headers['asaas-access-token'])) return { status: 401, corpo: { erro: 'token invalido' } };
+  const ehStatusDeConta = typeof body?.event === 'string' && body.event.startsWith('ACCOUNT_STATUS_');
+  const recebido = headers['asaas-access-token'];
+  // Cobranca da mensalidade: so o token da plataforma. Token de subconta
+  // (que o lojista enxerga) nunca vale aqui.
+  if (ehStatusDeConta ? !tokenDeContaConfere(recebido, query) : !tokenConfere(recebido)) {
+    return { status: 401, corpo: { erro: 'token invalido' } };
+  }
   // Status da conta de recebimento (subconta aberta pela plataforma): o
   // status e reconsultado na API com a chave da subconta, entao reentrega e
   // evento fora de ordem nao fazem mal. Ver pagamentos/contaRecebimento.js.
-  if (typeof body?.event === 'string' && body.event.startsWith('ACCOUNT_STATUS_')) {
+  if (ehStatusDeConta) {
     return require('../pagamentos/contaRecebimento').processarEventoConta({ body, query });
   }
   if (!body?.event || !body?.payment?.id) return { status: 200, corpo: { ok: true, ignorado: 'sem cobranca' } };
+  // O id entra na URL da consulta ao Asaas: so o formato de id, sem caminho.
+  if (!/^[A-Za-z0-9_-]{1,80}$/.test(String(body.payment.id))) return { status: 200, corpo: { ok: true, ignorado: 'id invalido' } };
   if (!EVENTOS_DE_COBRANCA.has(body.event)) return { status: 200, corpo: { ok: true, ignorado: body.event } };
 
   // Sem a chave da plataforma nao da pra conferir a cobranca na API. Em
@@ -94,4 +133,4 @@ async function processarWebhook({ headers, body, query }) {
   }
 }
 
-module.exports = { processarWebhook, tokenConfere, idDoEvento };
+module.exports = { processarWebhook, tokenConfere, idDoEvento, tokenDaSubconta, tokenDeContaConfere };

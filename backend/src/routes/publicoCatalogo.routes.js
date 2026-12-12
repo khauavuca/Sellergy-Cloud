@@ -476,7 +476,7 @@ roteador.get('/:slug/presente/:codigo', limitadorLeitura, async (req, res) => {
 // Presentes do cliente logado nesta loja (sem o link): aparecem sozinhos na sacola.
 roteador.get('/:slug/meus-presentes', limitadorLeitura, async (req, res) => {
   try {
-    const sessao = require('../clientesFinais/conta').lerSessao(req);
+    const sessao = await require('../clientesFinais/conta').lerSessaoConferida(req);
     if (!sessao) return res.json({ presentes: [] });
     const loja = await lojaOnline(req.params.slug);
     if (!loja) return indisponivel(res);
@@ -496,7 +496,7 @@ roteador.post('/:slug/pedidos', limitadorEscrita, async (req, res) => {
     // o cliente com numero confirmado, aniversario e e-mail. O telefone do
     // pedido e sempre o verificado, nunca o digitado.
     const contaCliente = require('../clientesFinais/conta');
-    const sessao = contaCliente.lerSessao(req);
+    const sessao = await contaCliente.lerSessaoConferida(req);
     if (!sessao) return res.status(401).json({ erro: 'Entre com seu WhatsApp pra fazer o pedido.', codigo: 'SEM_SESSAO' });
     const pedido = await criarPedido({
       clienteId: loja.cliente.id,

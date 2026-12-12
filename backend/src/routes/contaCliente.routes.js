@@ -18,11 +18,16 @@ function responder(res, e, onde) {
   return res.status(500).json({ erro: 'Algo deu errado. Tente de novo.' });
 }
 
-function exigirSessao(req, res, next) {
-  const s = conta.lerSessao(req);
-  if (!s) return res.status(401).json({ erro: 'Entre na sua conta pra continuar.', codigo: 'SEM_SESSAO' });
-  req.sessaoCliente = s;
-  return next();
+async function exigirSessao(req, res, next) {
+  try {
+    const s = await conta.lerSessaoConferida(req);
+    if (!s) return res.status(401).json({ erro: 'Entre na sua conta pra continuar.', codigo: 'SEM_SESSAO' });
+    req.sessaoCliente = s;
+    return next();
+  } catch (e) {
+    console.error('[conta-cliente/sessao]', e?.message);
+    return res.status(503).json({ erro: 'Não deu pra conferir sua sessão agora. Tente de novo.' });
+  }
 }
 
 // POST /publico/conta/codigo { telefone, slug } — manda o codigo pelo WhatsApp da loja/agenda aberta.
@@ -32,6 +37,13 @@ roteador.post('/codigo', limitadorCodigo, async (req, res) => {
     if (!/^[a-z0-9-]{3,60}$/.test(slug)) return res.status(422).json({ erro: 'Loja inválida.' });
     const negocio = await prisma.cliente.findUnique({ where: { slugPublico: slug }, select: { id: true, nome: true, brandNome: true, status: true } });
     if (!negocio || negocio.status !== 'ACTIVE') return res.status(404).json({ erro: 'Loja indisponível.' });
+    // Teto por negocio: ninguem usa o WhatsApp do lojista pra disparar
+    // codigo pra uma lista de numeros (seguranca/tetoNegocio.js).
+    const { cabeNoTeto, TETO_CODIGOS_HORA } = require('../seguranca/tetoNegocio');
+    if (!cabeNoTeto('codigo', negocio.id, TETO_CODIGOS_HORA)) {
+      console.warn(`[conta-cliente/codigo] teto de codigos por hora atingido (cliente=${negocio.id}).`);
+      return res.status(429).json({ erro: 'Muitos pedidos de código agora. Tente de novo daqui a pouco.' });
+    }
     const r = await conta.pedirCodigo({ telefone: req.body?.telefone, clienteId: negocio.id, nomeNegocio: (negocio.brandNome || negocio.nome || '').trim() });
     return res.json(r);
   } catch (e) {

@@ -141,7 +141,7 @@ function erroCampos(erro, campos, status = 422) {
  * configurou. Lanca erro com .status (422 campos, 409 HORARIO_OCUPADO).
  * @returns {Promise<{agendamento:Object, pacote:Object|null, sinal:Object|null}>}
  */
-async function criarAgendamento({ cliente, variacaoId, especialistaId, inicio, nome, telefone, origem = 'LINK_PUBLICO', presente = null, telefoneVerificado = null, pacoteModeloId = null, sessao = null, pacoteNaLoja = false }) {
+async function criarAgendamento({ cliente, variacaoId, especialistaId, inicio, nome, telefone, origem = 'LINK_PUBLICO', presente = null, telefoneVerificado = null, pacoteModeloId = null, sessao = null, pacoteNaLoja = false, cpfCnpj = null, sinalObrigatorio = false }) {
   const nomeLimpo = typeof nome === 'string' ? nome.trim().slice(0, 80) : '';
   const telefoneDigitos = typeof telefone === 'string' ? telefone.replace(/\D/g, '') : '';
   const campos = [];
@@ -273,8 +273,18 @@ async function criarAgendamento({ cliente, variacaoId, especialistaId, inicio, n
   }
   let sinalCobrado = null;
   if (!pacoteUsado && !compraPacote) {
-    const r = await sinal.cobrarSinal({ agendamento, produtoId: variacao.produtoId });
+    const r = await sinal.cobrarSinal({ agendamento, produtoId: variacao.produtoId, cpfCnpj });
     if (r.cobrado) sinalCobrado = r.sinal;
+    // Pelo link, sinal que era devido e nao pode ser cobrado NAO segura o
+    // horario: sem isso bastava a cobranca falhar (cliente sem CPF, provedor
+    // fora) pra reservar sem pagar. Solta o horario e diz o que falta.
+    else if (sinalObrigatorio && ['SEM_CPF', 'CPF_INVALIDO', 'FALHA_COBRANCA'].includes(r.motivo)) {
+      await prisma.agendamento.updateMany({ where: { id: agendamento.id, status: 'PENDING' }, data: { status: 'CANCELED' } }).catch(() => {});
+      if (r.motivo === 'FALHA_COBRANCA') {
+        throw Object.assign(new Error('Não deu pra gerar o Pix do sinal agora. Tente de novo em instantes.'), { status: 503, codigo: 'SINAL_INDISPONIVEL' });
+      }
+      throw Object.assign(new Error(r.motivo === 'CPF_INVALIDO' ? 'Confira o CPF: ele é usado para gerar o Pix do sinal.' : 'Informe seu CPF para gerar o Pix do sinal.'), { status: 422, codigo: 'PEDE_CPF', campos: ['cpfCnpj'] });
+    }
   }
 
   return { agendamento, pacote: pacoteUsado, sinal: sinalCobrado, compraPacote, pedidoPacote };

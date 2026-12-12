@@ -135,7 +135,7 @@ function AviseSeVagar({ slug, variacaoId, especialistaId, dia }) {
     setErro(null);
     setEnviando(true);
     try {
-      const r = await api.post(`/publico/agenda/${slug}/fila`, { variacaoId, especialistaId, dia, soEsseDia, nome, telefone });
+      const r = await api.post(`/publico/agenda/${slug}/fila`, { variacaoId, especialistaId, dia, soEsseDia, nome, telefone }, { headers: cabecalhoCliente() });
       setFeito(r.data.mensagem);
     } catch (err) {
       setErro(err.response?.data?.erro || 'Não foi possível entrar na fila. Tente de novo.');
@@ -383,6 +383,8 @@ export default function AgendarPage() {
 
   // A janela tem 2 passos: 'horario' (profissional, dia e horario) e 'dados'.
   const [passo, setPasso] = useState('horario');
+  const [pedeCpf, setPedeCpf] = useState(false);
+  const [cpf, setCpf] = useState('');
   const fecharAgendamento = useCallback(() => {
     setVariacaoId(null); setEspecialistaId(null); setInicio(null); setHorarios([]); setErro(null); setPasso('horario'); setPacoteModeloId(null);
   }, []);
@@ -398,11 +400,13 @@ export default function AgendarPage() {
     setErro(null);
     setEnviando(true);
     try {
-      const r = await api.post(`/publico/agenda/${slug}/agendamentos`, { variacaoId, especialistaId, inicio, nome: nome.trim() || contaPronta?.nome || sessaoCliente?.conta?.nome || '', telefone: contaPronta?.telefone || sessaoCliente?.conta?.telefone || telefone, presente: presenteValeAqui ? presente.codigo : undefined, pacoteModeloId: !presenteValeAqui && pacoteModeloId ? pacoteModeloId : undefined, pacoteNaLoja: pacoteNaLoja || undefined }, { headers: cabecalhoCliente() });
+      const r = await api.post(`/publico/agenda/${slug}/agendamentos`, { variacaoId, especialistaId, inicio, nome: nome.trim() || contaPronta?.nome || sessaoCliente?.conta?.nome || '', telefone: contaPronta?.telefone || sessaoCliente?.conta?.telefone || telefone, presente: presenteValeAqui ? presente.codigo : undefined, pacoteModeloId: !presenteValeAqui && pacoteModeloId ? pacoteModeloId : undefined, pacoteNaLoja: pacoteNaLoja || undefined, cpfCnpj: pedeCpf && cpf.trim() ? cpf.trim() : undefined }, { headers: cabecalhoCliente() });
       setConfirmado(r.data);
     } catch (err) {
       if (err.response?.data?.codigo === 'SEM_SESSAO') { sairDaConta(); return; }
       setErro(err.response?.data?.erro || 'Não foi possível agendar. Tente de novo.');
+      // O Pix do sinal precisa do CPF de quem paga: abre o campo e tenta de novo.
+      if (err.response?.data?.codigo === 'PEDE_CPF') setPedeCpf(true);
       if (err.response?.data?.codigo === 'HORARIO_OCUPADO') {
         setHorarios((hs) => hs.filter((h) => h.inicio !== inicio));
         setInicio(null);
@@ -701,6 +705,9 @@ export default function AgendarPage() {
                     </div>
                   ) : <SeloPresente presente={presente} onResgatar={resgatarPresente} />
                 ) : <CampoPresente hook={presenteHook} />}
+                {pedeCpf && (
+                  <Input label="CPF (para gerar o Pix do sinal)" inputMode="numeric" placeholder="000.000.000-00" value={cpf} onChange={(e) => setCpf(e.target.value)} autoComplete="off" required />
+                )}
               </div>
             )}
             </JanelaAgendar>

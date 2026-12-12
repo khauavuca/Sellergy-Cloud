@@ -110,6 +110,11 @@
 	@naoLeitura not method GET HEAD OPTIONS
 	respond @naoLeitura "Metodo nao permitido" 405
 
+	# A API de administracao, metricas e saude do MinIO (/minio/*) nao sai pra
+	# internet: por aqui so passam os objetos do bucket.
+	@adminMinio path /minio /minio/*
+	respond @adminMinio 404
+
 	request_body {
 		max_size 1KB
 	}
