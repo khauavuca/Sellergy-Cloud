@@ -8,6 +8,7 @@ import {
 } from '../components/ui';
 import { useResumoConta } from '../components/conta/useResumoConta';
 import ModalPlanos from '../components/conta/ModalPlanos';
+import CartaoRecorrente from '../components/conta/CartaoRecorrente';
 import ModalPagarFatura from '../components/conta/PagarFatura';
 import ConfirmarAcao from '../components/conta/ConfirmarAcao';
 import FaixaAssinatura from '../components/plano/FaixaAssinatura';
@@ -289,16 +290,27 @@ export default function PlanoPage() {
         acoes={podeTrocar ? <Button variant="secondary" size="sm" onClick={() => setModalPlanos(true)}>Trocar</Button> : null}
         semPadding
       >
-        <LinhaInfo rotulo="Como você paga" valor={a.cobrancaPix ? 'Pix' : (FORMA_PAGAMENTO[a.formaPagamento] || '—')} />
+        <LinhaInfo
+          rotulo="Como você paga"
+          valor={a.cobrancaPix
+            ? (a.cartaoRecorrente?.situacao === 'ATIVO' ? 'Cartão de crédito, todo mês'
+              : a.formaPagamento === 'CREDIT_CARD' ? 'Pix (cartão ainda não cadastrado)' : 'Pix')
+            : (FORMA_PAGAMENTO[a.formaPagamento] || '—')}
+        />
         {a.cobrancaAutomatica && (
           <LinhaInfo rotulo="CPF ou CNPJ de quem paga" valor={a.temDocumento ? 'Cadastrado' : 'Falta informar'} />
         )}
         <div className="flex gap-2 px-4 py-2.5 text-xs text-[var(--text-muted)]">
           <Lock size={14} className="flex-shrink-0 mt-px" aria-hidden="true" />
           <span>{a.cobrancaPix
-            ? 'O pagamento é por Pix, gerado aqui mesmo a cada fatura.'
+            ? (a.cartaoRecorrente?.situacao === 'ATIVO'
+              ? 'O cartão fica no Mercado Pago. O Sellergy não vê nem guarda o número.'
+              : 'O pagamento é por Pix, gerado aqui mesmo a cada fatura.')
             : 'O pagamento é feito na página segura do Asaas. O Sellergy não vê nem guarda o número do cartão.'}</span>
         </div>
+        {a.cartaoRecorrente && ehDono && !agendado && ['AGUARDANDO_PAGAMENTO', 'ATIVA', 'ATRASADA', 'SUSPENSA'].includes(a.status) && (
+          <CartaoRecorrente cartao={a.cartaoRecorrente} onMudou={recarregar} />
+        )}
       </Painel>
 
       <section aria-label="Cancelamento" className="rounded-[10px] border border-[var(--border-main)] bg-[var(--bg-card)] p-4 flex flex-col gap-2 text-[13px] text-[var(--text-secondary)]">

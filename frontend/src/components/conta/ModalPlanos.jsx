@@ -6,6 +6,7 @@ import api from '../../services/api';
 import Modal from '../Modal';
 import { Button, Input, useToast } from '../ui';
 import { FORMA_PAGAMENTO, brl, dataCurta, mascararCpfCnpj } from './rotulosAssinatura';
+import FormCartaoMercadoPago from './FormCartaoMercadoPago';
 import { PagarFatura } from './PagarFatura';
 import AceiteTermos from '../legal/AceiteTermos';
 
@@ -64,8 +65,16 @@ export default function ModalPlanos({ isOpen, onClose, assinatura, onAssinado })
   const [forma, setForma] = useState(
     FORMAS.includes(assinatura?.formaPagamento) ? assinatura.formaPagamento : 'PIX',
   );
-  // Planos cobrados por Pix do Mercado Pago: não há outra forma pra escolher.
+  // Planos cobrados pelo Mercado Pago: Pix a cada fatura ou cartão todo mês.
   const soPix = assinatura?.cobrancaPix === true;
+  // Cartão só aparece com a Public Key salva no CRM (ela abre os campos do Mercado Pago).
+  const chaveCartao = assinatura?.cartaoRecorrente?.chavePublica || null;
+  // Sem escolha feita nesta abertura, vale a forma atual da conta (quem já paga
+  // no cartão não volta para o Pix sem querer ao trocar de plano).
+  const [formaEscolhida, setFormaMp] = useState(null);
+  const formaMp = formaEscolhida ?? (assinatura?.formaPagamento === 'CREDIT_CARD' && chaveCartao ? 'CREDIT_CARD' : 'PIX');
+  const noCartao = soPix && Boolean(chaveCartao) && formaMp === 'CREDIT_CARD';
+  const [cartaoCadastrado, setCartaoCadastrado] = useState(false);
   const [cpfCnpj, setCpfCnpj] = useState('');
   const [erroCpf, setErroCpf] = useState('');
   const [pedirDocumento, setPedirDocumento] = useState(false);
@@ -93,6 +102,8 @@ export default function ModalPlanos({ isOpen, onClose, assinatura, onAssinado })
 
   const fechar = () => {
     setResultado(null);
+    setCartaoCadastrado(false);
+    setFormaMp(null);
     setErroCpf('');
     onClose();
   };
@@ -138,7 +149,7 @@ export default function ModalPlanos({ isOpen, onClose, assinatura, onAssinado })
     }
     setEnviando(codigo);
     try {
-      const corpo = { plano: codigo, ciclo: anual ? 'ANUAL' : 'MENSAL', formaPagamento: soPix ? 'PIX' : forma, aceiteTermos: true };
+      const corpo = { plano: codigo, ciclo: anual ? 'ANUAL' : 'MENSAL', formaPagamento: soPix ? (noCartao ? 'CREDIT_CARD' : 'PIX') : forma, aceiteTermos: true };
       if (precisaDocumento && digitosDoc) corpo.cpfCnpj = digitosDoc;
       if (cupom) corpo.cupom = cupom.codigo;
       const r = await api.post('/conta/assinar', corpo);
@@ -191,7 +202,29 @@ export default function ModalPlanos({ isOpen, onClose, assinatura, onAssinado })
             </div>
           </div>
 
-          {resultado.faturaId ? (
+          {resultado.cartaoPendente && chaveCartao ? (
+            <div className="rounded-xl border border-[var(--border-main)] p-4 space-y-3">
+              {!cartaoCadastrado && (
+                <p className="m-0 text-sm text-[var(--text-secondary)]">
+                  Agora cadastre o cartão. {resultado.primeiraCobranca ? `A primeira cobrança é de ${brl(resultado.primeiraCobranca.valor)} e sai em ${dataCurta(resultado.primeiraCobranca.vencimento)} (ou assim que cadastrar, se essa data já passou).` : ''}
+                </p>
+              )}
+              <FormCartaoMercadoPago
+                chavePublica={chaveCartao}
+                valor={resultado.primeiraCobranca?.valor || assinatura?.cartaoRecorrente?.valor}
+                onCadastrado={() => { setCartaoCadastrado(true); onAssinado?.(); }}
+              />
+              {!cartaoCadastrado && (
+                <p className="m-0 text-xs text-[var(--text-muted)]">
+                  Prefere pagar esta fatura por Pix? Ela está em <Link to="/app/plano" onClick={fechar} className="font-semibold underline">Meu plano</Link>.
+                </p>
+              )}
+            </div>
+          ) : noCartao && resultado.modo === 'MANUAL' && !resultado.cartaoPendente ? (
+            <p className="text-sm text-[var(--text-secondary)]">
+              A cobrança sai no cartão que você já cadastrou, sem precisar fazer nada.
+            </p>
+          ) : resultado.faturaId ? (
             <div className="rounded-xl border border-[var(--border-main)] p-4">
               <PagarFatura faturaId={resultado.faturaId} formaInicial={soPix ? 'PIX' : forma} onPago={onAssinado} />
             </div>
@@ -243,7 +276,14 @@ export default function ModalPlanos({ isOpen, onClose, assinatura, onAssinado })
           </div>
           <div>
             <p className="text-xs font-semibold tracking-wide text-[var(--text-secondary)] mb-1.5">Como prefere pagar</p>
-            {soPix ? (
+            {soPix && chaveCartao ? (
+              <Alternador
+                rotulo="Forma de pagamento"
+                valor={formaMp}
+                onChange={setFormaMp}
+                opcoes={[{ valor: 'PIX', rotulo: 'Pix' }, { valor: 'CREDIT_CARD', rotulo: 'Cartão de crédito' }]}
+              />
+            ) : soPix ? (
               <p className="m-0 min-h-11 flex items-center text-sm font-medium text-[var(--text-main)]">Pix, gerado aqui a cada fatura</p>
             ) : (
               <Alternador
@@ -364,7 +404,8 @@ export default function ModalPlanos({ isOpen, onClose, assinatura, onAssinado })
         <p className="text-sm text-[var(--text-muted)]">
           Se assinar no teste, a primeira cobrança só vence no fim do teste.
           {assinatura?.cobrancaAutomatica && ' O pagamento por cartão, Pix ou boleto é feito na página segura do Asaas.'}
-          {soPix && ' O pagamento é por Pix, com o código gerado aqui mesmo.'}
+          {soPix && !noCartao && ' No Pix, o código é gerado aqui mesmo a cada fatura.'}
+          {noCartao && ' No cartão, você cadastra aqui mesmo depois de escolher o plano e a cobrança sai sozinha a cada mês (ou a cada ano, no anual). Dá para voltar ao Pix quando quiser.'}
         </p>
       </div>
     </Modal>

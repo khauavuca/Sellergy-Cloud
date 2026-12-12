@@ -120,10 +120,29 @@ roteador.get('/resumo', async (req, res) => {
         nome: true, segmento: true, plano: true, statusAssinatura: true, trialAte: true,
         slugPublico: true, caixaAutomatico: true, configLembrete: true,
         cicloAssinatura: true, formaPagamento: true, canceladoEm: true, cpfCnpj: true, asaasAssinaturaId: true,
+        mpAssinaturaId: true, mpAssinaturaStatus: true, mensalidade: true,
         periodoPagoAte: true, cupomPendente: true, bonusPendenteMeses: true, cancelamentoAgendadoPara: true, arrependimentoUsadoEm: true,
       },
     });
     if (!cliente) return res.status(404).json({ erro: 'Cliente nao encontrado.' });
+    const mpPlanos = require('../assinatura/mercadoPagoPlanos');
+    const mpCartao = require('../assinatura/mercadoPagoCartao');
+    // Quem paga no cartao: confere no Mercado Pago ao abrir a tela (no maximo
+    // uma vez a cada 5 minutos por loja), pra baixa nao esperar a rotina diaria.
+    if (cliente.mpAssinaturaId && cartaoConferidoHaPouco(clienteId) === false) {
+      const conferido = await mpCartao.conferirCartao(clienteId).catch((e) => {
+        console.error('[conta/resumo] cartão', e?.statusMp || e?.status, e?.message);
+        return null;
+      });
+      if (conferido) {
+        const novo = await prisma.cliente.findUnique({ where: { id: clienteId }, select: { statusAssinatura: true, formaPagamento: true, periodoPagoAte: true, mpAssinaturaId: true, mpAssinaturaStatus: true } });
+        Object.assign(cliente, novo || {});
+      }
+    }
+    const cartaoSituacao = mpCartao.situacaoDoCartao(cliente.mpAssinaturaStatus);
+    // Chave PUBLICA do Mercado Pago: abre os campos do cartao no navegador.
+    // Quem e cobrado pelo Asaas nao cadastra cartao aqui (nunca dois cobrando).
+    const chaveCartao = mpPlanos.ligado() && !cliente.asaasAssinaturaId ? mpPlanos.chavePublica() : null;
     // Cancelar ainda devolve o dinheiro? (ate 7 dias do 1o pagamento)
     const pagas = await prisma.faturaAssinatura.findMany({
       where: { clienteId, status: 'PAGA' }, orderBy: { pagaEm: 'asc' }, take: 2,
@@ -160,6 +179,11 @@ roteador.get('/resumo', async (req, res) => {
         cobrancaAutomatica: asaasPlataforma.ativo() && !require('../assinatura/mercadoPagoPlanos').ligado(),
         // Planos cobrados por Pix do Mercado Pago: a fatura e paga aqui dentro.
         cobrancaPix: require('../assinatura/mercadoPagoPlanos').ligado(),
+        // Cartao de credito todo mes pelo Mercado Pago: ATIVO | PENDENTE | PAUSADO | null.
+        // chavePublica null = nao da pra cadastrar cartao agora. valor = o que o cartao paga por ciclo.
+        cartaoRecorrente: chaveCartao || cliente.mpAssinaturaId
+          ? { situacao: cartaoSituacao, chavePublica: chaveCartao, valor: require('../assinatura/cobranca').valorDaFatura(cliente) }
+          : null,
         assinaturaAutomaticaAtiva: Boolean(cliente.asaasAssinaturaId),
       },
       plano,
@@ -236,6 +260,15 @@ roteador.put('/configuracoes', requerPapelPrivilegiado, async (req, res) => {
 // Limite proprio pras acoes de dinheiro (assinar/cancelar): evita abuso
 // contra a API do Asaas em nome do Sellergy.
 // A conta e por loja (nao por IP: varias lojas saem pelo mesmo endereco).
+// Conferencia do cartao recorrente ao abrir Meu plano: uma por loja a cada 5 min.
+const conferenciasDoCartao = new Map();
+function cartaoConferidoHaPouco(clienteId, agora = Date.now()) {
+  if (agora - (conferenciasDoCartao.get(clienteId) || 0) < 5 * 60 * 1000) return true;
+  if (conferenciasDoCartao.size > 5000) conferenciasDoCartao.clear();
+  conferenciasDoCartao.set(clienteId, agora);
+  return false;
+}
+
 const porLoja = (prefixo) => (req) => `${prefixo}:${req.usuario?.clienteId || req.ip}`;
 const limitadorAssinatura = rateLimit({
   windowMs: 15 * 60 * 1000, max: 10, standardHeaders: true, legacyHeaders: false,
@@ -344,6 +377,8 @@ roteador.post('/assinar', limitadorAssinatura, async (req, res) => {
       statusAssinatura: r.cliente.statusAssinatura,
       modo: r.modo,
       linkPagamento: r.linkPagamento,
+      // Cartao todo mes (Mercado Pago): falta cadastrar o cartao, na propria tela.
+      cartaoPendente: r.cartaoPendente === true,
       faturaId: r.faturaId || null,
       fatura: r.fatura,
       primeiraCobranca: r.primeiraCobranca || null,
@@ -359,6 +394,44 @@ roteador.post('/assinar', limitadorAssinatura, async (req, res) => {
     }
     console.error('[conta/assinar]', e);
     res.status(500).json({ erro: 'Erro ao assinar o plano.' });
+  }
+});
+
+// Cartao de credito todo mes (Mercado Pago). O cartao e digitado em campos do
+// proprio Mercado Pago dentro da tela; aqui chega so o token de uso unico
+// (nunca numero, validade ou codigo), que nao e gravado nem escrito em log.
+//   POST   body: { token, emailCartao? } -> { situacao: 'ATIVO' }
+//   DELETE -> volta a pagar por Pix a cada fatura
+const CAMPOS_DE_CARTAO = ['numero', 'number', 'cardNumber', 'card_number', 'cvv', 'cvc', 'securityCode', 'security_code', 'validade', 'expiration', 'expirationMonth', 'expirationYear'];
+roteador.post('/cartao', limitadorAssinatura, async (req, res) => {
+  try {
+    if (req.usuario.perfil !== 'CLIENT') return res.status(403).json({ erro: 'Só o dono da conta pode cadastrar o cartão.' });
+    const corpo = req.body || {};
+    // Dado de cartao nunca e aceito aqui: so o token do Mercado Pago.
+    if (CAMPOS_DE_CARTAO.some((k) => k in corpo)) return res.status(422).json({ erro: 'Dados de cartão não são aceitos. Use o formulário da tela.' });
+    const { token, emailCartao } = corpo;
+    if (emailCartao !== undefined && emailCartao !== null && (typeof emailCartao !== 'string' || emailCartao.length > 254)) return res.status(422).json({ erro: 'E-mail inválido.', campos: ['emailCartao'] });
+    const r = await require('../assinatura/mercadoPagoCartao').ativarCartao(req.usuario.clienteId, { token, emailPagador: emailCartao || null });
+    res.json(r);
+  } catch (e) {
+    if ([409, 422].includes(e?.status)) {
+      if (e.codigo === 'CARTAO_RECUSADO') console.warn('[conta/cartao] recusado', e.statusMp || '', e.detalhe || '');
+      return res.status(e.status).json({ erro: e.message, codigo: e.codigo || undefined, campos: e.campos || [] });
+    }
+    console.error('[conta/cartao]', e?.statusMp || e?.status, e?.message, e?.detalhe || '');
+    res.status(502).json({ erro: 'Não foi possível cadastrar o cartão agora. Tente de novo em instantes.' });
+  }
+});
+
+roteador.delete('/cartao', limitadorCancelar, async (req, res) => {
+  try {
+    if (req.usuario.perfil !== 'CLIENT') return res.status(403).json({ erro: 'Só o dono da conta pode mudar a forma de pagamento.' });
+    await require('../assinatura/mercadoPagoCartao').cancelarCartao(req.usuario.clienteId);
+    res.json({ ok: true });
+  } catch (e) {
+    console.error('[conta/cartao] encerrar', e?.statusMp || e?.status, e?.message);
+    if (e?.status === 409) return res.status(409).json({ erro: e.message });
+    res.status(502).json({ erro: 'Não foi possível encerrar a cobrança no cartão agora. Tente de novo em instantes.' });
   }
 });
 

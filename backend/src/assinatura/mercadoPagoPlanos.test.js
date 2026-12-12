@@ -42,5 +42,11 @@ test('sem chave salva, nada e cobrado pelo Mercado Pago', () => {
   assert.equal(mp.cuidaDa({ ...fatura, cobrancaExternaId: 'mp:123' }), false);
   assert.equal(mp.daFatura({ cobrancaExternaId: 'mp:123' }), true);
   assert.equal(mp.daFatura({ cobrancaExternaId: 'pay_abc' }), false);
-  assert.deepEqual(mp.situacao(), { configurado: false, ligado: false, teste: null, conta: null, salvoEm: null });
+  const { urlAviso, cartao: temCartao, chavePublicaFinal, ...situacao } = mp.situacao();
+  assert.equal(temCartao, false);
+  assert.equal(chavePublicaFinal, null);
+  assert.deepEqual(situacao, { configurado: false, ligado: false, teste: null, conta: null, salvoEm: null });
+  assert.ok(urlAviso === null || urlAviso.endsWith('/webhooks/assinatura/mercado-pago'));
+  // Fatura paga no cartao recorrente tambem e do Mercado Pago (nunca vai pro Asaas).
+  assert.equal(mp.daFatura({ cobrancaExternaId: 'mp:cartao:987' }), true);
 });

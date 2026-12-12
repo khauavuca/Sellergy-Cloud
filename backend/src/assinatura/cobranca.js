@@ -99,6 +99,13 @@ async function gerarFatura(cliente, referencia) {
   const fatura = existente || await prisma.faturaAssinatura.create({
     data: { clienteId: cliente.id, competencia, valor: valorDaFatura(cliente), vencimento: new Date(referencia) },
   });
+  // Trocou de plano ou de ciclo antes de pagar: a fatura em aberto acompanha o
+  // valor novo. So enquanto nenhuma cobranca saiu pra ela (um Pix ja gerado no
+  // valor antigo continua quitando a fatura como ela estava).
+  if (existente && existente.status === 'ABERTA' && !existente.cobrancaExternaId && Math.round(existente.valor * 100) !== Math.round(valorDaFatura(cliente) * 100)) {
+    const mudou = await prisma.faturaAssinatura.updateMany({ where: { id: existente.id, status: 'ABERTA' }, data: { valor: valorDaFatura(cliente) } });
+    if (mudou.count === 1) fatura.valor = valorDaFatura(cliente);
+  }
   const meses = cliente.cicloAssinatura === 'ANUAL' ? 12 : 1;
   await prisma.cliente.update({ where: { id: cliente.id }, data: { proximaCobrancaEm: somarMeses(referencia, meses) } });
 
@@ -325,6 +332,12 @@ async function assinarPlano(clienteId, plano, { ciclo = 'MENSAL', formaPagamento
   // Planos por Pix do Mercado Pago ligado no CRM: fatura local (modo manual),
   // paga com o Pix gerado em mercadoPagoPlanos.js. O Asaas fica de lado.
   const porMercadoPago = mpPlanos.ligado();
+  // Cartao todo mes pelo Mercado Pago: so com a chave publica salva no CRM.
+  const noCartao = porMercadoPago && formaPagamento === 'CREDIT_CARD' && Boolean(mpPlanos.chavePublica());
+  // Qualquer outro caminho (Pix, Asaas, manual): a cobranca no cartao do
+  // Mercado Pago e encerrada antes, pra nunca cobrar em dois lugares. Se o
+  // Mercado Pago nao confirmar, a troca nao acontece.
+  if (!noCartao) await require('./mercadoPagoCartao').cancelarCartao(clienteId);
   if (asaas.ativo() && !porMercadoPago) {
     if (!documento) throw Object.assign(new Error('Informe o CPF ou CNPJ para emitir a cobrança.'), { status: 422, campos: ['cpfCnpj'] });
     let customerId = atual.asaasCustomerId;
@@ -368,18 +381,30 @@ async function assinarPlano(clienteId, plano, { ciclo = 'MENSAL', formaPagamento
     };
   }
 
-  // Modo manual.
+  // Modo manual. Pelo Mercado Pago: Pix a cada fatura, ou cartao todo mes.
   const cliente = await prisma.cliente.update({
     where: { id: clienteId },
     data: {
-      plano, cicloAssinatura: ciclo, formaPagamento: porMercadoPago ? 'PIX' : formaPagamento, cpfCnpj: documento || undefined,
+      plano, cicloAssinatura: ciclo, formaPagamento: porMercadoPago ? (noCartao ? 'CREDIT_CARD' : 'PIX') : formaPagamento, cpfCnpj: documento || undefined,
       statusAssinatura, proximaCobrancaEm: vencimento, canceladoEm: null, motivoCancelamento: null, cancelamentoAgendadoPara: null,
       cupomPendente: bonus.cupomPendente, bonusPendenteMeses: bonus.bonusPendenteMeses,
     },
     select: { id: true, plano: true, mensalidade: true, cicloAssinatura: true, statusAssinatura: true },
   });
   const fatura = await gerarFatura(cliente, vencimento);
-  return { cliente, fatura, faturaId: porMercadoPago ? fatura.id : null, linkPagamento: null, modo: 'MANUAL', primeiraCobranca: { valor: fatura.valor, vencimento: fatura.vencimento }, cupomDescartado: bonus.descartado };
+  // Cartao: quem ja tem cartao cadastrado segue nele (so acerta o valor). Quem
+  // nao tem cadastra em seguida, na propria tela (cartaoPendente), com os
+  // campos do Mercado Pago. Ate la a fatura pode ser paga por Pix.
+  let cartaoPendente = false;
+  if (noCartao) {
+    // Falhou agora? A rotina diaria acerta o valor la (conferirCartao).
+    const r = await require('./mercadoPagoCartao').manterCartao(clienteId).catch((e) => {
+      console.error('[assinatura/cartao]', e?.statusMp || e?.status, e?.message, e?.detalhe || '');
+      return { situacao: 'ATIVO' };
+    });
+    cartaoPendente = r.situacao !== 'ATIVO';
+  }
+  return { cliente, fatura, faturaId: porMercadoPago ? fatura.id : null, linkPagamento: null, cartaoPendente, modo: 'MANUAL', primeiraCobranca: { valor: fatura.valor, vencimento: fatura.vencimento }, cupomDescartado: bonus.descartado };
 }
 
 /** Status depois de assinar. PURA. */
@@ -428,6 +453,8 @@ async function cancelarAssinatura(clienteId, { motivo = null, agora = new Date()
       if (e.status !== 404) throw e;
     });
   }
+  // Cartao recorrente do Mercado Pago: para de cobrar tambem.
+  await require('./mercadoPagoCartao').cancelarCartao(clienteId);
   await prisma.faturaAssinatura.updateMany({ where: { clienteId, status: 'ABERTA' }, data: { status: 'CANCELADA' } });
   // Desistiu antes do primeiro pagamento com dias de teste sobrando: volta ao
   // teste, com a mesma data de fim (nao perde nem ganha dias).
@@ -620,6 +647,7 @@ async function reverterDescontosVencidos(agora = new Date()) {
       await asaas.atualizarAssinatura(c.asaasAssinaturaId, { valor: valorDoCiclo(c.plano, c.cicloAssinatura, 0) })
         .catch((e) => console.error('[assinatura/desconto] asaas', e?.message));
     }
+    if (c) await require('./mercadoPagoCartao').acertarValor(d.clienteId).catch((e) => console.error('[assinatura/desconto] cartão', e?.statusMp || e?.status, e?.message));
     if (c) await avisar(d.clienteId, { titulo: 'Desconto do cupom terminou', mensagem: 'A partir da próxima fatura a mensalidade volta ao preço do seu plano.', whatsapp: false });
   }
   const resto = lista.filter((d) => new Date(d.ate) > agora);
@@ -853,6 +881,11 @@ async function processarAssinaturas(agora = new Date()) {
   // 3c3. Pix do Mercado Pago pago que nem a tela nem o aviso pegaram.
   resumo.pagasNoMercadoPago = await mpPlanos.conferirAbertas().catch((e) => {
     console.error('[assinatura/mercado-pago]', e?.message);
+    return 0;
+  });
+  // 3c4. Cobrancas do cartao recorrente (Mercado Pago) que o aviso nao trouxe.
+  resumo.pagasNoCartao = await require('./mercadoPagoCartao').conferirTodos().catch((e) => {
+    console.error('[assinatura/mercado-pago-cartao]', e?.message);
     return 0;
   });
   // 3d. Cancelamento agendado cujo periodo pago acabou.

@@ -37,7 +37,7 @@ roteador.post('/assinatura/asaas', async (req, res) => {
 // que nao existe, sem dizer se existe.
 roteador.post('/assinatura/mercado-pago', async (req, res) => {
   try {
-    await require('../assinatura/mercadoPagoPlanos').processarAviso({ query: req.query });
+    await require('../assinatura/mercadoPagoPlanos').processarAviso({ query: req.query, body: req.body });
     res.json({ ok: true });
   } catch (e) {
     console.error('[webhook/assinatura/mercado-pago]', e?.statusMp || e?.status, e?.message);

@@ -149,6 +149,9 @@ roteador.put('/:id', async (req, res) => {
       where: { id },
       data: { nome, email, telefone, segmento: segmentoNormalizado, plano, status, mensalidade: Number(mensalidade || 0) }
     });
+    // Plano ou mensalidade mudou: quem paga no cartao (Mercado Pago) passa a ser cobrado no valor novo.
+    await require('../assinatura/mercadoPagoCartao').acertarValor(id)
+      .catch((e) => console.error('[clientes/update] valor no cartão', e?.statusMp || e?.status, e?.message));
     res.json(cliente);
   } catch (erro) {
     console.error('[clientes/update]', erro);
@@ -209,6 +212,13 @@ roteador.patch('/:id/status', async (req, res) => {
 roteador.delete('/:id', async (req, res) => {
   try {
     const { id } = req.params;
+    // Cobranca no cartao (Mercado Pago) e encerrada antes: conta apagada nao pode seguir sendo cobrada.
+    try {
+      await require('../assinatura/mercadoPagoCartao').cancelarCartao(id);
+    } catch (e) {
+      console.error('[clientes/delete] cartão', e?.statusMp || e?.status, e?.message);
+      return res.status(409).json({ error: 'Este cliente paga no cartão pelo Mercado Pago e não foi possível encerrar a cobrança lá. Confira a chave do Mercado Pago em Integrações e tente de novo.' });
+    }
     await prisma.cliente.delete({ where: { id } });
     res.json({ message: 'Cliente excluido com sucesso' });
   } catch (error) {

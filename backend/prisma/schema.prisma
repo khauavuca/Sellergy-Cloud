@@ -132,6 +132,10 @@ model Cliente {
   cpfCnpj                String?
   asaasCustomerId        String?  @unique
   asaasAssinaturaId      String?  @unique
+  // Plano no cartao pelo Mercado Pago da plataforma (src/assinatura/mercadoPagoCartao.js):
+  // id da assinatura la e a situacao (pending | authorized | paused).
+  mpAssinaturaId         String?  @unique
+  mpAssinaturaStatus     String?
   cicloAssinatura        CicloAssinatura @default(MENSAL)
   formaPagamento         String?  // PIX | CREDIT_CARD | BOLETO | UNDEFINED
   canceladoEm            DateTime?

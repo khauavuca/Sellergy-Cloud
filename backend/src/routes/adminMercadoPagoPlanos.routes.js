@@ -37,13 +37,25 @@ roteador.get('/', async (req, res) => {
   } catch (e) { responderErro(res, e, 'situacao'); }
 });
 
-// Salva a chave e ja passa a valer. Body: { accessToken, ligado? }.
+// Salva a chave e ja passa a valer. Body: { accessToken, publicKey?, ligado? }.
 roteador.put('/', limiteEscrita, async (req, res) => {
   try {
-    const r = await mp.salvar({ accessToken: req.body?.accessToken, ligar: req.body?.ligado !== false, criadoPorId: req.usuario?.id || null });
+    const r = await mp.salvar({ accessToken: req.body?.accessToken, publicKey: req.body?.publicKey ?? null, ligar: req.body?.ligado !== false, criadoPorId: req.usuario?.id || null });
     await registrarAuditoria(req, { acao: 'MP_PLANOS_SALVAR', alvoTipo: 'INTEGRACAO', alvoId: 'MERCADO_PAGO_PLANOS', detalhes: { ligado: r.ligado, conta: r.conta?.nome || null } });
     res.json(resposta());
   } catch (e) { responderErro(res, e, 'salvar'); }
+});
+
+// Public Key (abre os campos do cartao no navegador do cliente). Body:
+// { publicKey: string } salva; { publicKey: null } tira (volta a ser so Pix).
+roteador.put('/chave-publica', limiteEscrita, async (req, res) => {
+  try {
+    const valor = req.body?.publicKey;
+    if (valor !== null && typeof valor !== 'string') return res.status(422).json({ erro: 'Cole a Public Key do Mercado Pago.', campos: ['publicKey'] });
+    const r = await mp.salvarChavePublica(valor, { criadoPorId: req.usuario?.id || null });
+    await registrarAuditoria(req, { acao: r.cartao ? 'MP_PLANOS_CARTAO_LIGAR' : 'MP_PLANOS_CARTAO_DESLIGAR', alvoTipo: 'INTEGRACAO', alvoId: 'MERCADO_PAGO_PLANOS' });
+    res.json(resposta());
+  } catch (e) { responderErro(res, e, 'chave-publica'); }
 });
 
 // Liga ou desliga sem trocar a chave. Body: { ligado: boolean }.

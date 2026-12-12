@@ -8,8 +8,9 @@
 //   - a fatura ganha um Pix gerado aqui (QR Code e copia e cola);
 //   - o pagamento e conferido NA API do Mercado Pago (tela, aviso do MP e
 //     rotina diaria) e a baixa e a mesma do admin (marcarFaturaPaga).
-// So Pix: sem boleto, sem cartao e sem debito automatico (todo mes sai um
-// Pix novo). Faturas que ja nasceram no Asaas seguem no Asaas.
+// Pix: todo mes sai um Pix novo. Cartao de credito todo mes, sem o cliente
+// fazer nada: ver mercadoPagoCartao.js. Sem boleto. Faturas que ja nasceram
+// no Asaas seguem no Asaas.
 //
 // SEGURANCA: o aviso do Mercado Pago nao e lido como verdade. Ele so diz
 // "confira a fatura X"; a situacao vem da consulta com a NOSSA chave, e o
@@ -27,7 +28,7 @@ const PREFIXO = 'mp:';
 const INTERVALO_MS = 60 * 1000;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-let estado = { token: null, ligado: false, conta: null, salvoEm: null };
+let estado = { token: null, publica: null, ligado: false, conta: null, salvoEm: null };
 let relogio = null;
 
 class ErroMercadoPagoPlanos extends Error {
@@ -44,8 +45,8 @@ class ErroMercadoPagoPlanos extends Error {
 
 function aplicar(dados, salvoEm = null) {
   estado = dados?.accessToken
-    ? { token: dados.accessToken, ligado: dados.cobrarPlanos !== 'nao', conta: dados.conta || null, salvoEm }
-    : { token: null, ligado: false, conta: null, salvoEm: null };
+    ? { token: dados.accessToken, publica: validarChavePublica(dados.publicKey, dados.accessToken).chave || null, ligado: dados.cobrarPlanos !== 'nao', conta: dados.conta || null, salvoEm }
+    : { token: null, publica: null, ligado: false, conta: null, salvoEm: null };
 }
 
 /** Le do cofre e aplica. Falha de leitura mantem o que ja valia. */
@@ -87,6 +88,24 @@ function validarChave(token) {
   return { ok: true, token: t };
 }
 
+/**
+ * Chave PUBLICA do Mercado Pago (abre os campos do cartao no navegador). PURA.
+ * So aceita o formato de chave publica: o Access Token (secreto) nunca passa
+ * aqui, porque esta chave vai pro navegador de todo cliente.
+ */
+function validarChavePublica(chave, accessToken = null) {
+  const c = String(chave || '').trim();
+  if (!c) return { erro: 'Cole a Public Key do Mercado Pago.' };
+  if (accessToken && c === String(accessToken).trim()) return { erro: 'Essa é a chave secreta (Access Token). Aqui vai a Public Key, que fica logo acima dela no Mercado Pago.' };
+  if (!/^(APP_USR|TEST)-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(c)) {
+    return { erro: 'Essa não parece uma Public Key do Mercado Pago. Ela começa com APP_USR- e é mais curta que o Access Token.' };
+  }
+  return { ok: true, chave: c };
+}
+
+/** Chave publica em uso (null = cartao nao disponivel). */
+const chavePublica = () => (estado.token && estado.publica ? estado.publica : null);
+
 /** O que o CRM mostra. Nunca devolve a chave. */
 function situacao() {
   return {
@@ -95,6 +114,11 @@ function situacao() {
     teste: estado.token ? chaveDeTeste(estado.token) : null,
     conta: estado.conta,
     salvoEm: estado.salvoEm,
+    // Cartao todo mes: so com a Public Key salva (mostra so o final dela).
+    cartao: Boolean(chavePublica()),
+    chavePublicaFinal: chavePublica() ? chavePublica().slice(-4) : null,
+    // Endereco pra cadastrar no painel do Mercado Pago (avisos do cartao).
+    urlAviso: urlAvisoGeral() || null,
   };
 }
 
@@ -133,16 +157,43 @@ async function consultarConta(token) {
   return { id: eu?.id ? String(eu.id) : null, nome: eu?.nickname || [eu?.first_name, eu?.last_name].filter(Boolean).join(' ') || null, pais: eu?.site_id || null };
 }
 
-async function salvar({ accessToken, ligar = true, criadoPorId = null }) {
+async function salvar({ accessToken, publicKey = null, ligar = true, criadoPorId = null }) {
   const v = validarChave(accessToken);
   if (v.erro) throw new ErroMercadoPagoPlanos(v.erro, 422, { campos: ['accessToken'] });
   if (chaveDeTeste(v.token) && process.env.NODE_ENV === 'production') {
     throw new ErroMercadoPagoPlanos('Essa é a chave de teste do Mercado Pago: com ela o Pix não é dinheiro de verdade. Use o Access Token de produção.', 422, { campos: ['accessToken'] });
   }
+  // Public Key e opcional (sem ela, so Pix). Chave nova = conta que pode ser outra: a publica antiga nao e reaproveitada.
+  let publica = null;
+  if (publicKey !== null && publicKey !== undefined && String(publicKey).trim() !== '') {
+    const p = validarChavePublica(publicKey, v.token);
+    if (p.erro) throw new ErroMercadoPagoPlanos(p.erro, 422, { campos: ['publicKey'] });
+    if (chaveDeTeste(p.chave) !== chaveDeTeste(v.token)) throw new ErroMercadoPagoPlanos('As duas chaves precisam ser do mesmo tipo (as duas de produção).', 422, { campos: ['publicKey'] });
+    publica = p.chave;
+  }
   const conta = await consultarConta(v.token);
   const { salvarCredencialPlataforma } = require('../credenciais');
-  const linha = await salvarCredencialPlataforma({ tipo: TIPO, nome: NOME, payload: { accessToken: v.token, cobrarPlanos: ligar ? 'sim' : 'nao', conta }, criadoPorId });
-  aplicar({ accessToken: v.token, cobrarPlanos: ligar ? 'sim' : 'nao', conta }, linha?.atualizadoEm || new Date());
+  const payload = { accessToken: v.token, cobrarPlanos: ligar ? 'sim' : 'nao', conta, ...(publica ? { publicKey: publica } : {}) };
+  const linha = await salvarCredencialPlataforma({ tipo: TIPO, nome: NOME, payload, criadoPorId });
+  aplicar(payload, linha?.atualizadoEm || new Date());
+  return situacao();
+}
+
+/** Salva (ou tira, com null) a Public Key sem mexer no Access Token. */
+async function salvarChavePublica(publicKey, { criadoPorId = null } = {}) {
+  const { carregarCredencialPlataforma, salvarCredencialPlataforma } = require('../credenciais');
+  const cred = await carregarCredencialPlataforma(TIPO);
+  if (!cred?.dados?.accessToken) throw new ErroMercadoPagoPlanos('Salve a chave do Mercado Pago primeiro.', 409);
+  const payload = { ...cred.dados };
+  delete payload.publicKey;
+  if (publicKey !== null) {
+    const p = validarChavePublica(publicKey, cred.dados.accessToken);
+    if (p.erro) throw new ErroMercadoPagoPlanos(p.erro, 422, { campos: ['publicKey'] });
+    if (chaveDeTeste(p.chave) && process.env.NODE_ENV === 'production') throw new ErroMercadoPagoPlanos('Essa é a Public Key de teste. Use a de produção.', 422, { campos: ['publicKey'] });
+    payload.publicKey = p.chave;
+  }
+  const linha = await salvarCredencialPlataforma({ tipo: TIPO, nome: NOME, payload, criadoPorId });
+  aplicar(payload, linha?.atualizadoEm || new Date());
   return situacao();
 }
 
@@ -170,6 +221,11 @@ async function remover() {
 const referenciaDa = (faturaId) => `plano-${faturaId}`;
 const daFatura = (fatura) => String(fatura?.cobrancaExternaId || '').startsWith(PREFIXO);
 const aberta = (fatura) => fatura?.status === 'ABERTA' || fatura?.status === 'VENCIDA';
+
+function urlAvisoGeral() {
+  const base = String(process.env.API_URL_PUBLICA || '').replace(/\/$/, '');
+  return /^https:\/\//.test(base) ? `${base}/webhooks/assinatura/mercado-pago` : undefined;
+}
 
 function urlAviso(faturaId) {
   const base = String(process.env.API_URL_PUBLICA || '').replace(/\/$/, '');
@@ -285,12 +341,27 @@ async function dadosDePagamento(local, { so = null, montar }) {
 }
 
 /** Aviso do Mercado Pago: so manda conferir a fatura da referencia. */
-async function processarAviso({ query = {} } = {}) {
+async function processarAviso({ query = {}, body = {} } = {}) {
   const ref = typeof query.ref === 'string' ? query.ref : '';
-  if (!UUID.test(ref)) return { ok: true, ignorado: true };
-  const r = await conferirFatura(ref);
-  return { ok: true, pagaAgora: r.pagaAgora };
+  if (UUID.test(ref)) {
+    const r = await conferirFatura(ref);
+    return { ok: true, pagaAgora: r.pagaAgora };
+  }
+  // Sem referencia de fatura: aviso da assinatura no cartao (mercadoPagoCartao.js).
+  const texto = (v) => (typeof v === 'string' || typeof v === 'number' ? String(v) : '');
+  const tipo = texto(body?.type) || texto(query.type) || texto(query.topic);
+  const id = texto(body?.data?.id) || texto(query['data.id']) || texto(query.id);
+  if (!tipo || !id) return { ok: true, ignorado: true };
+  return require('./mercadoPagoCartao').processarAviso({ tipo, id });
 }
+
+/** Chamada a API com a chave da plataforma (pro cartao recorrente). */
+function chamarApi(caminho, opcoes) {
+  if (!estado.token) throw new ErroMercadoPagoPlanos('O Mercado Pago não está configurado.', 409);
+  return chamar(estado.token, caminho, opcoes);
+}
+
+const temChave = () => Boolean(estado.token);
 
 /** Rotina diaria: Pix pago que nem a tela nem o aviso pegaram. */
 async function conferirAbertas() {
@@ -314,5 +385,6 @@ async function conferirAbertas() {
 module.exports = {
   PREFIXO, iniciar, carregar, ligado, situacao, salvar, definirLigado, remover, validarChave, chaveDeTeste,
   cuidaDa, daFatura, dadosDePagamento, conferirFatura, conferirAbertas, processarAviso,
-  pagamentoQuita, pixReaproveitavel, pixDoPagamento, referenciaDa, ErroMercadoPagoPlanos,
+  pagamentoQuita, pixReaproveitavel, pixDoPagamento, referenciaDa, ErroMercadoPagoPlanos, chamarApi, temChave,
+  validarChavePublica, chavePublica, salvarChavePublica,
 };
