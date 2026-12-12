@@ -81,3 +81,11 @@ test('erroParaCliente: forma recusada pede outra forma; o resto e fora do ar', (
   assert.equal(erroParaCliente({ status: 500, message: 'x' }, 'PIX').status, 503);
   assert.equal(erroParaCliente({ status: 400, message: 'CPF inválido' }, 'PIX').status, 503);
 });
+
+test('aviso de sandbox so sai em producao e com o ambiente que esta valendo', () => {
+  const { avisoDeModo } = require('./configAsaas');
+  assert.match(avisoDeModo({ ambiente: 'sandbox', emProducao: true }), /sandbox/);
+  assert.equal(avisoDeModo({ ambiente: 'producao', emProducao: true }), null);
+  assert.equal(avisoDeModo({ ambiente: null, emProducao: true }), null);
+  assert.equal(avisoDeModo({ ambiente: 'sandbox', emProducao: false }), null);
+});

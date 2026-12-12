@@ -159,8 +159,23 @@ async function carregar() {
 }
 
 /** Chamado no boot da API e do worker: carrega e passa a recarregar sozinho. */
+/**
+ * Aviso de boot sobre o modo de cobranca dos planos, ja com o que vale de
+ * fato (CRM > ambiente). PURA. Null = nada a avisar.
+ */
+function avisoDeModo({ ambiente, emProducao }) {
+  if (!emProducao || ambiente !== 'sandbox') return null;
+  return 'Asaas da plataforma em sandbox (teste) em producao: as cobrancas dos planos nao sao reais.';
+}
+
 async function iniciar() {
-  try { await carregar(); } catch (e) { console.error('[asaas-plataforma] não deu pra ler a configuração do CRM:', e?.message); }
+  let leu = true;
+  try { await carregar(); } catch (e) { leu = false; console.error('[asaas-plataforma] não deu pra ler a configuração do CRM:', e?.message); }
+  if (!relogio) {
+    // So no primeiro boot, e so se deu pra ler o CRM (senao o aviso mentiria).
+    const aviso = leu ? avisoDeModo({ ambiente: ambienteAtual(), emProducao: process.env.NODE_ENV === 'production' }) : null;
+    if (aviso) console.warn(`[ambiente] ${aviso}`);
+  }
   if (!relogio) {
     relogio = setInterval(() => { carregar().catch((e) => console.error('[asaas-plataforma] recarga falhou:', e?.message)); }, INTERVALO_MS);
     relogio.unref();
@@ -401,6 +416,7 @@ function ambienteAtual() {
 }
 
 module.exports = {
+  avisoDeModo,
   iniciar,
   carregar,
   salvar,

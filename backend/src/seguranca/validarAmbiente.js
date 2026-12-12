@@ -158,9 +158,9 @@ function verificarAmbiente(env = process.env) {
   if (String(env.COOKIE_SAMESITE || '').toLowerCase() === 'none') {
     avisos.push('COOKIE_SAMESITE=none abre espaco pra CSRF; front e API no mesmo site usam lax.');
   }
-  if (ambienteAsaas === 'sandbox') {
-    avisos.push('ASAAS_PLATAFORMA_AMBIENTE=sandbox em producao: cobrancas nao sao reais.');
-  }
+  // O aviso de Asaas em sandbox NAO sai daqui: a chave salva no CRM vale mais
+  // que a do ambiente, e so e conhecida depois de ler o banco. Quem avisa e
+  // assinatura/configAsaas.js (iniciar), com o valor que esta valendo de fato.
   if (env.ADMIN_2FA_OBRIGATORIO !== 'true') {
     avisos.push('ADMIN_2FA_OBRIGATORIO desligado: admins entram so com senha.');
   }
