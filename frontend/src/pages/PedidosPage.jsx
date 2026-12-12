@@ -261,7 +261,7 @@ export default function PedidosPage() {
             <p className="m-0 px-4 py-6 text-center text-[13px] text-[var(--text-muted)]">Nenhum pedido entregue ou cancelado nos últimos {diasHistorico} dias.</p>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full text-[13px]">
+              <table className="w-full text-[13px] tabela-cartao">
                 <thead>
                   <tr>
                     {['Nº', 'Cliente', 'Itens', 'Origem', 'Entrega'].map((t) => (

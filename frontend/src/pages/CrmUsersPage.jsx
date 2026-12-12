@@ -439,7 +439,7 @@ export default function CrmUsersPage() {
 function TabelaPessoas({ children }) {
   return (
     <div className="overflow-x-auto">
-      <table className="w-full text-[13px]">
+      <table className="w-full text-[13px] tabela-cartao">
         <thead>
           <tr>
             <th className={th}>Pessoa</th>
@@ -486,7 +486,7 @@ function TabelaPapeis({ modulosLiberados, agendaLiberada }) {
       semPadding
     >
       <div className="overflow-x-auto">
-        <table className="w-full text-[13px]">
+        <table className="w-full text-[13px] tabela-cartao">
           <thead>
             <tr>
               <th className={th}>Permissão</th>

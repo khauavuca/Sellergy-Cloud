@@ -414,7 +414,7 @@ export default function ClientDashboardPage() {
               />
             ) : (
               <div className="overflow-x-auto">
-                <table className="w-full text-[13px]">
+                <table className="w-full text-[13px] tabela-cartao">
                   <thead>
                     <tr>
                       {['Hora', 'Cliente', 'Serviço', 'Profissional', 'Valor', 'Situação'].map((t) => (
@@ -457,7 +457,7 @@ export default function ClientDashboardPage() {
               <EmptyState icon={ShoppingBag} title="Nenhuma venda ainda" description="As vendas registradas aparecem aqui." className="py-10" />
             ) : (
               <div className="overflow-x-auto">
-                <table className="w-full text-[13px]">
+                <table className="w-full text-[13px] tabela-cartao">
                   <thead>
                     <tr>
                       {['Venda', 'Descrição', 'Hora', 'Valor', 'Situação'].map((t) => (

@@ -324,7 +324,7 @@ export default function EncaixePage() {
             <div className="px-4 py-8 text-[13px] text-center text-[var(--text-muted)]">Ninguém na fila com esses filtros.</div>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full text-[13px]">
+              <table className="w-full text-[13px] tabela-cartao">
                 <thead>
                   <tr>
                     {['#', 'Cliente', 'Quer', 'Com quem', 'Dias e horários', 'Vale até', 'Na fila há', 'Situação'].map((h) => (

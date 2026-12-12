@@ -441,7 +441,7 @@ export default function PlanoPage() {
             <EmptyState icon={FileText} title="Nenhuma fatura ainda" description="Quando você escolher um plano, as faturas aparecem aqui." />
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full text-[13px]">
+              <table className="w-full text-[13px] tabela-cartao">
                 <caption className="sr-only">Faturas da assinatura</caption>
                 <thead>
                   <tr>

@@ -595,7 +595,7 @@ export default function FiscalPage() {
             />
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full text-[13px]">
+              <table className="w-full text-[13px] tabela-cartao">
                 <thead>
                   <tr>
                     {['Número', 'Tipo', 'Cliente', 'Venda', 'Emitida'].map((h) => (
