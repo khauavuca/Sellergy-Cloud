@@ -36,7 +36,9 @@ Em **Método**, escolha **Pix (QR + copia e cola)** ou **Link de pagamento**. No
 
 <Passo n="4">
 
-Confirme. Aparece **Cobrança criada.** Clique na cobrança na tabela para ver o **Pix copia e cola** ou o **Link de pagamento** e mandar para o cliente.
+Clique em **Gerar cobrança**. Aparece **Cobrança criada.** e o detalhe dela abre com o **Pix copia e cola** ou o **Link de pagamento**: clique em **Copiar** e mande para o cliente.
+
+Para ver de novo depois, toque na cobrança na lista (no celular) ou clique em **Ver** (no computador).
 
 <!-- PRINT: detalhe da cobrança com Pix copia e cola e Link de pagamento -->
 
