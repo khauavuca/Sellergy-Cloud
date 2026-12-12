@@ -364,3 +364,10 @@ a:focus-visible {
   /* Linha unica de vazio/carregando ocupa o cartao todo. */
   table.tabela-cartao td[colspan] { flex-basis: 100%; padding-right: 0 !important; font-weight: 400; }
 }
+
+/* Celular: texto comprido sem espaco (e-mail, link, codigo) quebra a linha
+   em vez de empurrar a tela pro lado. */
+@media (max-width: 639px) {
+  main, header, [role='dialog'] { overflow-wrap: break-word; }
+  main img, main video, main iframe { max-width: 100%; }
+}
