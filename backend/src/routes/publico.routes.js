@@ -422,7 +422,7 @@ async function agendamentoPorToken(token) {
     where: { tokenConfirmacao: token },
     select: {
       id: true, clienteId: true, data: true, duracao: true, status: true, servico: true,
-      nomeCliente: true, telefoneCliente: true,
+      nomeCliente: true, telefoneCliente: true, sinalStatus: true, sinalValor: true,
       especialista: { select: { nome: true } },
       cliente: { select: { nome: true, brandNome: true, brandLogo: true } },
     },
@@ -438,6 +438,8 @@ roteador.get('/confirmacao/:token', limitadorLeitura, async (req, res) => {
       data: ag.data, duracao: ag.duracao, status: ag.status, servico: ag.servico,
       profissional: ag.especialista ? String(ag.especialista.nome).trim().split(/\s+/)[0] : null,
       primeiroNome: String(ag.nomeCliente || '').trim().split(/\s+/)[0],
+      // Sinal ja pago: a pagina avisa antes de deixar remarcar.
+      sinalPago: ag.sinalStatus === 'PAGO' ? Number(ag.sinalValor) || 0 : 0,
     },
   });
 });

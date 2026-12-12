@@ -254,7 +254,99 @@ async function cancelarSinalPendente(agendamento) {
   }
 }
 
+/**
+ * O sinal pago volta sozinho? So em horario que ainda ia acontecer (marcado ou
+ * confirmado, no futuro). Atendimento ja feito ou horario que ja passou (falta)
+ * nao devolve sozinho: ai e decisao do dono. PURA.
+ */
+function devolveSinal(agendamento, agora = new Date()) {
+  if (!agendamento || agendamento.sinalStatus !== 'PAGO' || !agendamento.sinalCobrancaId) return false;
+  if (!['PENDING', 'CONFIRMED'].includes(agendamento.status)) return false;
+  return new Date(agendamento.data).getTime() > new Date(agora).getTime();
+}
+
+const MODOS_DEVOLUCAO = ['AUTOMATICA', 'MANUAL'];
+/** Parametro do negocio (Configuracoes): devolucao AUTOMATICA (padrao) ou MANUAL. PURA. */
+function modoDevolucao(cliente) {
+  return MODOS_DEVOLUCAO.includes(cliente?.sinalDevolucao) ? cliente.sinalDevolucao : 'AUTOMATICA';
+}
+
+/**
+ * Horario cancelado com o sinal JA PAGO: devolve o dinheiro pelo provedor
+ * (Pix volta pra conta, cartao e estornado). Trava no banco (PAGO -> DEVOLVIDO)
+ * pra dois cancelamentos nao devolverem duas vezes. Se o provedor recusar,
+ * volta pra PAGO e o dono e avisado pra devolver na mao.
+ * Negocio com devolucao MANUAL: nao devolve; avisa o dono, que decide na Agenda
+ * (botao "Devolver sinal", que chama aqui com `pedidoDoDono`).
+ * @returns {Promise<{devolvido:boolean, valor?:number, motivo?:string}>}
+ */
+async function devolverSinalPago(agendamento, { motivo = 'Horário cancelado', agora = new Date(), pedidoDoDono = false } = {}) {
+  if (pedidoDoDono) {
+    // O dono mandou devolver: vale pra horario ja cancelado ou que ja passou.
+    if (agendamento?.sinalStatus !== 'PAGO' || !agendamento.sinalCobrancaId) return { devolvido: false, motivo: 'NAO_DEVOLVE' };
+  } else {
+    if (!devolveSinal(agendamento, agora)) return { devolvido: false, motivo: 'NAO_DEVOLVE' };
+    const negocio = await prisma.cliente.findUnique({ where: { id: agendamento.clienteId }, select: { sinalDevolucao: true } });
+    if (modoDevolucao(negocio) === 'MANUAL') {
+      await criarNotificacao(prisma, {
+        clienteId: agendamento.clienteId, tipo: 'GENERICA', titulo: 'Horário cancelado com sinal pago',
+        mensagem: `${agendamento.nomeCliente} tinha pago ${brl(agendamento.sinalValor)} de sinal pelo horário de ${diaHoraTexto(agendamento.data)}, que foi cancelado. Abra o horário na Agenda para devolver o sinal ou combine com a cliente.`,
+        link: '/app/agenda', dados: { agendamentoId: agendamento.id },
+      }).catch(() => {});
+      return { devolvido: false, motivo: 'MANUAL' };
+    }
+  }
+  const travou = await prisma.agendamento.updateMany({ where: { id: agendamento.id, sinalStatus: 'PAGO' }, data: { sinalStatus: 'DEVOLVIDO' } });
+  if (travou.count === 0) return { devolvido: false, motivo: 'JA_TRATADO' };
+  const cobranca = await prisma.cobranca.findFirst({ where: { id: agendamento.sinalCobrancaId, clienteId: agendamento.clienteId } });
+  const valor = Number(cobranca?.valor ?? agendamento.sinalValor) || 0;
+  const naMao = async (porque) => {
+    await prisma.agendamento.updateMany({ where: { id: agendamento.id, sinalStatus: 'DEVOLVIDO' }, data: { sinalStatus: 'PAGO' } });
+    await criarNotificacao(prisma, {
+      clienteId: agendamento.clienteId, tipo: 'GENERICA', titulo: 'Devolva o sinal desta cliente',
+      mensagem: `O horário de ${agendamento.nomeCliente} (${diaHoraTexto(agendamento.data)}) foi cancelado com o sinal de ${brl(valor)} já pago, e a devolução automática não funcionou. Devolva o valor pelo seu banco.`,
+      link: '/app/agenda', dados: { agendamentoId: agendamento.id },
+    }).catch(() => {});
+    return { devolvido: false, valor, motivo: porque };
+  };
+  if (!cobranca || cobranca.status !== 'PAGO' || !cobranca.provedorCobrancaId) return naMao('SEM_COBRANCA');
+  try {
+    const tenant = await require('../services/pagamentoService').provedorDoTenant(agendamento.clienteId);
+    if (tenant.config.provedor !== cobranca.provedor) return naMao('PROVEDOR_MUDOU');
+    await tenant.psp.estornar(cobranca.provedorCobrancaId);
+  } catch (e) {
+    console.error('[sinal] devolucao', agendamento.id, e?.message);
+    return naMao('PROVEDOR_RECUSOU');
+  }
+  // Direto no banco (o webhook de estorno, se vier depois, ja encontra ESTORNADO).
+  await prisma.cobranca.updateMany({ where: { id: cobranca.id, status: 'PAGO' }, data: { status: 'ESTORNADO' } });
+  // A receita do sinal sai do financeiro (mesma descricao gravada em sinalPago).
+  const receita = await prisma.lancamentoFinanceiro.findFirst({
+    where: { clienteId: agendamento.clienteId, leadId: agendamento.leadId || null, tipo: 'RECEITA', status: 'PAGO', valor: cobranca.valor, descricao: { startsWith: 'Sinal por ' } },
+    orderBy: { criadoEm: 'desc' }, select: { id: true },
+  }).catch(() => null);
+  if (receita) {
+    await prisma.lancamentoFinanceiro.updateMany({ where: { id: receita.id, status: 'PAGO' }, data: { status: 'CANCELADO' } }).catch((e) => console.error('[sinal] lancamento', e?.message));
+  }
+  await prisma.historicoAgendamento.create({
+    data: { agendamentoId: agendamento.id, acao: 'EDITADO', usuarioNome: 'Sistema', origem: 'SINAL', alteracoes: { sinal: { de: 'PAGO', para: `DEVOLVIDO (${brl(valor)})` }, motivo } },
+  }).catch(() => {});
+  await criarNotificacao(prisma, {
+    clienteId: agendamento.clienteId, tipo: 'GENERICA', titulo: 'Sinal devolvido',
+    mensagem: `O horário de ${agendamento.nomeCliente} (${diaHoraTexto(agendamento.data)}) foi cancelado e o sinal de ${brl(valor)} foi devolvido.`,
+    link: '/app/agenda', dados: { agendamentoId: agendamento.id },
+  }).catch(() => {});
+  if (agendamento.telefoneCliente) {
+    await enviarWhats({
+      clienteId: agendamento.clienteId, para: agendamento.telefoneCliente, tipo: 'conversa',
+      texto: `Seu horário de ${diaHoraTexto(agendamento.data)} foi cancelado e devolvemos o sinal de ${brl(valor)}. ${cobranca.metodo === 'PIX' ? 'O Pix volta para a mesma conta.' : 'O estorno aparece na fatura do cartão.'}`,
+    });
+  }
+  return { devolvido: true, valor };
+}
+
 module.exports = {
+  devolverSinalPago, devolveSinal, modoDevolucao, MODOS_DEVOLUCAO,
   percentualSinal, valorSinal, prazoDoSinal, valorAposSinal,
   pagamentoConfigurado, percentualDoServico, cobrarSinal, sinalPago, expirarSinais, cancelarSinalPendente,
   PRAZO_PADRAO_HORAS,

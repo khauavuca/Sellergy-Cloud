@@ -22,6 +22,8 @@ export default function ConfirmarPage() {
   const [enviando, setEnviando] = useState(null);
   const [resultado, setResultado] = useState(null);
   const [agora] = useState(() => Date.now());
+  // Remarcar libera o horario: pede uma segunda confirmacao (um toque sem querer cancelava).
+  const [pedindoRemarcar, setPedindoRemarcar] = useState(false);
 
   useEffect(() => {
     api.get(`/publico/confirmacao/${token}`)
@@ -79,17 +81,27 @@ export default function ConfirmarPage() {
         <p className="text-sm text-[var(--text-secondary)] mt-2">{[ag.servico, ag.profissional && `com ${ag.profissional}`].filter(Boolean).join(' ')}</p>
       )}
 
-      {encerrado ? (
+      {pedindoRemarcar && !encerrado ? (
+        <div className="mt-6 space-y-3" role="alertdialog" aria-label="Confirmar pedido de remarcação">
+          <p className="text-sm font-semibold text-[var(--text-main)]">Quer mesmo remarcar?</p>
+          <p className="text-sm text-[var(--text-secondary)]">
+            Este horário será liberado para outra pessoa.
+            {ag.sinalPago > 0 ? ` Você já pagou ${ag.sinalPago.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })} de sinal: combine com ${negocio.nome} o que fazer com esse valor.` : ''}
+          </p>
+          <Button variant="primary" size="lg" fullWidth onClick={() => setPedindoRemarcar(false)}>Manter meu horário</Button>
+          <Button variant="secondary" size="lg" fullWidth loading={enviando === 'REMARCAR'} onClick={() => responder('REMARCAR')}>Sim, liberar o horário</Button>
+        </div>
+      ) : encerrado ? (
         <p className="text-sm text-[var(--text-muted)] mt-6">Este horário não está mais ativo.</p>
       ) : ag.status === 'CONFIRMED' ? (
         <div className="mt-6 space-y-3">
           <p className="text-sm font-medium text-[var(--success-text)]">Presença já confirmada.</p>
-          <Button variant="ghost" fullWidth loading={enviando === 'REMARCAR'} onClick={() => responder('REMARCAR')}>Preciso remarcar</Button>
+          <Button variant="ghost" fullWidth onClick={() => setPedindoRemarcar(true)}>Preciso remarcar</Button>
         </div>
       ) : (
         <div className="mt-6 space-y-2">
           <Button variant="primary" size="lg" fullWidth loading={enviando === 'CONFIRMAR'} onClick={() => responder('CONFIRMAR')}>Confirmar presença</Button>
-          <Button variant="secondary" size="lg" fullWidth loading={enviando === 'REMARCAR'} onClick={() => responder('REMARCAR')}>Preciso remarcar</Button>
+          <Button variant="secondary" size="lg" fullWidth onClick={() => setPedindoRemarcar(true)}>Preciso remarcar</Button>
         </div>
       )}
     </Caixa>

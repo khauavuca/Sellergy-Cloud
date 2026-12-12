@@ -713,6 +713,21 @@ function BlocoAgendaSinal({ toast }) {
               Vale pra todos os serviços, menos os que têm sinal próprio (Catálogo › editar serviço). A cliente tem {config.prazoSinalHoras} h pra pagar (nunca depois do horário); sem pagamento, o horário volta pra agenda. O sinal desconta do total no atendimento.
             </p>
           </div>
+          <div className="p-4 flex flex-col gap-2 border-b border-[var(--border-subtle)]">
+            <span id="rotulo-sinal-devolucao" className="text-[13px] font-semibold text-[var(--text-main)]">Horário cancelado com sinal já pago</span>
+            <div role="radiogroup" aria-labelledby="rotulo-sinal-devolucao" className="flex flex-wrap gap-2">
+              {[['AUTOMATICA', 'Devolver automaticamente'], ['MANUAL', 'Eu decido (manual)']].map(([valor, rotulo]) => (
+                <button key={valor} type="button" role="radio" aria-checked={(config.sinalDevolucao || 'AUTOMATICA') === valor} disabled={salvando}
+                  onClick={() => (config.sinalDevolucao || 'AUTOMATICA') !== valor && salvar({ sinalDevolucao: valor })}
+                  className={`min-h-[44px] rounded-[10px] border px-4 text-[13px] font-semibold ${(config.sinalDevolucao || 'AUTOMATICA') === valor ? 'border-[var(--primary)] bg-[var(--bg-subtle)] text-[var(--text-main)]' : 'border-[var(--border-main)] text-[var(--text-secondary)]'}`}>
+                  {rotulo}
+                </button>
+              ))}
+            </div>
+            <p className="m-0 text-xs text-[var(--text-muted)] leading-relaxed">
+              Automática: o sinal volta para a cliente na hora em que um horário futuro é cancelado, por ela ou por você. Manual: você recebe um aviso e devolve pelo botão "Devolver sinal" no horário, na Agenda. Em falta ou horário que já passou, a decisão é sempre sua.
+            </p>
+          </div>
           {config.pacotesNoPlano && (
             <div className="p-4 flex flex-col gap-2 border-b border-[var(--border-subtle)]">
               <span id="rotulo-pacote-pagamento" className="text-[13px] font-semibold text-[var(--text-main)]">Pacote escolhido no link: onde a cliente paga</span>

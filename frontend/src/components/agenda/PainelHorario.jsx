@@ -13,7 +13,8 @@ import {
 
 const btnSec = 'inline-flex items-center justify-center gap-1.5 h-9 px-3 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-card)] text-[13px] font-semibold text-[var(--text-main)] hover:bg-[var(--bg-subtle)] disabled:opacity-40 disabled:cursor-not-allowed transition-colors';
 
-export default function PainelHorario({ ag, onFechar, onEditar, onExcluir, onStatus, onConcluir }) {
+export default function PainelHorario({ ag, onFechar, onEditar, onExcluir, onStatus, onConcluir, onDevolverSinal }) {
+  const [devolvendo, setDevolvendo] = useState(false);
   // Histórico do agendamento aberto; enquanto o carregado for de outro, mostra carregando.
   const [hist, setHist] = useState({ id: null, itens: [] });
   const agId = ag?.id || null;
@@ -107,6 +108,25 @@ export default function PainelHorario({ ag, onFechar, onEditar, onExcluir, onSta
               {ag.sinalStatus === 'PENDENTE' && ag.sinalExpiraEm ? `Pendente até ${fmtHora(ag.sinalExpiraEm)}` : sinal.label}
             </Badge>
           </LinhaInfo>
+        )}
+        {ag.sinalStatus === 'PAGO' && ag.status === 'CANCELED' && onDevolverSinal && (
+          <div className="rounded-[10px] bg-[var(--warning-soft)] p-3 flex flex-col gap-2">
+            <p className="m-0 text-xs text-[var(--warning-text)]">
+              Este horário foi cancelado e o sinal de <strong>{fmtBRL(ag.sinalValor)}</strong> continua com você.
+            </p>
+            <Button
+              variant="secondary"
+              size="sm"
+              loading={devolvendo}
+              onClick={async () => {
+                if (!window.confirm(`Devolver ${fmtBRL(ag.sinalValor)} para ${ag.nomeCliente || 'a cliente'}? O valor volta pelo mesmo meio de pagamento.`)) return;
+                setDevolvendo(true);
+                try { await onDevolverSinal(ag); } finally { setDevolvendo(false); }
+              }}
+            >
+              Devolver sinal
+            </Button>
+          </div>
         )}
         {ag.pacote && (
           <LinhaInfo rotulo={`Pacote ${ag.pacote.nome}`} valor={`${ag.pacote.sessoesUsadas} de ${ag.pacote.sessoesTotal} sessões`} />

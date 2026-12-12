@@ -1,6 +1,6 @@
 // Efeitos colaterais de mudancas na agenda (fase 2), num lugar so:
 //   - horario liberado (cancelou, remarcou, excluiu, pediu "Remarcar")
-//     -> sinal pendente cancelado, vaga pra fila de encaixe, e se era um
+//     -> sinal pendente cancelado, sinal PAGO devolvido, vaga pra fila de encaixe, e se era um
 //        atendimento concluido: sessao do pacote e comissao estornadas;
 //   - venda de atendimento cancelada em Vendas (fora da agenda)
 //     -> reconciliarEstornos() devolve a sessao e estorna a comissao.
@@ -16,6 +16,8 @@ async function aoLiberarHorario(antes, { cancelado = true } = {}) {
   if (!antes) return;
   try {
     if (cancelado) await require('./sinal').cancelarSinalPendente(antes);
+    // Sinal ja pago: o dinheiro volta pra cliente (erro aqui nao pode travar o resto).
+    if (cancelado) await require('./sinal').devolverSinalPago(antes).catch((e) => console.error('[eventosAgenda] sinal pago', e?.message));
     if (antes.status === 'COMPLETED') {
       await require('./pacotes').estornarSessao(prisma, antes.id);
       await require('./comissoes').estornarComissaoAtendimento(prisma, antes.id, { motivo: 'Atendimento cancelado' });

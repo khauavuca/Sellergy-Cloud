@@ -176,6 +176,16 @@ export default function AgendaPage() {
     }
   };
 
+  const handleDevolverSinal = async (ag) => {
+    try {
+      const r = await api.post(`/agenda/${ag.id}/devolver-sinal`);
+      toast.success(`Sinal devolvido: ${Number(r.data?.valor || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}.`);
+    } catch (e) {
+      toast.error(e.response?.data?.erro || 'Erro ao devolver o sinal.');
+    }
+    carregar();
+  };
+
   const handleMudarStatus = async (ag, status) => {
     try {
       const r = await api.patch(`/agenda/${ag.id}/status`, { status });
@@ -264,6 +274,7 @@ export default function AgendaPage() {
           onEditar={() => setModal({ open: true, data: selecionado, inicial: null })}
           onExcluir={() => handleExcluir(selecionado)}
           onStatus={(s) => handleMudarStatus(selecionado, s)}
+          onDevolverSinal={handleDevolverSinal}
           onConcluir={() => handleConcluir(selecionado)}
         />
       ) : (

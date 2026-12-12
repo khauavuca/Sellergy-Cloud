@@ -273,12 +273,13 @@ roteador.get('/config', requerPermissao('AGENDA', 'visualizar'), async (req, res
     if (!clienteId) return;
     const cliente = await prisma.cliente.findUnique({
       where: { id: clienteId },
-      select: { sinalPadraoPct: true, encaixeAutomatico: true, pacotePagamento: true, ...CAMPOS_ASSINATURA },
+      select: { sinalPadraoPct: true, encaixeAutomatico: true, pacotePagamento: true, sinalDevolucao: true, ...CAMPOS_ASSINATURA },
     });
     res.json({
       sinalPadraoPct: cliente?.sinalPadraoPct ?? 0,
       encaixeAutomatico: !!cliente?.encaixeAutomatico,
       pacotePagamento: require('../agenda/pacotesPublico').modoPagamento(cliente),
+      sinalDevolucao: require('../agenda/sinal').modoDevolucao(cliente),
       pagamentoConfigurado: await sinal.pagamentoConfigurado(clienteId),
       // Asaas pede CPF/CNPJ de quem paga (venda de pacote por Pix mostra o campo).
       pagamentoExigeCpf: Boolean((await provedorAtivo(clienteId))?.exigeCpfCnpj),
@@ -295,8 +296,12 @@ roteador.put('/config', requerPapelPrivilegiado, async (req, res) => {
   try {
     const clienteId = exigeTenant(req, res);
     if (!clienteId) return;
-    const { sinalPadraoPct, encaixeAutomatico, pacotePagamento } = req.body || {};
+    const { sinalPadraoPct, encaixeAutomatico, pacotePagamento, sinalDevolucao } = req.body || {};
     const data = {};
+    if (sinalDevolucao !== undefined) {
+      if (!require('../agenda/sinal').MODOS_DEVOLUCAO.includes(sinalDevolucao)) return res.status(422).json({ erro: 'Escolha devolução automática ou manual.', campos: ['sinalDevolucao'] });
+      data.sinalDevolucao = sinalDevolucao;
+    }
     if (pacotePagamento !== undefined) {
       if (!require('../agenda/pacotesPublico').MODOS.includes(pacotePagamento)) return res.status(422).json({ erro: 'Escolha online, na loja ou os dois.', campos: ['pacotePagamento'] });
       data.pacotePagamento = pacotePagamento;
@@ -313,8 +318,8 @@ roteador.put('/config', requerPapelPrivilegiado, async (req, res) => {
       data.encaixeAutomatico = encaixeAutomatico;
     }
     if (!Object.keys(data).length) return res.status(422).json({ erro: 'Nada para salvar.' });
-    const c = await prisma.cliente.update({ where: { id: clienteId }, data, select: { sinalPadraoPct: true, encaixeAutomatico: true, pacotePagamento: true } });
-    res.json({ sinalPadraoPct: c.sinalPadraoPct ?? 0, encaixeAutomatico: c.encaixeAutomatico, pacotePagamento: c.pacotePagamento });
+    const c = await prisma.cliente.update({ where: { id: clienteId }, data, select: { sinalPadraoPct: true, encaixeAutomatico: true, pacotePagamento: true, sinalDevolucao: true } });
+    res.json({ sinalPadraoPct: c.sinalPadraoPct ?? 0, encaixeAutomatico: c.encaixeAutomatico, pacotePagamento: c.pacotePagamento, sinalDevolucao: c.sinalDevolucao });
   } catch (erro) {
     console.error('[agenda/config put]', erro);
     res.status(500).json({ erro: 'Erro ao salvar as configurações da agenda.' });
@@ -825,6 +830,29 @@ roteador.delete('/:id', requerPermissao('AGENDA', 'excluir'), async (req, res) =
     if (responderErroHttp(res, erro)) return;
     console.error('[agenda/delete]', erro);
     res.status(500).json({ erro: 'Erro ao excluir agendamento' });
+  }
+});
+
+// Devolucao do sinal pago pedida pelo dono (devolucao manual, ou quando a
+// automatica nao cabia: horario ja passado ou ja cancelado).
+roteador.post('/:id/devolver-sinal', requerPapelPrivilegiado, async (req, res) => {
+  try {
+    const clienteId = exigeTenant(req, res);
+    if (!clienteId) return;
+    const { id } = req.params;
+    if (!/^[0-9a-f-]{36}$/i.test(String(id))) return res.status(404).json({ erro: 'Horário não encontrado.' });
+    const ag = await prisma.agendamento.findFirst({ where: { id, clienteId } });
+    if (!ag) return res.status(404).json({ erro: 'Horário não encontrado.' });
+    if (ag.sinalStatus !== 'PAGO') return res.status(409).json({ erro: 'Este horário não tem sinal pago para devolver.', codigo: 'SEM_SINAL_PAGO' });
+    if (ag.status === 'COMPLETED') return res.status(409).json({ erro: 'O atendimento já foi concluído e o sinal entrou no valor. Para devolver, cancele a venda.', codigo: 'JA_CONCLUIDO' });
+    const r = await require('../agenda/sinal').devolverSinalPago(ag, { pedidoDoDono: true, motivo: 'Devolvido pelo estabelecimento' });
+    if (!r.devolvido) {
+      return res.status(409).json({ erro: 'O banco não aceitou a devolução agora. Devolva o valor pelo seu banco ou tente de novo mais tarde.', codigo: 'SEM_DEVOLUCAO' });
+    }
+    res.json({ ok: true, valor: r.valor });
+  } catch (erro) {
+    console.error('[agenda/devolver-sinal]', erro);
+    res.status(500).json({ erro: 'Erro ao devolver o sinal.' });
   }
 });
 
