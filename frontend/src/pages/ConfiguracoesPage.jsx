@@ -123,7 +123,7 @@ export default function ConfiguracoesPage() {
   return (
     <Pagina>
       <div className="flex flex-wrap gap-4 items-start">
-        <MenuSecoes grupos={grupos} secao={secao} onAbrir={abrir} className={temSecao ? 'max-md:hidden' : ''} />
+        <MenuSecoes grupos={grupos} secao={secao} aberta={temSecao} onAbrir={abrir} className={temSecao ? 'max-md:hidden' : ''} />
 
         <div className={clsx('min-w-0 flex flex-col gap-4', !temSecao && 'max-md:hidden')} style={{ flex: '999 1 520px' }}>
           <div className="md:hidden flex items-center gap-2 -mt-1">
@@ -251,7 +251,7 @@ function abrirSecaoRecebimento(navigate) {
 }
 
 
-function MenuSecoes({ grupos, secao, onAbrir, className }) {
+function MenuSecoes({ grupos, secao, aberta, onAbrir, className }) {
   const base = 'w-full flex items-center gap-2.5 h-12 md:h-10 px-3 rounded-lg text-[15px] md:text-sm text-left transition-colors';
   return (
     <nav
@@ -276,6 +276,8 @@ function MenuSecoes({ grupos, secao, onAbrir, className }) {
                 );
               }
               const ativa = n.id === secao;
+              // Na lista do celular (sem secao aberta) nada fica destacado.
+              const soNoPc = ativa && !aberta;
               return (
                 <li key={n.id}>
                   <button
@@ -285,7 +287,7 @@ function MenuSecoes({ grupos, secao, onAbrir, className }) {
                     className={clsx(
                       base,
                       ativa
-                        ? 'bg-[var(--primary-soft)] text-[var(--primary)] font-bold'
+                        ? clsx('bg-[var(--primary-soft)] text-[var(--primary)] font-bold', soNoPc && 'max-md:bg-transparent max-md:text-[var(--text-secondary)] max-md:font-medium')
                         : 'font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-main)]'
                     )}
                   >
