@@ -28,4 +28,10 @@ export async function sincronizar(id) {
   return r.data;
 }
 
-export default { obterConfig, salvarConfig, listarCobrancas, criarCobranca, sincronizar };
+/** Números do topo somados no servidor sobre todas as cobranças. */
+export async function resumoCobrancas() {
+  const r = await api.get('/pagamentos/resumo');
+  return r.data;
+}
+
+export default { obterConfig, salvarConfig, listarCobrancas, criarCobranca, sincronizar, resumoCobrancas };

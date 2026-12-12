@@ -277,7 +277,14 @@ function resumoDoPedido(pedido, max = 5) {
   const linhas = itens.slice(0, max).map((i) => `• ${i.quantidade}× ${i.nome}`);
   if (itens.length > max) linhas.push(`• e mais ${itens.length - max}`);
   if (Number(pedido.frete) > 0) linhas.push(`Entrega: ${brl(pedido.frete)}`);
+  if (Number(pedido.desconto) > 0) linhas.push(`Desconto: -${brl(pedido.desconto)}`);
   linhas.push(`*Total: ${brl(pedido.total)}*`);
+  // Aluguel com entrada: o Pix que segue e so da entrada.
+  const entrada = Number(pedido.valorEntrada);
+  if (entrada > 0 && entrada < Number(pedido.total)) {
+    linhas.push(`Agora você paga a entrada: *${brl(entrada)}*`);
+    linhas.push(`Restante na retirada: ${brl(Math.round((Number(pedido.total) - entrada) * 100) / 100)}`);
+  }
   return linhas.join('\n');
 }
 

@@ -94,7 +94,9 @@ const INCLUDE_MODELO = { modelo: { select: { id: true, nome: true, produtoId: tr
 async function reservadosPorPacote(ids, { ignorarAgendamentoId = null } = {}) {
   if (!ids.length) return new Map();
   const ags = await prisma.agendamento.findMany({
-    where: { pacoteClienteId: { in: ids }, status: { in: ['PENDING', 'CONFIRMED'] }, ...(ignorarAgendamentoId ? { NOT: { id: ignorarAgendamentoId } } : {}) },
+    // So o que ainda vai acontecer: horario antigo esquecido como pendente
+    // segurava a sessao e impedia marcar a proxima.
+    where: { pacoteClienteId: { in: ids }, status: { in: ['PENDING', 'CONFIRMED'] }, data: { gte: new Date(Date.now() - 24 * 3600 * 1000) }, ...(ignorarAgendamentoId ? { NOT: { id: ignorarAgendamentoId } } : {}) },
     select: { pacoteClienteId: true },
   });
   const m = new Map();

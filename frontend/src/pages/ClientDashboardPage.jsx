@@ -6,6 +6,7 @@ import { useAuthStore } from '../store/auth.store';
 import { Pagina, FaixaNumeros, Numero, ColunasPagina, Painel, LinhaInfo, Badge, EmptyState } from '../components/ui';
 import { moduloLiberado } from '../constants/permissoes';
 import InicioChecklist from '../components/conta/InicioChecklist';
+import { ROTULO_METODO, metodoCanonico } from '../utils/metodoPagamento';
 
 const fmtBRL = (v) => Number(v ?? 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 const fmtCurto = (v) => `R$ ${Math.round(Number(v || 0)).toLocaleString('pt-BR')}`;
@@ -27,13 +28,7 @@ const STATUS_AGENDA = {
   CANCELED: { rotulo: 'Cancelado', variant: 'danger' },
 };
 
-const FORMA_PAGAMENTO = {
-  PIX: 'Pix',
-  DINHEIRO: 'Dinheiro',
-  CREDITO: 'Cartão de crédito',
-  DEBITO: 'Cartão de débito',
-  BOLETO: 'Boleto',
-};
+const FORMA_PAGAMENTO = ROTULO_METODO;
 
 const linkSutil = 'text-[13px] font-semibold text-[var(--primary)] hover:text-[var(--primary-hover)] inline-flex items-center gap-1';
 
@@ -85,7 +80,9 @@ export default function ClientDashboardPage() {
         promises.push(api.get('/crm/leads').then((r) => setLeads(r.data || [])).catch(() => setLeads([])));
       }
       if (moduloLiberado(modulos, 'AGENDA')) {
-        const hoje = new Date().toISOString().split('T')[0];
+        // Dia do calendário local: toISOString() é UTC e, à noite, já era "amanhã".
+        const agoraLocal = new Date();
+        const hoje = `${agoraLocal.getFullYear()}-${String(agoraLocal.getMonth() + 1).padStart(2, '0')}-${String(agoraLocal.getDate()).padStart(2, '0')}`;
         promises.push(api.get(`/agenda?date=${hoje}`).then((r) => setAgendamentos(r.data || [])).catch(() => setAgendamentos([])));
       }
       if (privilegiado) {
@@ -145,7 +142,7 @@ export default function ClientDashboardPage() {
     // Vendas de hoje por forma de pagamento.
     const porForma = new Map();
     for (const v of vendasHoje) {
-      const chave = v.metodoPagamento || '';
+      const chave = metodoCanonico(v.metodoPagamento);
       porForma.set(chave, (porForma.get(chave) || 0) + Number(v.valor || 0));
     }
     const formas = [...porForma.entries()]
@@ -210,7 +207,7 @@ export default function ClientDashboardPage() {
     atencao.push({ chave: 'sinal', tag: 'Sinal', variant: 'danger', texto: `${plural(m.sinaisPendentes, 'sinal', 'sinais')} por Pix ainda não ${m.sinaisPendentes === 1 ? 'pago' : 'pagos'} hoje`, link: '/app/agenda' });
   }
   if (aReceber?.quantidade > 0) {
-    atencao.push({ chave: 'pix', tag: 'Pix', variant: 'danger', texto: `${plural(aReceber.quantidade, 'Pix pendente', 'Pix pendentes')} · ${fmtBRL(aReceber.valor)}`, link: '/app/pagamentos' });
+    atencao.push({ chave: 'pix', tag: 'Pix', variant: 'danger', texto: `${plural(aReceber.quantidade, 'cobrança pendente', 'cobranças pendentes')} · ${fmtBRL(aReceber.valor)}`, link: '/app/pagamentos' });
   }
   if (m.abaixoMinimo.length > 0) {
     const primeiro = m.abaixoMinimo[0];
@@ -356,12 +353,12 @@ export default function ClientDashboardPage() {
             <Numero
               rotulo="A receber"
               valor={fmtBRL(aReceber.valor)}
-              detalhe={aReceber.quantidade ? plural(aReceber.quantidade, 'Pix pendente', 'Pix pendentes') : 'Nenhum Pix pendente'}
+              detalhe={aReceber.quantidade ? plural(aReceber.quantidade, 'cobrança pendente', 'cobranças pendentes') : 'Nenhuma cobrança pendente'}
               tomDetalhe={aReceber.quantidade ? 'perigo' : 'neutro'}
             />
           )}
           {temCrm && (
-            <Numero rotulo="Leads no funil" valor={m.totalLeads} carregando={carregando} detalhe="em aberto" />
+            <Numero rotulo="Leads no funil" valor={m.totalLeads} carregando={carregando} detalhe="clientes cadastrados" />
           )}
         </FaixaNumeros>
       )}

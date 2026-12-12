@@ -69,7 +69,10 @@ async function avisosPendentes({ clienteId, especialistaId, inicio, duracao, con
   return avisosDoHorario({ inicio, duracao, jornada: esp?.jornada || null, horarioFuncionamento: cliente?.horarioFuncionamento || null });
 }
 
-const METODOS_PAGAMENTO = ['DINHEIRO', 'PIX', 'CARTAO_CREDITO', 'CARTAO_DEBITO', 'BOLETO', 'TRANSFERENCIA'];
+const METODOS_PAGAMENTO = ['DINHEIRO', 'PIX', 'CREDITO', 'DEBITO', 'CARTAO_CREDITO', 'CARTAO_DEBITO', 'BOLETO', 'TRANSFERENCIA'];
+// A venda grava cartao como CREDITO/DEBITO (igual a venda de produto), senao o
+// mesmo cartao aparecia em duas linhas nas telas.
+const APELIDOS_METODO = { CARTAO_CREDITO: 'CREDITO', CARTAO_DEBITO: 'DEBITO' };
 
 /**
  * Categoria da receita de um atendimento: a do servico do catalogo com o mesmo
@@ -446,10 +449,13 @@ roteador.get('/', requerPermissao('AGENDA', 'visualizar'), async (req, res) => {
     } else if (date) {
       // Compat com clientes antigos. Cuidado: pode shiftar de dia se o
       // servidor nao estiver no mesmo TZ do cliente.
-      const inicioDia = new Date(date);
-      inicioDia.setHours(0, 0, 0, 0);
-      const fimDia = new Date(date);
-      fimDia.setHours(23, 59, 59, 999);
+      // "AAAA-MM-DD" e o dia no Brasil: new Date() lia meia-noite UTC (21h da
+      // vespera) e a tela Inicio mostrava a agenda de ontem.
+      const soDia = /^\d{4}-\d{2}-\d{2}$/.test(String(date));
+      const inicioDia = soDia ? new Date(`${date}T00:00:00-03:00`) : new Date(date);
+      if (!soDia) inicioDia.setHours(0, 0, 0, 0);
+      const fimDia = soDia ? new Date(inicioDia.getTime() + 24 * 3600 * 1000 - 1) : new Date(date);
+      if (!soDia) fimDia.setHours(23, 59, 59, 999);
       where.data = { gte: inicioDia, lte: fimDia };
     } else if (month && year) {
       const inicioMes = new Date(year, month - 1, 1);
@@ -768,7 +774,10 @@ roteador.put('/:id', requerPermissao('AGENDA', 'editar'), async (req, res) => {
 
     // Fase 2: cancelou ou mudou de horario -> o horario antigo vagou.
     const cancelou = atualizado.status === 'CANCELED' && antes.status !== 'CANCELED';
-    const moveu = new Date(atualizado.data).getTime() !== new Date(antes.data).getTime() && antes.status !== 'CANCELED' && atualizado.status !== 'CANCELED';
+    // Corrigir a hora de um atendimento ja concluido nao libera horario: antes
+    // isso estornava a comissao e a sessao do pacote com a venda ainda valida.
+    const moveu = new Date(atualizado.data).getTime() !== new Date(antes.data).getTime() && antes.status !== 'CANCELED' && atualizado.status !== 'CANCELED'
+      && !(antes.status === 'COMPLETED' && atualizado.status === 'COMPLETED');
     const desfezConclusao = antes.status === 'COMPLETED' && atualizado.status !== 'COMPLETED';
     if (cancelou || moveu || desfezConclusao) {
       await aoLiberarHorario(antes, { cancelado: cancelou });
@@ -979,7 +988,7 @@ roteador.patch('/:id/concluir', requerPermissao('AGENDA', 'editar'), async (req,
       if (!METODOS_PAGAMENTO.includes(req.body.metodoPagamento)) {
         return res.status(422).json({ erro: 'Forma de pagamento inválida.', campos: ['metodoPagamento'] });
       }
-      metodoPagamento = req.body.metodoPagamento;
+      metodoPagamento = APELIDOS_METODO[req.body.metodoPagamento] || req.body.metodoPagamento;
     }
     const precoCheio = Number.isFinite(ag.preco) && ag.preco > 0 ? ag.preco : 0;
     // Sinal pago por Pix ja entrou no financeiro: no balcao so cobra o resto.
@@ -1037,6 +1046,8 @@ roteador.patch('/:id/concluir', requerPermissao('AGENDA', 'editar'), async (req,
               clienteId: ag.clienteId, numero: numeroVenda, leadId: ag.leadId || null,
               sessaoCaixaId: sessao.id, valor, metodoPagamento, descricao,
               status: 'COMPLETED', agendamentoId: ag.id,
+              // Quem atendeu: sem isto a venda caia em "Sem vendedor informado".
+              especialistaId: ag.especialistaId || null,
             },
           });
 

@@ -225,7 +225,14 @@ export default function PedidoDetalhe({ pedidoId, podeEditar, onMudou, onFechar 
         )}
         valor={fmtBRL(pedido.frete)}
       />
+      {pedido.desconto > 0 && <Linha muted rotulo="Desconto" valor={`- ${fmtBRL(pedido.desconto)}`} />}
       <Linha forte rotulo="Total" valor={fmtBRL(pedido.total)} />
+      {pedido.valorEntrada > 0 && pedido.valorEntrada < pedido.total && (
+        <>
+          <Linha rotulo="Entrada (paga agora)" valor={fmtBRL(pedido.valorEntrada)} />
+          <Linha muted rotulo="Restante, na retirada" valor={fmtBRL(Math.round((pedido.total - pedido.valorEntrada) * 100) / 100)} />
+        </>
+      )}
 
       {envio && (
         <section aria-label="Envio" className="mx-4 mt-3 rounded-xl border border-[var(--border-main)] overflow-hidden">

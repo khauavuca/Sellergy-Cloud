@@ -36,6 +36,8 @@ const VENDA_CONCLUIDA = { venda: { is: { status: 'COMPLETED' } } };
 // A venda grava CREDITO/DEBITO; agenda, pacote e lancamento gravam CARTAO_*.
 // No relatorio e o mesmo cartao: agrupa e filtra pelos dois nomes.
 const APELIDOS_METODO = { CARTAO_CREDITO: 'CREDITO', CARTAO_DEBITO: 'DEBITO' };
+// Vence hoje nao e atraso: so conta depois que o dia acabou (horario de Brasilia).
+const inicioDeHojeBr = () => new Date(`${new Date(Date.now() - 3 * 3600 * 1000).toISOString().slice(0, 10)}T00:00:00-03:00`);
 function metodoCanonico(m) {
   return APELIDOS_METODO[m] || m;
 }
@@ -104,7 +106,7 @@ async function visaoExecutiva(req, res) {
           clienteId,
           tipo: 'RECEITA',
           status: 'PENDENTE',
-          dataVencimento: { lt: hoje },
+          dataVencimento: { lt: inicioDeHojeBr() },
         },
         _sum: { valor: true },
         _count: true,
@@ -649,7 +651,7 @@ async function relatorioFinanceiro(req, res) {
           clienteId,
           tipo: 'RECEITA',
           status: 'PENDENTE',
-          dataVencimento: { lt: hoje },
+          dataVencimento: { lt: inicioDeHojeBr() },
           ...(filtroCategoria ? { categoriaId: filtroCategoria } : {}),
         },
         select: {
@@ -675,7 +677,7 @@ async function relatorioFinanceiro(req, res) {
             where: { clienteId, tipo: 'RECEITA', status: { not: 'CANCELADO' }, dataVencimento: { gte: seteDiasAtras, lt: hojeBRT } },
           }),
           prisma.lancamentoFinanceiro.aggregate({
-            where: { clienteId, tipo: 'RECEITA', status: 'PENDENTE', dataVencimento: { lt: hoje } },
+            where: { clienteId, tipo: 'RECEITA', status: 'PENDENTE', dataVencimento: { lt: inicioDeHojeBr() } },
             _sum: { valor: true }, _count: true,
           }),
         ]);

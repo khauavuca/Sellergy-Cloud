@@ -13,4 +13,13 @@ module.exports = [
       if (r.expirados) console.log(`[pedidos] ${r.expirados} pedido(s) expirado(s) sem pagamento.`);
     },
   },
+  {
+    // Pix/boleto que passou do vencimento e cobranca de pedido ja cancelado.
+    nome: 'cobrancas-vencer',
+    intervaloMs: 10 * 60 * 1000,
+    rodar: async () => {
+      const r = await require('../services/cobrancasAbertas').vencerCobrancas();
+      if (r.vencidas || r.canceladas) console.log(`[cobrancas] ${r.vencidas} vencida(s), ${r.canceladas} cancelada(s) por pedido cancelado.`);
+    },
+  },
 ];

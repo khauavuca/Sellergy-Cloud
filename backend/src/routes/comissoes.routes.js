@@ -77,7 +77,7 @@ roteador.get('/', async (req, res) => {
           regra: { comissaoServicoPct: e.comissaoServicoPct, comissaoProdutoPct: e.comissaoProdutoPct, comissaoFixa: e.comissaoFixa, texto: regraTexto(e) },
           telefone: e.usuario?.telefone || null,
           ...resumo,
-          situacao: resumo.aPagar !== 0 ? 'A_PAGAR' : (resumo.pago !== 0 ? 'PAGA' : 'SEM_MOVIMENTO'),
+          situacao: resumo.aPagar !== 0 || resumo.emAberto > 0 ? 'A_PAGAR' : (resumo.pago !== 0 || resumo.atendimentos > 0 ? 'PAGA' : 'SEM_MOVIMENTO'),
         };
       });
 
@@ -210,9 +210,15 @@ roteador.post('/pagar', async (req, res) => {
       }
       let lancamento = null;
       if (lancarFinanceiro === true && total > 0) {
+        // Categoria "Comissões" (despesa variavel), criada na 1a vez: sem ela a
+        // despesa ficava fora do DRE por categoria.
+        let categoria = await tx.categoriaFinanceira.findFirst({ where: { clienteId, nome: 'Comissões', tipo: 'DESPESA' }, select: { id: true } });
+        if (!categoria) {
+          categoria = await tx.categoriaFinanceira.create({ data: { clienteId, nome: 'Comissões', tipo: 'DESPESA', subTipo: 'VARIAVEL' }, select: { id: true } });
+        }
         lancamento = await tx.lancamentoFinanceiro.create({
           data: {
-            clienteId, descricao: `Comissão ${esp.nome} (${nomeDoMes(competencia)})`, valor: total,
+            clienteId, categoriaId: categoria.id, descricao: `Comissão ${esp.nome} (${nomeDoMes(competencia)})`, valor: total,
             tipo: 'DESPESA', status: 'PAGO', metodoPagamento: metodo, dataVencimento: agora, dataPagamento: agora,
           },
         });

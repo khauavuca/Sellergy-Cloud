@@ -112,7 +112,9 @@ export default function PedidosPage() {
     const aguardando = pedidos.filter((p) => p.status === 'AGUARDANDO_PAGAMENTO');
     const separar = pedidos.filter((p) => p.status === 'PAGO');
     const entregues = pedidos.filter((p) => p.status === 'ENTREGUE' && p.entregueEm && p.criadoEm);
-    const soma = (lista) => lista.reduce((s, p) => s + Number(p.total || 0), 0);
+    // Aluguel com entrada: o que entra (ou falta entrar) agora é a entrada, não o total.
+    const agora = (p) => (p.valorEntrada > 0 && p.valorEntrada < p.total ? Number(p.valorEntrada) : Number(p.total || 0));
+    const soma = (lista) => lista.reduce((s, p) => s + agora(p), 0);
     const mediaMin = entregues.length
       ? entregues.reduce((s, p) => s + (new Date(p.entregueEm) - new Date(p.criadoEm)), 0) / entregues.length / 60000
       : null;

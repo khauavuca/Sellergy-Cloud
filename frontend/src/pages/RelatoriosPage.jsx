@@ -370,7 +370,7 @@ function agruparFaturamento(fluxo, intervalo) {
       chave = ini.toISOString().slice(0, 10);
       rotulo = `${String(ini.getDate()).padStart(2, '0')}/${String(ini.getMonth() + 1).padStart(2, '0')}`;
     } else {
-      chave = `${a}-${m}`;
+      chave = `${a}-${String(m).padStart(2, '0')}`;
       rotulo = dt.toLocaleDateString('pt-BR', { month: 'short' }).replace('.', '');
     }
     const g = grupos.get(chave) || { chave, rotulo, valor: 0 };
@@ -569,7 +569,7 @@ function AbaVisaoExecutiva({ intervalo }) {
               />
               {crm && (
                 <ItemMesa
-                  titulo={`${fmtNum(parados.length)} cliente(s) sem contato`}
+                  titulo={`${fmtNum(Math.max(parados.length, crm?.totais?.parados || 0))} cliente(s) sem contato`}
                   etiqueta={<Badge variant={parados.length > 0 ? 'warning' : 'success'}>7+ dias</Badge>}
                   texto={parados.length > 0
                     ? `Parados no funil${valorParados > 0 ? `, somando ${fmtBRL(valorParados)} em potencial` : ''}. Chame antes que esfriem.`

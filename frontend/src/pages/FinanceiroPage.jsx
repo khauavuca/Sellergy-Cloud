@@ -107,6 +107,7 @@ export default function FinanceiroPage() {
   const podeExcluirFinanceiro = usePermissao('FINANCEIRO', 'excluir');
   const [resumo, setResumo] = useState(null);
   const [lancamentos, setLancamentos] = useState([]);
+  const [totalLancamentos, setTotalLancamentos] = useState(null); // total no servidor (a lista traz 100)
   // Lancamentos de 5 em 5 (a lista nao estica a tela).
   const [paginaLanc, setPaginaLanc] = useState(1);
   const [paginaCat, setPaginaCat] = useState(1);
@@ -190,6 +191,7 @@ export default function FinanceiroPage() {
     ]).then(([r, l, c, caixaResp, cp]) => {
       setResumo(r.data);
       setLancamentos(l.data?.dados || l.data || []);
+      setTotalLancamentos(l.data?.paginacao?.total ?? null);
       setCategorias(c.data || []);
       setSessaoCaixa(caixaResp.data?.sessao ?? null);
       setContasPagar(cp || []);
@@ -640,7 +642,9 @@ export default function FinanceiroPage() {
                 className="w-40"
               />
               <span className="ml-auto text-xs font-medium text-[var(--text-muted)] tabular-nums">
-                {!carregando && `${lancamentos.length} ${lancamentos.length === 1 ? 'lançamento' : 'lançamentos'}`}
+                {!carregando && (totalLancamentos > lancamentos.length
+                  ? `${lancamentos.length} mais recentes de ${totalLancamentos} lançamentos (use os filtros para ver os outros)`
+                  : `${lancamentos.length} ${lancamentos.length === 1 ? 'lançamento' : 'lançamentos'}`)}
               </span>
             </BarraFerramentas>
 

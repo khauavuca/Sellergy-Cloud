@@ -77,10 +77,12 @@ async function baixarEstoque(tx, variacaoId, quantidade, { exigirEstoque = true 
  * aqui so persiste o desconto e incrementa o uso, na mesma transacao da venda.
  * @returns {Promise<{venda:Object, totalItens:number, valorTotal:number, lancamentos:Array, totalLancamentos:number}>}
  */
-async function criarVenda({ clienteId, sessaoCaixaId, itensValidados, leadId = null, metodoPagamento = null, descricaoVenda, cupomAplicado = null, especialistaId = null, exigirEstoque = false, valorRestante = 0, vencimentoRestante = null, tx: txExterna }) {
+async function criarVenda({ clienteId, sessaoCaixaId, itensValidados, leadId = null, metodoPagamento = null, descricaoVenda, cupomAplicado = null, especialistaId = null, exigirEstoque = false, descontoExtra = 0, valorRestante = 0, vencimentoRestante = null, tx: txExterna }) {
   // Dinheiro sempre em centavos (0.1 + 0.2 nao vira 0.30000000000000004).
   const valorBruto = centavos(itensValidados.reduce((acc, i) => acc + i.subtotal, 0));
-  const valorFinal = cupomAplicado ? centavos(cupomAplicado.valorComDesconto) : valorBruto;
+  // `descontoExtra`: desconto que nao e cupom (presente de campanha no pedido da
+  // loja). Sem ele a venda e o caixa registravam o preco cheio.
+  const valorFinal = Math.max(0, centavos((cupomAplicado ? centavos(cupomAplicado.valorComDesconto) : valorBruto) - Math.max(0, centavos(descontoExtra))));
   // Proporcao do desconto — aplicada em cada grupo de lancamento pra soma dos
   // lancamentos bater com o valor de fato recebido (venda.valor), nao com o
   // preco cheio. Sem cupom, fator = 1 (nao muda nada).
@@ -103,7 +105,7 @@ async function criarVenda({ clienteId, sessaoCaixaId, itensValidados, leadId = n
         // aqui quando for recebido (receberRestante).
         valor: centavos(valorFinal - restante),
         cupomId: cupomAplicado?.cupomId || null,
-        valorAntesDesconto: cupomAplicado ? valorBruto : null,
+        valorAntesDesconto: cupomAplicado || valorFinal < valorBruto ? valorBruto : null,
         metodoPagamento: metodoPagamento || null,
         descricao: descricaoVenda,
         especialistaId: especialistaId || null,

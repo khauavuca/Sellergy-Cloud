@@ -67,6 +67,7 @@ function responderErro(res, e, contexto) {
 
 const CAMPOS_LISTA = {
   id: true, numero: true, nomeCliente: true, telefone: true, itens: true, subtotal: true, frete: true, total: true,
+  desconto: true, valorEntrada: true,
   entrega: true, origem: true, status: true, criadoEm: true, pagoEm: true, entregueEm: true, canceladoEm: true,
 };
 

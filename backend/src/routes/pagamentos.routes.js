@@ -141,6 +141,48 @@ roteador.put('/config', async (req, res) => {
 
 // --- Cobrancas ---
 
+// GET /pagamentos/resumo — numeros do topo da tela, somados no banco sobre
+// TODAS as cobrancas (a lista abaixo traz so as 100 mais recentes, e os
+// cartoes somavam so o que estava carregado).
+roteador.get('/resumo', async (req, res) => {
+  try {
+    const clienteId = req.usuario.clienteId;
+    const agora = new Date();
+    // Mes e semana no horario de Brasilia.
+    const br = new Date(agora.getTime() - 3 * 3600 * 1000);
+    const inicioMes = new Date(`${br.toISOString().slice(0, 7)}-01T00:00:00-03:00`);
+    const semanaAtras = new Date(agora.getTime() - 7 * 24 * 3600 * 1000);
+    const somar = (where) => prisma.cobranca.aggregate({ where: { clienteId, ...where }, _sum: { valor: true }, _count: true });
+    const [pagasMes, pendentes, vencidas, vencidasSemana, estornadasMes, porStatus, pagas] = await Promise.all([
+      somar({ status: 'PAGO', pagoEm: { gte: inicioMes } }),
+      somar({ status: 'PENDENTE' }),
+      somar({ status: 'EXPIRADO' }),
+      prisma.cobranca.count({ where: { clienteId, status: 'EXPIRADO', OR: [{ vencimento: { gte: semanaAtras } }, { vencimento: null, atualizadoEm: { gte: semanaAtras } }] } }),
+      somar({ status: 'ESTORNADO', atualizadoEm: { gte: inicioMes } }),
+      prisma.cobranca.groupBy({ by: ['status'], where: { clienteId }, _count: true }),
+      prisma.cobranca.findMany({ where: { clienteId, status: 'PAGO', pagoEm: { gte: inicioMes } }, select: { pagoEm: true, criadoEm: true }, take: 5000 }),
+    ]);
+    const r2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
+    // Pagamento "antes" da criacao (provedor sem hora) nao conta como rapido.
+    const comHora = pagas.filter((c) => c.pagoEm && c.criadoEm && c.pagoEm >= c.criadoEm);
+    const rapidas = comHora.filter((c) => c.pagoEm - c.criadoEm <= 10 * 60 * 1000);
+    const contagem = Object.fromEntries(porStatus.map((s) => [s.status, s._count]));
+    res.json({
+      recebido: r2(pagasMes._sum.valor), qtdPagasMes: pagasMes._count,
+      aguardando: r2(pendentes._sum.valor), qtdPendentes: pendentes._count,
+      vencido: r2(vencidas._sum.valor), qtdVencidas: vencidas._count, qtdVencidasSemana: vencidasSemana,
+      estornado: r2(estornadasMes._sum.valor), qtdEstornadas: estornadasMes._count,
+      pctRapido: comHora.length ? Math.round((rapidas.length / comHora.length) * 100) : null,
+      qtdPagasComHora: comHora.length,
+      porStatus: contagem,
+      total: porStatus.reduce((s, x) => s + x._count, 0),
+    });
+  } catch (e) {
+    console.error('[pagamentos/resumo]', e);
+    res.status(500).json({ erro: 'Erro ao somar as cobrancas.' });
+  }
+});
+
 // GET /pagamentos/cobrancas?status=PENDENTE
 roteador.get('/cobrancas', async (req, res) => {
   try {

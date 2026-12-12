@@ -14,6 +14,7 @@ import {
 } from '../components/ui';
 import Modal from '../components/Modal';
 import { useAcaoTopo } from '../hooks/useAcaoTopo';
+import { metodoCanonico } from '../utils/metodoPagamento';
 
 const STATUS_BADGE = {
   COMPLETED: { variant: 'success', label: 'Concluída' },
@@ -32,7 +33,7 @@ const METODO_LABEL = {
   BOLETO: 'Boleto',
   TRANSFERENCIA: 'Transferência',
 };
-const nomeMetodo = (m) => (m ? METODO_LABEL[m] || m : '—');
+const nomeMetodo = (m) => (m ? METODO_LABEL[metodoCanonico(m)] || m : '—');
 
 // Cor da barra por forma de pagamento (so variaveis do tema).
 const COR_METODO = {
@@ -115,6 +116,14 @@ export default function VendasPage() {
   const toast = useToast();
   const navigate = useNavigate();
   const [vendas, setVendas] = useState([]);
+  // Cobranças em aberto (Pix, link): a venda só nasce depois de paga, então
+  // contar "venda pendente" dava sempre zero.
+  const [cobrancasAbertas, setCobrancasAbertas] = useState(null);
+  useEffect(() => {
+    let vivo = true;
+    api.get('/pagamentos/resumo').then((r) => { if (vivo) setCobrancasAbertas(r.data); }).catch(() => {});
+    return () => { vivo = false; };
+  }, []);
   const [produtos, setProdutos] = useState([]);
   const [leads, setLeads] = useState([]);
   const [categorias, setCategorias] = useState([]);
@@ -337,7 +346,7 @@ export default function VendasPage() {
     // Por forma de pagamento (hoje), maior primeiro.
     const porMetodoMap = new Map();
     hoje.forEach((v) => {
-      const m = v.metodoPagamento || '';
+      const m = metodoCanonico(v.metodoPagamento);
       porMetodoMap.set(m, (porMetodoMap.get(m) || 0) + Number(v.valor || 0));
     });
     const totalHoje = soma(hoje);
@@ -468,7 +477,11 @@ export default function VendasPage() {
         {carregando ? (
           <div className="m-4 h-12 rounded-lg bg-[var(--bg-subtle)] animate-pulse" />
         ) : resumo.pix.length === 0 ? (
-          <p className="m-0 px-4 py-3.5 text-[13px] text-[var(--text-muted)]">Nenhum Pix aguardando pagamento.</p>
+          <p className="m-0 px-4 py-3.5 text-[13px] text-[var(--text-muted)]">
+            {cobrancasAbertas?.qtdPendentes > 0
+              ? `${cobrancasAbertas.qtdPendentes} cobrança(s) em aberto, somando ${fmtBRL(cobrancasAbertas.aguardando)}. Veja em Pagamentos.`
+              : 'Nenhum Pix aguardando pagamento.'}
+          </p>
         ) : (
           resumo.pix.slice(0, 6).map((v) => (
             <LinhaInfo key={v.id} rotulo={`${v.lead?.nome || 'Sem cliente'} · #${v.numero ?? v.id.slice(0, 6)}`}>
@@ -491,11 +504,12 @@ export default function VendasPage() {
         <Numero rotulo="No mês" valor={fmtBRL(resumo.totalMes)} detalhe={`${resumo.qtdMes} ${resumo.qtdMes === 1 ? 'venda' : 'vendas'}`} carregando={carregando} />
         <Numero rotulo="Ticket médio" valor={fmtBRL(resumo.ticketMedio)} detalhe="no mês" carregando={carregando} />
         <Numero
-          rotulo="Pix aguardando"
-          valor={resumo.pix.length}
-          tom={resumo.pix.length > 0 ? 'alerta' : 'neutro'}
+          rotulo="Cobranças aguardando"
+          valor={cobrancasAbertas?.qtdPendentes ?? 0}
+          detalhe={cobrancasAbertas?.qtdPendentes > 0 ? `${fmtBRL(cobrancasAbertas.aguardando)} a receber` : 'nenhuma em aberto'}
+          tom={cobrancasAbertas?.qtdPendentes > 0 ? 'alerta' : 'neutro'}
           carregando={carregando}
-          onClick={resumo.pix.length > 0 ? () => setFiltroStatus('PENDING') : undefined}
+          onClick={cobrancasAbertas?.qtdPendentes > 0 ? () => navigate('/app/pagamentos') : undefined}
         />
       </FaixaNumeros>
 

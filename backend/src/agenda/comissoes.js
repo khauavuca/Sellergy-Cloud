@@ -71,6 +71,8 @@ function resumirPessoa(comissoes) {
     total: soma(validas),
     pago: soma(validas.filter((c) => c.status === 'PAGA')),
     aPagar: soma(validas.filter((c) => c.status === 'A_PAGAR')),
+    // Itens ainda em aberto (vale do mesmo valor da comissao zera o aPagar, mas ha o que fechar).
+    emAberto: validas.filter((c) => c.status === 'A_PAGAR').length,
     atendimentos: validas.filter((c) => c.tipo === 'ATENDIMENTO').length,
   };
 }
@@ -96,7 +98,15 @@ async function gerarComissaoAtendimento(tx, { agendamento, base, quando = new Da
   const existente = await tx.comissao.findUnique({ where: { agendamentoId_tipo: { agendamentoId: agendamento.id, tipo: 'ATENDIMENTO' } } });
   if (existente) {
     if (existente.status === 'CANCELADA') {
-      return tx.comissao.update({ where: { id: existente.id }, data: { status: 'A_PAGAR', valor, base: round2(base), competencia: competenciaBRT(quando) } });
+      // Reaberto e concluido de novo: vale quem atendeu AGORA (a profissional pode ter mudado).
+      return tx.comissao.update({
+        where: { id: existente.id },
+        data: {
+          status: 'A_PAGAR', valor, base: round2(base), competencia: competenciaBRT(quando),
+          especialistaId: agendamento.especialistaId,
+          descricao: agendamento.servico || `Atendimento de ${agendamento.nomeCliente}`,
+        },
+      });
     }
     return existente;
   }

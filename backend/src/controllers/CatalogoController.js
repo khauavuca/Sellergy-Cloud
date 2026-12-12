@@ -5,6 +5,15 @@ const { paraNumero, lerDinheiro, lerInteiro } = require('../utils/numero');
 const { servicoBase } = require('../agenda/utilAgenda');
 const { normalizarMedidas } = require('../frete/envioConfig');
 
+// Saldo digitado no cadastro (novo ou editado) tambem entra no historico do
+// estoque: sem isto o saldo aparecia sem nenhuma movimentacao que o explicasse.
+async function registrarSaldoDoCadastro(variacaoId, diferenca, motivo) {
+  if (!variacaoId || !Number.isInteger(diferenca) || diferenca === 0) return;
+  await prisma.movimentacaoEstoque
+    .create({ data: { variacaoId, tipo: 'AJUSTE', quantidade: diferenca, motivo } })
+    .catch((e) => console.error('[catalogo/saldo]', variacaoId, e?.message));
+}
+
 // Limites sensatos do cadastro.
 const NOME_MAX = 120;
 const DESCRICAO_MAX = 2000;
@@ -367,6 +376,7 @@ class CatalogoController {
         },
         include: { variacoes: true, ...INCLUDE_ESPECIALISTAS }
       });
+      for (const v of produto.variacoes || []) await registrarSaldoDoCadastro(v.id, v.estoqueAtual || 0, 'Saldo inicial do cadastro');
 
       res.status(201).json(formatarProduto(produto));
     } catch (error) {
@@ -554,6 +564,7 @@ class CatalogoController {
       const variacao = await prisma.variacaoProduto.create({
         data: { ...lida.data, imagemUrl: req.body?.imagemUrl || null, produtoId: produto.id }
       });
+      await registrarSaldoDoCadastro(variacao.id, variacao.estoqueAtual || 0, 'Saldo inicial do cadastro');
       res.status(201).json(variacao);
     } catch (error) {
       if (error?.code === 'P2002') return res.status(409).json({ error: 'Já existe uma variação com esse SKU.', campos: ['sku'] });
@@ -571,7 +582,7 @@ class CatalogoController {
 
       const variacao = await prisma.variacaoProduto.findFirst({
         where: { id, produto: { clienteId } },
-        select: { id: true, precoCusto: true, lucroTipo: true, lucroValor: true },
+        select: { id: true, precoCusto: true, lucroTipo: true, lucroValor: true, estoqueAtual: true },
       });
       if (!variacao) return res.status(404).json({ error: 'Variação não encontrada' });
 
@@ -588,6 +599,9 @@ class CatalogoController {
       // Escrita condicional pelo negocio (nao basta ter lido antes).
       const r = await prisma.variacaoProduto.updateMany({ where: { id, produto: { clienteId } }, data });
       if (!r.count) return res.status(404).json({ error: 'Variação não encontrada' });
+      if (Number.isInteger(data.estoqueAtual)) {
+        await registrarSaldoDoCadastro(id, data.estoqueAtual - (variacao.estoqueAtual || 0), 'Saldo alterado no cadastro do produto');
+      }
       const atualizada = await prisma.variacaoProduto.findFirst({ where: { id, produto: { clienteId } } });
       res.json(atualizada);
     } catch (error) {

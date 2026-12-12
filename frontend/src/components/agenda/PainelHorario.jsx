@@ -250,6 +250,8 @@ const ACAO_CFG = {
   EXCLUIDO:      { label: 'Excluído',     cor: 'danger' },
 };
 
+// Entradas do histórico que não são "de → para".
+const CAMPOS_EXTRA = { vendaNumero: 'Venda lançada', vendaCancelada: 'Venda cancelada', motivo: 'Motivo' };
 const CAMPOS_LABEL = {
   nomeCliente: 'Nome', telefoneCliente: 'Telefone', data: 'Data/hora',
   duracao: 'Duração', servico: 'Serviço', preco: 'Preço',
@@ -304,13 +306,19 @@ function DiffAlteracoes({ alteracoes }) {
   // Diff (EDITADO/STATUS_MUDADO)
   return (
     <div className="text-[11px] space-y-0.5 mt-1">
-      {Object.entries(alteracoes).map(([campo, { de, para }]) => (
+      {Object.entries(alteracoes).map(([campo, v]) => (v && typeof v === 'object' && ('de' in v || 'para' in v) ? (
         <div key={campo}>
           <span className="text-[var(--text-muted)]">{CAMPOS_LABEL[campo] || campo}:</span>{' '}
-          <span className="text-[var(--text-secondary)] line-through opacity-70">{fmtValor(campo, de)}</span>
+          <span className="text-[var(--text-secondary)] line-through opacity-70">{fmtValor(campo, v.de)}</span>
           {' → '}
-          <span className="font-semibold text-[var(--text-main)]">{fmtValor(campo, para)}</span>
+          <span className="font-semibold text-[var(--text-main)]">{fmtValor(campo, v.para)}</span>
         </div>
+      ) : (
+        <div key={campo}>
+          <span className="text-[var(--text-muted)]">{CAMPOS_EXTRA[campo] || CAMPOS_LABEL[campo] || campo}:</span>{' '}
+          <span className="font-semibold text-[var(--text-main)]">{campo === 'vendaNumero' || campo === 'vendaCancelada' ? `#${v}` : String(v ?? '—')}</span>
+        </div>
+      )
       ))}
     </div>
   );

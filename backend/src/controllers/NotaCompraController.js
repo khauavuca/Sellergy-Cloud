@@ -26,8 +26,8 @@ function lerDataEstrita(valor) {
   const dia = Number(m[3]);
   if (ano < 1900 || ano > 2100 || mes < 1 || mes > 12 || dia < 1) return null;
   if (dia > new Date(Date.UTC(ano, mes, 0)).getUTCDate()) return null;
-  const d = new Date(texto);
-  return Number.isNaN(d.getTime()) ? null : d;
+  // So o dia (sem hora) vira meio-dia no Brasil: meia-noite UTC mostrava a vespera.
+  return require('../utils/dataSemHora').dataDeCalendario(texto);
 }
 
 /**
@@ -132,6 +132,17 @@ class NotaCompraController {
       if (fornecedorId) {
         fornecedor = await prisma.fornecedor.findFirst({ where: { id: fornecedorId, clienteId } });
         if (!fornecedor) return res.status(404).json({ erro: 'Fornecedor não encontrado.' });
+      }
+
+      // A mesma nota (numero + fornecedor) lancada de novo dobraria o estoque e a despesa.
+      if (numero) {
+        const jaTem = await prisma.notaCompra.findFirst({
+          where: { clienteId, numero: String(numero), fornecedorId: fornecedor?.id || null },
+          select: { id: true },
+        });
+        if (jaTem) {
+          return res.status(409).json({ erro: `A nota ${numero}${fornecedor ? ` de ${fornecedor.nome}` : ''} já foi lançada. Confira as notas de entrada antes de lançar de novo.`, codigo: 'NOTA_REPETIDA', campos: ['numero'] });
+        }
       }
 
       // Carrega as variações (valida tenant + que são FÍSICO).

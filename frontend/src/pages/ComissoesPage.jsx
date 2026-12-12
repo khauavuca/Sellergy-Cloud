@@ -241,7 +241,7 @@ export default function ComissoesPage() {
         <Numero
           rotulo="Total de comissões"
           valor={fmtBRL(totais.total)}
-          detalhe={totais.pctDoFaturamento != null ? `${String(totais.pctDoFaturamento).replace('.', ',')}% do faturamento de serviços` : 'Sem atendimentos concluídos'}
+          detalhe={totais.pctDoFaturamento != null ? `${String(totais.pctDoFaturamento).replace('.', ',')}% dos serviços, antes de vales e ajustes` : 'Sem atendimentos concluídos'}
           carregando={carregando}
         />
         <Numero

@@ -10,8 +10,9 @@ const brl = (v) => Number(v || 0).toLocaleString('pt-BR', { style: 'currency', c
 const dataCurta = (v) => (v ? new Date(v).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }) : '');
 const diaHora = (v) => (v ? new Date(v).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '');
 
-const STATUS_AG = { PENDING: 'pendente', CONFIRMED: 'confirmado', COMPLETED: 'concluído', CANCELLED: 'cancelado', NO_SHOW: 'faltou' };
-const STATUS_COB = { PENDENTE: 'aguardando', PAGO: 'pago', CANCELADO: 'cancelado', EXPIRADO: 'expirado' };
+const STATUS_AG = { PENDING: 'pendente', CONFIRMED: 'confirmado', COMPLETED: 'concluído', CANCELED: 'cancelado', CANCELLED: 'cancelado', NO_SHOW: 'faltou' };
+const STATUS_VENDA = { CANCELLED: 'cancelada', REFUNDED: 'estornada', PENDING: 'aguardando' };
+const STATUS_COB = { PENDENTE: 'aguardando', PAGO: 'pago', CANCELADO: 'cancelado', EXPIRADO: 'vencida', ESTORNADO: 'devolvido' };
 
 function Bloco({ icone: Icone, titulo, children, acao }) {
   return (
@@ -85,7 +86,7 @@ export default function VinculosCliente({ lead }) {
           <p className="m-0 text-[13px] text-[var(--text-muted)]">Nenhum horário ainda.</p>
         ) : (
           <ul className="m-0 p-0 list-none">
-            {dados.proximos.map((a) => <Linha key={a.id} esquerda={diaHora(a.data)} sub={[a.servico, STATUS_AG[a.status]].filter(Boolean).join(' · ')} direita="próximo" />)}
+            {dados.proximos.map((a) => <Linha key={a.id} esquerda={diaHora(a.data)} sub={[a.servico, STATUS_AG[a.status]].filter(Boolean).join(' · ')} direita={a.status === 'CANCELED' ? 'cancelado' : 'próximo'} />)}
             {dados.passados.slice(0, 3).map((a) => <Linha key={a.id} esquerda={dataCurta(a.data)} sub={[a.servico, STATUS_AG[a.status]].filter(Boolean).join(' · ')} direita={a.preco ? brl(a.preco) : ''} />)}
           </ul>
         )}
@@ -94,7 +95,7 @@ export default function VinculosCliente({ lead }) {
       {dados.vendas.length > 0 && (
         <Bloco icone={ShoppingBag} titulo="Vendas">
           <ul className="m-0 p-0 list-none">
-            {dados.vendas.map((v) => <Linha key={v.id} esquerda={`#${v.numero}`} sub={dataCurta(v.data)} direita={brl(v.valor)} />)}
+            {dados.vendas.map((v) => <Linha key={v.id} esquerda={`#${v.numero}`} sub={[dataCurta(v.data), STATUS_VENDA[v.status]].filter(Boolean).join(' · ')} direita={STATUS_VENDA[v.status] ? '—' : brl(v.valor)} />)}
           </ul>
         </Bloco>
       )}

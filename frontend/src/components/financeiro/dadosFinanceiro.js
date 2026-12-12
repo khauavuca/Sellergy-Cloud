@@ -98,6 +98,8 @@ export const METODO_LABEL = {
   DINHEIRO: 'Dinheiro',
   CARTAO_DEBITO: 'Débito',
   CARTAO_CREDITO: 'Crédito',
+  DEBITO: 'Débito',
+  CREDITO: 'Crédito',
   BOLETO: 'Boleto',
   TRANSFERENCIA: 'Transferência',
 };

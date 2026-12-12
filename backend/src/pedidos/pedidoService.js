@@ -468,6 +468,8 @@ async function registrarPagamento(pedidoId, clienteId, { automatico = false, met
           metodoPagamento,
           descricaoVenda: `Pedido #${pedido.numero} (${pedido.origem === 'CATALOGO' ? 'loja online' : 'WhatsApp'})`,
           exigirEstoque: false, // ja pago: registra e avisa (estoqueInsuficiente)
+          // Presente/desconto do pedido: a venda vale o que o cliente pagou.
+          descontoExtra: Math.max(0, Number(pedido.desconto) || 0),
           // Pagou so a entrada do aluguel: o restante vira conta a receber.
           valorRestante: Math.max(0, Math.round((Number(pedido.total) - valorACobrar(pedido)) * 100) / 100),
           tx,
@@ -514,6 +516,11 @@ async function registrarPagamento(pedidoId, clienteId, { automatico = false, met
 async function aposPagamento(resultado, { automatico }) {
   const { pedido, venda, estoqueInsuficiente, estavaCancelado } = resultado;
   if (!venda) return;
+  // Pix, link ou tentativa de cartao que sobraram abertos: o pedido ja esta
+  // pago, entao nao podem ficar em "Aguardando" nem virar "Vencida".
+  await require('../services/cobrancasAbertas')
+    .cancelarCobrancasAbertas({ clienteId: pedido.clienteId, origem: 'PEDIDO', refId: pedido.id })
+    .catch((e) => console.error('[pedidos/pago] cobrancas', pedido.id, e?.message));
   await avisarCliente(pedido, textos.pago({ pedido }));
   await avisarNegocio(pedido, {
     titulo: `Pedido #${pedido.numero} pago`,
@@ -556,6 +563,10 @@ async function cancelar(pedido, { motivo, avisar = true, expirou = false } = {})
     canceladoEm: new Date(),
     observacao: motivo ? `${pedido.observacao ? `${pedido.observacao}\n` : ''}Cancelado: ${motivo}`.slice(0, 600) : pedido.observacao,
   });
+  // A cobranca do pedido nao pode continuar "Aguardando" (nem pagavel).
+  await require('../services/cobrancasAbertas')
+    .cancelarCobrancasAbertas({ clienteId: pedido.clienteId, origem: 'PEDIDO', refId: pedido.id })
+    .catch((e) => console.error('[pedidos/cancelar] cobrancas', pedido.id, e?.message));
   if (avisar) {
     await avisarCliente(atualizado, expirou ? textos.expirado({ pedido: atualizado }) : textos.cancelado({ pedido: atualizado, motivo }));
   }

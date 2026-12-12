@@ -134,7 +134,8 @@ async function criarCobranca({ clienteId, origem = 'AVULSA', refId = null, valor
       status: dto.status || 'PENDENTE',
       qrCode: dto.qrCode || null,
       linkUrl: dto.linkUrl || null,
-      vencimento: dto.vencimento ? new Date(dto.vencimento) : (vencimento ? new Date(vencimento) : null),
+      // Vencimento so com o dia (Asaas) vale ate o fim daquele dia no Brasil.
+      vencimento: require('../utils/dataSemHora').vencimentoDoProvedor(dto.vencimento || vencimento || null),
     },
   });
 

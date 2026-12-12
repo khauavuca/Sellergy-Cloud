@@ -292,8 +292,9 @@ class EstoqueController {
       const { clienteId } = req.usuario;
       if (!clienteId) return res.status(403).json({ error: 'Acesso negado: ID do cliente ausente.' });
 
+      // So produto fisico: servico tem estoque 0 e inflava a ruptura.
       const variacoes = await prisma.variacaoProduto.findMany({
-        where: { produto: { clienteId } },
+        where: { produto: { clienteId, tipo: 'FISICO' } },
         include: { produto: true }
       });
 
@@ -303,6 +304,7 @@ class EstoqueController {
         indiceRuptura: 0,        // (itens zerados / total) * 100
         totalProdutos: variacoes.length,
         distribuicaoPorTipo: {}, // Físico vs Serviço (embora estoque seja mais para físico)
+        itensSemCusto: 0,        // com saldo e sem custo cadastrado: ficam fora do valor em estoque
       };
 
       let itensZerados = 0;
@@ -312,6 +314,7 @@ class EstoqueController {
         const custo = v.precoCusto || 0;
         
         stats.valorTotalInventario += (estoque * custo);
+        if (estoque > 0 && !(Number(v.precoCusto) > 0)) stats.itensSemCusto++;
 
         if (v.estoqueMinimo !== null && estoque < v.estoqueMinimo) {
           stats.itensAbaixoMinimo++;
@@ -363,7 +366,8 @@ class EstoqueController {
         estoqueAtual: item.estoqueAtual,
         estoqueMinimo: item.estoqueMinimo,
         estoqueIdeal: item.estoqueIdeal,
-        necessidade: (item.estoqueIdeal || 0) - item.estoqueAtual,
+        // Meta = o maior entre ideal e minimo (ideal 0 dava "repor -2").
+        necessidade: Math.max(1, Math.max(item.estoqueIdeal || 0, item.estoqueMinimo || 0) - item.estoqueAtual),
         urgencia: (item.estoqueMinimo !== null && item.estoqueAtual < item.estoqueMinimo) ? 'ALTA' : 'MEDIA'
       }));
 

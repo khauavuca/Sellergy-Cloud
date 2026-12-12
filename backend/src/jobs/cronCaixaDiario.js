@@ -42,16 +42,18 @@ async function calcularSaldoEsperado(sessaoId, client = prisma) {
   const totalVendas = lancAgreg._sum.valor || 0;
 
   const movs = await client.saldoHistorico.findMany({
-    where: { sessaoCaixaId: sessaoId, tipo: { in: ['SUPRIMENTO', 'SANGRIA'] } },
+    where: { sessaoCaixaId: sessaoId, tipo: { in: ['SUPRIMENTO', 'SANGRIA', 'AJUSTE'] } },
     select: { valor: true, tipo: true },
   });
   let totalSup = 0;
   let totalSan = 0;
+  let totalAju = 0; // ajuste manual (com sinal): a tela ja contava, o fechamento das 00:01 nao
   for (const m of movs) {
     if (m.tipo === 'SUPRIMENTO') totalSup += m.valor;
     else if (m.tipo === 'SANGRIA') totalSan += m.valor;
+    else if (m.tipo === 'AJUSTE') totalAju += m.valor;
   }
-  return sessao.fundoCaixa + totalVendas + totalSup - totalSan;
+  return Math.round((sessao.fundoCaixa + totalVendas + totalSup - totalSan + totalAju) * 100) / 100;
 }
 
 async function executarRotinaDiaria() {

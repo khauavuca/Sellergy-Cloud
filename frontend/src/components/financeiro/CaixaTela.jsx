@@ -17,8 +17,9 @@ import {
   Badge, Button, EmptyState,
 } from '../ui';
 import { fmtBRL, METODO_LABEL } from './dadosFinanceiro';
+import { metodoCanonico } from '../../utils/metodoPagamento';
 
-const ORDEM_FORMAS = ['PIX', 'CARTAO_CREDITO', 'CARTAO_DEBITO', 'DINHEIRO'];
+const ORDEM_FORMAS = ['PIX', 'CREDITO', 'DEBITO', 'DINHEIRO'];
 const TH = 'text-left text-xs font-semibold text-[var(--text-muted)] px-4 py-2.5 bg-[var(--bg-subtle)] border-b border-[var(--border-main)] whitespace-nowrap';
 const TD = 'px-4 py-2.5 border-b border-[var(--border-subtle)]';
 
@@ -50,7 +51,7 @@ export default function CaixaTela({
     const movsSaldo = det?.movimentacoesSaldo || [];
     const porForma = new Map(ORDEM_FORMAS.map((f) => [f, { total: 0, qtd: 0 }]));
     entradas.forEach((l) => {
-      const f = l.metodoPagamento || 'NAO_INFORMADO';
+      const f = metodoCanonico(l.metodoPagamento) || 'NAO_INFORMADO';
       if (!porForma.has(f)) porForma.set(f, { total: 0, qtd: 0 });
       const item = porForma.get(f);
       item.total += Number(l.valor) || 0;

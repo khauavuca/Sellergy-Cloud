@@ -279,7 +279,10 @@ export default function EstoquePage() {
         <Numero
           rotulo="Valor em estoque (custo)"
           valor={fmtBRL(stats?.valorTotalInventario)}
-          detalhe={`${fmtNum(variacoesFlat.length)} ${variacoesFlat.length === 1 ? 'item físico' : 'itens físicos'}`}
+          detalhe={stats?.itensSemCusto > 0
+            ? `${fmtNum(stats.itensSemCusto)} de ${fmtNum(variacoesFlat.length)} sem custo cadastrado (fora da soma)`
+            : `${fmtNum(variacoesFlat.length)} ${variacoesFlat.length === 1 ? 'item físico' : 'itens físicos'}`}
+          tomDetalhe={stats?.itensSemCusto > 0 ? 'alerta' : undefined}
           carregando={!carregado}
         />
         <Numero

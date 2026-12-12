@@ -9,6 +9,8 @@ import { useAuthStore } from '../store/auth.store';
 import { useResumoConta } from '../components/conta/useResumoConta';
 import GradeHorarios from '../components/agenda/GradeHorarios';
 import PainelHorario from '../components/agenda/PainelHorario';
+import ConcluirAtendimento from '../components/agenda/ConcluirAtendimento';
+import { valorAReceber } from '../components/agenda/agendaUtils';
 import ModalAgendamento from '../components/agenda/ModalAgendamento';
 import { useAcaoTopo } from '../hooks/useAcaoTopo';
 import {
@@ -200,9 +202,17 @@ export default function AgendaPage() {
 
   // Concluir = fecha o ciclo serviço→venda. Diferente de só mudar status:
   // marca COMPLETED E lança a venda do serviço no caixa (endpoint /concluir).
-  const handleConcluir = async (ag) => {
+  // Com valor a receber, pergunta antes como a cliente pagou (a venda nascia
+  // sem forma de pagamento). Pacote e preço zero concluem direto.
+  const [concluir, setConcluir] = useState({ ag: null, enviando: false });
+  const handleConcluir = (ag) => {
+    if (valorAReceber(ag) > 0) setConcluir({ ag, enviando: false });
+    else concluirDeFato(ag, null);
+  };
+  const concluirDeFato = async (ag, metodoPagamento) => {
+    if (metodoPagamento) setConcluir({ ag, enviando: true });
     try {
-      const r = await api.patch(`/agenda/${ag.id}/concluir`, {});
+      const r = await api.patch(`/agenda/${ag.id}/concluir`, metodoPagamento ? { metodoPagamento } : {});
       const v = r.data?.venda;
       const extras = [];
       if (r.data?.pacote) extras.push(`sessão ${r.data.pacote.sessoesUsadas} de ${r.data.pacote.sessoesTotal} do pacote`);
@@ -216,6 +226,8 @@ export default function AgendaPage() {
     } catch (e) {
       toast.error(e.response?.data?.erro || 'Erro ao concluir o atendimento');
       carregar();
+    } finally {
+      setConcluir({ ag: null, enviando: false });
     }
   };
 
@@ -253,7 +265,7 @@ export default function AgendaPage() {
     ? agendamentos.filter((a) => a.status === filtroStatus)
     : agendamentos;
   const stats = {
-    agendados: agendamentos.length,
+    agendados: agendamentos.filter((a) => a.status !== 'CANCELED').length,
     pendentes: agendamentos.filter((a) => a.status === 'PENDING').length,
     confirmados: agendamentos.filter((a) => a.status === 'CONFIRMED').length,
     concluidos: agendamentos.filter((a) => a.status === 'COMPLETED').length,
@@ -385,6 +397,12 @@ export default function AgendaPage() {
         </section>
       </ColunasPagina>
 
+      <ConcluirAtendimento
+        atendimento={concluir.ag}
+        enviando={concluir.enviando}
+        onFechar={() => setConcluir({ ag: null, enviando: false })}
+        onConfirmar={(forma) => concluirDeFato(concluir.ag, forma)}
+      />
       <ModalAgendamento
         isOpen={modal.open}
         onClose={fecharModal}

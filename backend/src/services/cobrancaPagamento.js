@@ -175,7 +175,8 @@ async function aplicarStatusCobranca(cobranca, novoStatus, pagoEm) {
   if (!ORIGENS_PERMITIDAS[novoStatus]) return atual();
 
   const data = { status: novoStatus };
-  if (novoStatus === 'PAGO') data.pagoEm = pagoEm ? new Date(pagoEm) : new Date();
+  // Asaas manda so o dia do pagamento: sem hora ele caia as 21h da vespera.
+  if (novoStatus === 'PAGO') data.pagoEm = require('../utils/dataSemHora').pagamentoDoProvedor(pagoEm);
 
   // Estorno de algo ja PAGO tenta primeiro so a partir de PAGO, pra saber
   // (pelo count, sem confiar no objeto em memoria) se precisa avisar.

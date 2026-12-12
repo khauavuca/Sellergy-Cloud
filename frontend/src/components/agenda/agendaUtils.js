@@ -86,3 +86,13 @@ export function linkWhatsApp(telefone) {
   if (dig.length < 10) return null;
   return `https://wa.me/${dig.length <= 11 ? `55${dig}` : dig}`;
 }
+
+/** Quanto entra no caixa ao concluir (pacote não cobra; sinal pago já entrou). */
+export function valorAReceber(ag) {
+  if (!ag) return 0;
+  if (Number.isFinite(ag.aReceber)) return Math.max(0, ag.aReceber);
+  if (ag.pacoteClienteId) return 0;
+  const preco = Number(ag.preco) > 0 ? Number(ag.preco) : 0;
+  const sinal = ag.sinalStatus === 'PAGO' ? Number(ag.sinalValor) || 0 : 0;
+  return Math.max(0, Math.round((preco - sinal) * 100) / 100);
+}

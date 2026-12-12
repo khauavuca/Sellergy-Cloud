@@ -9,6 +9,8 @@ import clsx from 'clsx';
 import { Loader2, RefreshCw, Copy, CheckCircle2, Delete, QrCode, Bell } from 'lucide-react';
 import api from '../services/api';
 import { iniciais } from '../components/agenda/agendaUtils';
+import ConcluirAtendimento from '../components/agenda/ConcluirAtendimento';
+import { valorAReceber } from '../components/agenda/agendaUtils';
 import { Pagina, FaixaNumeros, Numero, Painel, AbasPilula, Badge, Button, Input, useToast } from '../components/ui';
 import { formatarCpfCnpj, erroCpfCnpj, limparCpfCnpj } from '../utils/cpfCnpj';
 
@@ -311,10 +313,16 @@ export default function HojePage() {
   }, [carregar]);
 
   // Concluir = fecha o ciclo serviço→venda (mesmo endpoint da Agenda).
-  const concluir = async (h) => {
+  // Com valor a receber, pergunta antes como a cliente pagou.
+  const [aConcluir, setAConcluir] = useState(null);
+  const concluir = (h) => {
+    if (valorAReceber(h) > 0) setAConcluir(h);
+    else concluirDeFato(h, null);
+  };
+  const concluirDeFato = async (h, metodoPagamento) => {
     setConcluindo(h.id);
     try {
-      const r = await api.patch(`/agenda/${h.id}/concluir`, {});
+      const r = await api.patch(`/agenda/${h.id}/concluir`, metodoPagamento ? { metodoPagamento } : {});
       const v = r.data?.venda;
       const extras = [];
       if (r.data?.pacote) extras.push(`sessão ${r.data.pacote.sessoesUsadas} de ${r.data.pacote.sessoesTotal} do pacote`);
@@ -329,6 +337,7 @@ export default function HojePage() {
       toast.error(erroDe(e, 'Não foi possível concluir o atendimento.'));
     } finally {
       setConcluindo(null);
+      setAConcluir(null);
     }
   };
 
@@ -386,7 +395,7 @@ export default function HojePage() {
                   <span className={clsx('block text-[13px] [overflow-wrap:anywhere]', a.lida ? 'text-[var(--text-secondary)]' : 'font-semibold text-[var(--text-main)]')}>{a.titulo}</span>
                   <span className="block text-xs text-[var(--text-muted)] truncate">{a.mensagem}</span>
                 </span>
-                <span className="text-xs text-[var(--text-muted)] tabular-nums flex-shrink-0">{fmtHora(a.criadoEm)}</span>
+                <span className="text-xs text-[var(--text-muted)] tabular-nums flex-shrink-0">{new Date(a.criadoEm).toDateString() === new Date().toDateString() ? fmtHora(a.criadoEm) : new Date(a.criadoEm).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })}</span>
               </>
             );
             return (
@@ -538,6 +547,12 @@ export default function HojePage() {
           {agenda && <div className={clsx('min-w-0', soNaAba('hoje'))}>{blocoAvisos}</div>}
         </aside>
       </div>
+      <ConcluirAtendimento
+        atendimento={aConcluir}
+        enviando={Boolean(aConcluir) && concluindo === aConcluir.id}
+        onFechar={() => setAConcluir(null)}
+        onConfirmar={(forma) => concluirDeFato(aConcluir, forma)}
+      />
     </Pagina>
   );
 }

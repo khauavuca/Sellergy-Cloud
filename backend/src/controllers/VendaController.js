@@ -110,8 +110,8 @@ function lerDataEstrita(valor) {
   if (ano < 1900 || ano > 2100 || mes < 1 || mes > 12 || dia < 1) return null;
   const ultimoDia = new Date(Date.UTC(ano, mes, 0)).getUTCDate();
   if (dia > ultimoDia) return null;
-  const d = new Date(texto);
-  return Number.isNaN(d.getTime()) ? null : d;
+  // So o dia (sem hora) vira meio-dia no Brasil: meia-noite UTC mostrava a vespera.
+  return require('../utils/dataSemHora').dataDeCalendario(texto);
 }
 
 // Resolve a data de devolucao de 1 item: usa a data explicita (se veio), ou o
@@ -568,6 +568,15 @@ class VendaController {
           data: { status: 'CANCELADO', canceladoEm: agora },
         });
 
+        // 4d. Venda de atendimento cancelada aqui: o horario volta a "confirmado"
+        // (antes ficava "Concluído" pra sempre, sem poder concluir de novo).
+        if (venda.agendamentoId) {
+          await tx.agendamento.updateMany({
+            where: { id: venda.agendamentoId, clienteId, status: 'COMPLETED' },
+            data: { status: 'CONFIRMED' },
+          });
+        }
+
         return { venda, jaCancelada: false, pedidoCancelado: pedidos.count > 0 };
       });
 
@@ -577,6 +586,10 @@ class VendaController {
 
       // Comissao de produto de quem vendeu: estorna (ou desconta, se ja paga).
       await estornarComissaoVenda(prisma, resultado.venda.id).catch((err) => console.error('[VendaController/cancelar] comissao', err?.message));
+      // Venda de atendimento: sessao do pacote e comissao voltam na hora (antes, so em ate 5 min).
+      if (resultado.venda.agendamentoId) {
+        await require('../agenda/eventosAgenda').reconciliarEstornos({ clienteId, dias: 2 }).catch((err) => console.error('[VendaController/cancelar] atendimento', err?.message));
+      }
 
       return res.json({ ok: true, venda: resultado.venda, pedidoCancelado: resultado.pedidoCancelado });
     } catch (error) {
