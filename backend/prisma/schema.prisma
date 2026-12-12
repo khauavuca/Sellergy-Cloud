@@ -158,6 +158,9 @@ model Cliente {
   pacotePagamento        String   @default("ONLINE")
   // Sinal pago de horario cancelado: AUTOMATICA (devolve sozinho) | MANUAL (o dono decide).
   sinalDevolucao         String   @default("AUTOMATICA")
+  // Nota fiscal: so a conta de testes ve e usa o ambiente de homologacao
+  // (fiscal/homologacao.js). Loja de cliente ativa direto em producao.
+  homologacaoFiscal      Boolean  @default(false)
 
   @@map("clientes")
 }

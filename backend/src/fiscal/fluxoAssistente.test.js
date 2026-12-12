@@ -27,7 +27,7 @@ const CLIENTE = 'cli-fluxo-1';
 const db = { config: null, credenciais: [] };
 const pegar = (obj, select) => (obj && select ? Object.fromEntries(Object.keys(select).map((k) => [k, obj[k] ?? null])) : obj);
 
-prisma.cliente.findUnique = async () => ({ id: CLIENTE, segmento: 'HIBRIDO', nome: 'Studio Teste', cpfCnpj: null });
+prisma.cliente.findUnique = async () => ({ id: CLIENTE, segmento: 'HIBRIDO', nome: 'Studio Teste', cpfCnpj: null, homologacaoFiscal: true });
 prisma.configuracaoFiscal.findUnique = async ({ select } = {}) => pegar(db.config, select);
 prisma.configuracaoFiscal.upsert = async ({ create, update }) => {
   db.config = db.config ? { ...db.config, ...update } : { ...create };

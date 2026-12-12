@@ -109,6 +109,8 @@ export default function FiscalPage() {
   const [motivo, setMotivo] = useState('');
   const [enviandoCancel, setEnviandoCancel] = useState(false);
   const [sincronizando, setSincronizando] = useState(null);
+  // Só a conta de testes vê e escolhe o ambiente de homologação.
+  const [homologacaoLiberada, setHomologacaoLiberada] = useState(false);
   const [form, setForm] = useState({
     provedor: '', credencialId: '', ambiente: 'HOMOLOGACAO',
     cnpj: '', regime: '', inscricao: '', csc: '', serie: '', ativo: false,
@@ -129,9 +131,11 @@ export default function FiscalPage() {
         credenciaisService.listar().catch(() => []),
         fiscalService.listarDocumentos().catch(() => []),
       ]);
+      const liberada = await fiscalService.homologacaoLiberada().catch(() => false);
+      setHomologacaoLiberada(liberada);
       setCredenciais(creds || []);
       setDocumentos(docs || []);
-      setConfigAtiva(!!(cfg?.provedor && cfg?.ativo));
+      setConfigAtiva(!!(cfg?.provedor && cfg?.ativo && (liberada || cfg?.ambiente === 'PRODUCAO')));
       if (cfg) {
         setExtrasConfig({
           certificadoValidoAte: cfg.certificadoValidoAte || null,
@@ -198,7 +202,7 @@ export default function FiscalPage() {
     : [];
 
   const nomeProvedorAtual = NOME_PROVEDOR[form.provedor] || form.provedor;
-  const nomeAmbiente = form.ambiente === 'PRODUCAO' ? 'Produção' : 'Homologação';
+  const nomeAmbiente = form.ambiente === 'PRODUCAO' || !homologacaoLiberada ? 'Produção' : 'Homologação';
   const nomeMes = agora.toLocaleDateString('pt-BR', { month: 'long' });
 
   const stats = useMemo(() => {
@@ -250,8 +254,10 @@ export default function FiscalPage() {
     if (!form.provedor) return toast.error('Escolha um emissor.');
     setSalvando(true);
     try {
-      const salvo = await fiscalService.salvarConfig(form);
-      setConfigAtiva(!!(salvo?.provedor && salvo?.ativo));
+      // Loja de cliente não escolhe ambiente: o servidor grava sempre produção.
+      const { ambiente: _ambiente, ...semAmbiente } = form;
+      const salvo = await fiscalService.salvarConfig(homologacaoLiberada ? form : semAmbiente);
+      setConfigAtiva(!!(salvo?.provedor && salvo?.ativo && (homologacaoLiberada || salvo?.ambiente === 'PRODUCAO')));
       setEditandoConfig(false);
       toast.success('Configuração fiscal salva.');
     } catch (e) {
@@ -376,7 +382,7 @@ export default function FiscalPage() {
       <div className="flex flex-wrap items-center gap-2">
         <p className="m-0 flex-1 min-w-[240px] text-[13px] text-[var(--text-muted)]">
           NFS-e e NFC-e emitidas{nomeProvedorAtual ? ` pelo ${nomeProvedorAtual}` : ''}, com situação e arquivos.
-          A emissão real depende do certificado e do ambiente.
+          A emissão real depende do certificado e de a nota estar ativada.
         </p>
         <Link
           to="/app/fiscal/ativar"
@@ -490,15 +496,17 @@ export default function FiscalPage() {
                   ...credenciaisDoProvedor.map((c) => ({ value: c.id, label: c.nome })),
                 ]}
               />
-              <Select
-                label="Ambiente"
-                value={form.ambiente}
-                onChange={(e) => setForm({ ...form, ambiente: e.target.value })}
-                options={[
-                  { value: 'HOMOLOGACAO', label: 'Homologação (teste)' },
-                  { value: 'PRODUCAO', label: 'Produção' },
-                ]}
-              />
+              {homologacaoLiberada && (
+                <Select
+                  label="Ambiente"
+                  value={form.ambiente}
+                  onChange={(e) => setForm({ ...form, ambiente: e.target.value })}
+                  options={[
+                    { value: 'HOMOLOGACAO', label: 'Homologação (teste)' },
+                    { value: 'PRODUCAO', label: 'Produção' },
+                  ]}
+                />
+              )}
               <Input label="CNPJ" value={form.cnpj} onChange={(e) => setForm({ ...form, cnpj: e.target.value })} placeholder="00.000.000/0000-00" />
               <Input label="Regime tributário" value={form.regime} onChange={(e) => setForm({ ...form, regime: e.target.value })} placeholder="Simples / Presumido / Real" />
               <Input label="Inscrição estadual/municipal" value={form.inscricao} onChange={(e) => setForm({ ...form, inscricao: e.target.value })} />

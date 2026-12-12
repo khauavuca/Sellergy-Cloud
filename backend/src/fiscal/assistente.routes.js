@@ -24,6 +24,7 @@ const emissaoRealLigada = () => String(process.env.FISCAL_LIVE || '').toLowerCas
 const { credencialValida, emitirNotaDeTeste } = require('./emissao');
 const revenda = require('./revenda');
 const { codigoMunicipio } = require('../utils/ibge');
+const { homologacaoLiberada } = require('./homologacao');
 
 const roteador = express.Router();
 
@@ -60,7 +61,7 @@ function conferirCnpjCertificado(cnpjCertificado, cnpjEmpresa) {
 async function contexto(clienteId) {
   const [config, cliente, credenciais] = await Promise.all([
     prisma.configuracaoFiscal.findUnique({ where: { clienteId }, select: CAMPOS }),
-    prisma.cliente.findUnique({ where: { id: clienteId }, select: { segmento: true, nome: true, cpfCnpj: true } }),
+    prisma.cliente.findUnique({ where: { id: clienteId }, select: { segmento: true, nome: true, cpfCnpj: true, homologacaoFiscal: true } }),
     prisma.credencial.findMany({
       where: { clienteId, tipo: { in: Object.values(TIPO_CREDENCIAL_POR_PROVEDOR) } },
       select: { id: true, nome: true, tipo: true },
@@ -105,6 +106,8 @@ function respostaEstado({ config, cliente, credenciais, tipos, temCredencial, em
     emissorModo,
     ativo: Boolean(c?.ativo && c?.ambiente === 'PRODUCAO'),
     emissaoReal: emissaoRealLigada(),
+    // So a conta de testes ve a nota de teste (homologacao); as demais ativam direto.
+    homologacaoLiberada: Boolean(cliente?.homologacaoFiscal),
   };
 }
 
@@ -161,8 +164,9 @@ roteador.put('/empresa', async (req, res) => {
     };
     const salva = await prisma.configuracaoFiscal.upsert({
       where: { clienteId },
-      // Nasce em homologacao e inativa: so emite de verdade depois do "Ativar".
-      create: { clienteId, ...dados, ambiente: 'HOMOLOGACAO', ativo: false },
+      // Nasce inativa: so emite depois do "Ativar". Loja de cliente ja nasce em
+      // producao; so a conta de testes comeca em homologacao.
+      create: { clienteId, ...dados, ambiente: (await homologacaoLiberada(clienteId)) ? 'HOMOLOGACAO' : 'PRODUCAO', ativo: false },
       update: dados,
     });
     // Empresa ja cadastrada na conta da Sellergy: leva os dados novos pro emissor.
@@ -279,6 +283,9 @@ roteador.post('/teste', async (req, res) => {
     const clienteId = req.usuario.clienteId;
     const ctx = await contexto(clienteId);
     const estado = respostaEstado(ctx);
+    if (!estado.homologacaoLiberada) {
+      return res.status(403).json({ erro: 'O ambiente de teste não está disponível para esta conta. Use "Ativar nota fiscal".', codigo: 'SEM_HOMOLOGACAO' });
+    }
     if (!estado.pendencias.prontoParaTeste) {
       const p = estado.pendencias;
       const falta = [...p.empresa, ...p.certificado, ...p.configuracao, ...p.emissor];

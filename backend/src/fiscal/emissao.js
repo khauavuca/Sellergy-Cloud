@@ -25,6 +25,8 @@ function erro(status, mensagem) {
 async function emissorDoTenant(clienteId) {
   const config = await prisma.configuracaoFiscal.findUnique({ where: { clienteId } });
   if (!config || !config.ativo) throw erro(400, 'Fiscal nao configurado ou inativo para este tenant.');
+  const homologacao = require('./homologacao');
+  if (!homologacao.podeEmitirNoAmbiente(config, await homologacao.homologacaoLiberada(clienteId))) throw erro(400, homologacao.MENSAGEM);
   const credencial = await carregarCredencialDecifrada({ credencialId: config.credencialId, clienteId });
   const ambiente = config.ambiente === 'PRODUCAO' ? 'producao' : 'homologacao';
   const emissor = criarProvedor(config.provedor, { credencial, config, ambiente, modo: resolverModoFiscal(config) });

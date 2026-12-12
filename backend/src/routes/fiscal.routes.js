@@ -37,6 +37,8 @@ const {
   validarUf, resolverModoFiscal, conteudoCertificadoProibido, validarProntidaoProducao,
 } = require('../utils/validacaoFiscal');
 
+const { homologacaoLiberada, trocaProibida } = require('../fiscal/homologacao');
+
 const roteador = express.Router();
 roteador.use(middlewareAutenticacao);
 roteador.use(requerModuloLiberado('FISCAL'));
@@ -68,10 +70,20 @@ roteador.get('/config', async (req, res) => {
       where: { clienteId: req.usuario.clienteId },
       select: CAMPOS_CONFIG,
     });
-    res.json(config || null);
+    res.json(config ? { ...config, homologacaoLiberada: await homologacaoLiberada(req.usuario.clienteId) } : null);
   } catch (e) {
     console.error('[fiscal/config get]', e);
     res.status(500).json({ erro: 'Erro ao carregar configuracao fiscal.' });
+  }
+});
+
+// GET /fiscal/homologacao -> este negocio pode usar o ambiente de teste?
+roteador.get('/homologacao', async (req, res) => {
+  try {
+    res.json({ liberada: await homologacaoLiberada(req.usuario.clienteId) });
+  } catch (e) {
+    console.error('[fiscal/homologacao]', e);
+    res.status(500).json({ erro: 'Erro ao consultar o ambiente fiscal.' });
   }
 });
 
@@ -92,10 +104,17 @@ roteador.put('/config', async (req, res) => {
     const corpo = req.body || {};
     const atual = await prisma.configuracaoFiscal.findUnique({ where: { clienteId } });
     const provedor = corpo.provedor !== undefined ? corpo.provedor : atual?.provedor;
+    const liberada = await homologacaoLiberada(clienteId);
+    if (trocaProibida(corpo, atual, liberada)) {
+      return res.status(422).json({ erro: 'O ambiente de teste não está disponível para esta conta.' });
+    }
+    // Loja de cliente nao escolhe ambiente: a nota dela e sempre de producao.
+    if (!liberada) delete corpo.ambiente;
+    const ligando = !liberada && corpo.ativo === true && !(atual?.ativo && atual?.ambiente === 'PRODUCAO');
 
     // PRODUCAO so com o assistente concluido (mesmas pendencias do "Ativar").
     let prontoParaProducao = false;
-    if (corpo.ambiente !== undefined && String(corpo.ambiente).toUpperCase() === 'PRODUCAO') {
+    if (ligando || (corpo.ambiente !== undefined && String(corpo.ambiente).toUpperCase() === 'PRODUCAO')) {
       const futuro = { ...(atual || {}), ...corpo, provedor };
       const cliente = await prisma.cliente.findUnique({ where: { id: clienteId }, select: { segmento: true } });
       const temCredencial = Boolean(await credencialValida(clienteId, futuro));
@@ -109,6 +128,12 @@ roteador.put('/config', async (req, res) => {
 
     const r = montarAtualizacaoConfig(corpo, { atual, provedores: PROVEDORES, prontoParaProducao });
     if (r.erro) return res.status(r.status || 400).json({ erro: r.erro, ...(r.campos ? { campos: r.campos } : {}) });
+    if (!liberada) {
+      if (ligando && !prontoParaProducao) {
+        return res.status(422).json({ erro: 'Para emitir nota, conclua o assistente "Ativar nota fiscal" (empresa, certificado, configuração e emissor).' });
+      }
+      r.dados.ambiente = 'PRODUCAO';
+    }
 
     const credencialId = r.dados.credencialId !== undefined ? r.dados.credencialId : atual?.credencialId;
     if (credencialId && (r.dados.credencialId !== undefined || r.dados.provedor !== undefined)) {

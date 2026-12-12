@@ -15,8 +15,12 @@ import {
 } from '../components/ui';
 import { useResumoConta } from '../components/conta/useResumoConta';
 
-const PASSOS = ['Empresa', 'Certificado', 'Configuração', 'Teste'];
-const SUB_PASSOS = ['CNPJ e inscrições', 'arquivo .pfx A1', 'série e numeração', 'nota de R$ 1,00'];
+// O 4º passo é a nota de teste (homologação) só na conta de testes; nas
+// lojas de cliente não existe ambiente de teste e o passo é só "Ativar".
+const PASSOS_TESTE = ['Empresa', 'Certificado', 'Configuração', 'Teste'];
+const SUB_TESTE = ['CNPJ e inscrições', 'arquivo .pfx A1', 'série e numeração', 'nota de R$ 1,00'];
+const PASSOS_ATIVAR = ['Empresa', 'Certificado', 'Configuração', 'Ativar'];
+const SUB_ATIVAR = ['CNPJ e inscrições', 'arquivo .pfx A1', 'série e numeração', 'ligar a emissão'];
 const UFS = ['AC', 'AL', 'AP', 'AM', 'BA', 'CE', 'DF', 'ES', 'GO', 'MA', 'MT', 'MS', 'MG', 'PA', 'PB', 'PR', 'PE', 'PI', 'RJ', 'RN', 'RS', 'RO', 'RR', 'SC', 'SP', 'SE', 'TO'];
 const NOME_TIPO = { NFSE: 'NFS-e (serviços)', NFCE: 'NFC-e (produtos no balcão)' };
 
@@ -33,7 +37,7 @@ const fmtData = (d) => (d ? new Date(d).toLocaleDateString('pt-BR') : '');
 const erroDe = (e, padrao) => e?.response?.data?.erro || padrao;
 
 // Quatro cartões de passo no topo (número/OK, nome e o que cada um pede).
-function Passos({ atual, feitos, irPara }) {
+function Passos({ atual, feitos, irPara, nomes: PASSOS, subs: SUB_PASSOS }) {
   return (
     <ol className="flex flex-wrap gap-2.5" aria-label="Passos">
       {PASSOS.map((t, i) => {
@@ -281,6 +285,8 @@ export default function AssistenteFiscalPage() {
   if (!estado) return <div className="p-6"><Loader2 className="animate-spin text-[var(--text-muted)]" aria-label="Carregando" /></div>;
 
   const pend = estado.pendencias;
+  const comTeste = !!estado.homologacaoLiberada;
+  const PASSOS = comTeste ? PASSOS_TESTE : PASSOS_ATIVAR;
   const feitos = [!pend.empresa.length, !pend.certificado.length, !pend.configuracao.length, estado.ativo];
   const tirarErro = (k) => {
     if (!camposErro.includes(k)) return;
@@ -296,7 +302,7 @@ export default function AssistenteFiscalPage() {
   const err = (k) => (camposErro.includes(k) ? (mensagensErro[k] || 'Confira este campo.') : undefined);
   const tipos = estado.tipos || [];
   const qtdFeitos = feitos.filter(Boolean).length;
-  const faltaPorPasso = [pend.empresa, pend.certificado, pend.configuracao, [...pend.emissor, 'nota de teste e ativação']];
+  const faltaPorPasso = [pend.empresa, pend.certificado, pend.configuracao, [...pend.emissor, comTeste ? 'nota de teste e ativação' : 'ativação']];
   const emissorAtual = estado.emissores.find((em) => em.credencialId === (estado.config?.credencialId || empresa.credencialId));
   const cert = estado.certificado;
   const certVencendo = cert && cert.diasParaVencer !== null && cert.diasParaVencer <= 30;
@@ -370,7 +376,7 @@ export default function AssistenteFiscalPage() {
         </div>
       )}
 
-      <Passos atual={passo} feitos={feitos} irPara={setPasso} />
+      <Passos atual={passo} feitos={feitos} irPara={setPasso} nomes={PASSOS} subs={comTeste ? SUB_TESTE : SUB_ATIVAR} />
 
       <ColunasPagina lateral={lateral}>
         {passo === 1 && (
@@ -523,7 +529,28 @@ export default function AssistenteFiscalPage() {
           </Painel>
         )}
 
-        {passo === 4 && (
+        {passo === 4 && !comTeste && (
+          <Painel titulo="Ativar nota fiscal" acoes={<Badge variant="neutral">Passo 4 de 4</Badge>} semPadding>
+            <div className="p-4 flex flex-col gap-3">
+              <p className="text-[13px] text-[var(--text-secondary)]">
+                {estado.ativo
+                  ? 'A nota fiscal já está ativada. As notas saem com valor fiscal.'
+                  : 'Com os três passos anteriores prontos, é só ativar. A partir daí as notas saem de verdade, com valor fiscal.'}
+              </p>
+              <Falta itens={[...pend.empresa, ...pend.certificado, ...pend.configuracao, ...pend.emissor]} />
+              {pend.emissor.length > 0 && (
+                <p className="text-[13px] text-[var(--text-secondary)]">A emissão de notas ainda não foi liberada para a sua conta. Fale com a gente pelo chat e avisamos quando estiver pronta.</p>
+              )}
+            </div>
+            <Rodape voltar={() => setPasso(3)}>
+              {!estado.ativo && (
+                <Button loading={salvando} disabled={!pend.prontoParaTeste} onClick={ativar}>Ativar nota fiscal</Button>
+              )}
+            </Rodape>
+          </Painel>
+        )}
+
+        {passo === 4 && comTeste && (
           <Painel titulo="Nota de teste" acoes={<Badge variant="info">Homologação</Badge>} semPadding>
             <div className="p-4 flex flex-col gap-3">
               <p className="text-[13px] text-[var(--text-secondary)]">Mandamos uma nota de R$ 1,00 pro ambiente de teste. Não vale como nota de verdade.</p>
