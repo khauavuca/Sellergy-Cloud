@@ -106,7 +106,18 @@ export default function AgendaPage() {
 
   // O horário selecionado vem sempre da lista mais recente (após recarregar,
   // mostra o status atualizado; se saiu do período, a seleção some).
-  const selecionado = selId ? agendamentos.find((a) => a.id === selId) || null : null;
+  // Sinais pagos de horários cancelados, de qualquer data (não só do período na tela).
+  const [sinaisADevolver, setSinaisADevolver] = useState([]);
+  useEffect(() => {
+    let vivo = true;
+    api.get('/agenda/sinais-a-devolver')
+      .then((r) => { if (vivo) setSinaisADevolver(Array.isArray(r.data) ? r.data : []); })
+      .catch(() => {});
+    return () => { vivo = false; };
+  }, [versao]);
+  const selecionado = selId
+    ? agendamentos.find((a) => a.id === selId) || sinaisADevolver.find((a) => a.id === selId) || null
+    : null;
 
   const abrirNovo = (inicial = null) => setModal({ open: true, data: null, inicial });
   // ?novo=1&leadId=&nome=&telefone= (botao "Agendar" da conversa do WhatsApp
@@ -281,11 +292,10 @@ export default function AgendaPage() {
   // No celular a coluna lateral fica depois da lista inteira: o detalhe abre
   // em gaveta por cima da tela, sem rolar até ele.
   const telaLarga = useTelaLarga();
-  // Horários cancelados com sinal pago: atalho no topo, sem procurar na lista.
-  const sinaisADevolver = agendamentos.filter((a) => a.status === 'CANCELED' && a.sinalStatus === 'PAGO');
   const painelDoSelecionado = selecionado ? (
     <PainelHorario
       ag={selecionado}
+      emGaveta={!telaLarga}
       onFechar={() => setSelId(null)}
       onEditar={() => setModal({ open: true, data: selecionado, inicial: null })}
       onExcluir={() => handleExcluir(selecionado)}
@@ -408,8 +418,8 @@ export default function AgendaPage() {
         <Modal
           isOpen
           onClose={() => setSelId(null)}
-          title={`${new Date(selecionado.data).toLocaleDateString('pt-BR', { weekday: 'short', day: '2-digit', month: '2-digit' })} às ${fmtHora(selecionado.data)}`}
-          description={selecionado.servico || undefined}
+          title={selecionado.nomeCliente || 'Horário'}
+          description={`${new Date(selecionado.data).toLocaleDateString('pt-BR', { weekday: 'short', day: '2-digit', month: '2-digit' })} às ${fmtHora(selecionado.data)}${selecionado.servico ? ` · ${selecionado.servico}` : ''}`}
           size="md"
           fecharAoClicarFora
         >

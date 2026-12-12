@@ -14,7 +14,9 @@ import {
 
 const btnSec = 'inline-flex items-center justify-center gap-1.5 h-9 px-3 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-card)] text-[13px] font-semibold text-[var(--text-main)] hover:bg-[var(--bg-subtle)] disabled:opacity-40 disabled:cursor-not-allowed transition-colors';
 
-export default function PainelHorario({ ag, onFechar, onEditar, onExcluir, onStatus, onConcluir, onDevolverSinal }) {
+// emGaveta: aberto dentro do modal (celular). O modal já mostra o nome, a data
+// e o X de fechar; aqui fica só a situação e o telefone, sem repetir título.
+export default function PainelHorario({ ag, onFechar, onEditar, onExcluir, onStatus, onConcluir, onDevolverSinal, emGaveta = false }) {
   const [devolvendo, setDevolvendo] = useState(false);
   const [confirmarDevolucao, setConfirmarDevolucao] = useState(false);
   // Histórico do agendamento aberto; enquanto o carregado for de outro, mostra carregando.
@@ -59,9 +61,10 @@ export default function PainelHorario({ ag, onFechar, onEditar, onExcluir, onSta
       />
       <Painel
         id="horario-selecionado"
-        titulo="Horário selecionado"
+        titulo={emGaveta ? undefined : 'Horário selecionado'}
         semPadding
-        acoes={
+        className={emGaveta ? 'border-0 rounded-none' : undefined}
+        acoes={emGaveta ? undefined : (
           <>
             <Badge variant={status.variant}>{status.label}</Badge>
             <button
@@ -73,8 +76,20 @@ export default function PainelHorario({ ag, onFechar, onEditar, onExcluir, onSta
               <X size={16} aria-hidden="true" />
             </button>
           </>
-        }
+        )}
       >
+        {emGaveta ? (
+          <div className="flex items-center justify-between gap-3 px-4 pb-3 border-b border-[var(--border-subtle)]">
+            {ag.telefoneCliente ? (
+              <a href={`tel:${ag.telefoneCliente}`} className="inline-flex items-center gap-1.5 min-h-9 text-[13px] font-medium text-[var(--text-secondary)]">
+                <Phone size={14} aria-hidden="true" /> {ag.telefoneCliente}
+              </a>
+            ) : (
+              <span className="text-[13px] text-[var(--text-muted)]">Sem telefone</span>
+            )}
+            <Badge variant={status.variant}>{status.label}</Badge>
+          </div>
+        ) : (
         <div className="flex items-center gap-3 px-4 py-3.5 border-b border-[var(--border-subtle)]">
           <span
             className="w-11 h-11 rounded-full grid place-items-center font-bold text-sm flex-shrink-0"
@@ -94,6 +109,7 @@ export default function PainelHorario({ ag, onFechar, onEditar, onExcluir, onSta
             )}
           </div>
         </div>
+        )}
 
         {ag.sinalStatus === 'PAGO' && ag.status === 'CANCELED' && onDevolverSinal && (
           <div className="px-4 py-3.5 border-b border-[var(--border-subtle)] bg-[var(--warning-soft)] flex flex-col gap-2.5">

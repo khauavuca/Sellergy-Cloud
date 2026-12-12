@@ -417,6 +417,29 @@ roteador.get('/pre-agendamento', requerPermissao('AGENDA', 'visualizar'), async 
   }
 });
 
+// Horarios cancelados cujo sinal pago ainda esta com o estabelecimento, de
+// QUALQUER data: a faixa "sinal a devolver" da Agenda nao pode depender do
+// periodo aberto na tela (o dinheiro fica esquecido).
+roteador.get('/sinais-a-devolver', requerPermissao('AGENDA', 'visualizar'), async (req, res) => {
+  try {
+    const clienteId = exigeTenant(req, res);
+    if (!clienteId) return;
+    const lista = await prisma.agendamento.findMany({
+      where: { clienteId, status: 'CANCELED', sinalStatus: 'PAGO' },
+      include: {
+        lead: { select: { nome: true, telefone: true } },
+        especialista: { select: { id: true, nome: true } },
+      },
+      orderBy: { data: 'desc' },
+      take: 20,
+    });
+    res.json(lista);
+  } catch (erro) {
+    console.error('[agenda/sinais-a-devolver]', erro);
+    res.status(500).json({ erro: 'Erro ao carregar os sinais a devolver.' });
+  }
+});
+
 roteador.get('/', requerPermissao('AGENDA', 'visualizar'), async (req, res) => {
   try {
     const { month, year, date, inicio, fim, especialistaId, status } = req.query;
