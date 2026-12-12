@@ -14,15 +14,17 @@ Quando uma cliente paga o sinal e o horário é cancelado, o dinheiro continua c
 
 <Passo n="1">
 
-Abra a **Agenda** e mude para a visualização **Lista**. O horário cancelado que ainda tem sinal com você aparece com a etiqueta **Sinal a devolver**.
+Abra a **Agenda**. Quando há horário cancelado com sinal pago no período que está na tela, aparece no alto o aviso **Sinal a devolver**, com o nome da cliente e o valor. Toque nele.
 
-<!-- PRINT: lista da agenda com um horário cancelado e a etiqueta Sinal a devolver -->
+<!-- PRINT: agenda com o aviso Sinal a devolver no alto -->
+
+Se preferir procurar, mude para a visualização **Lista**: o horário aparece com a etiqueta **Sinal a devolver**.
 
 </Passo>
 
 <Passo n="2">
 
-Toque no nome da cliente. No alto do painel **Horário selecionado** aparece o aviso com o valor do sinal e o botão **Devolver sinal**.
+Abre o detalhe do horário (no celular, por cima da tela). Logo no início aparece o aviso com o valor do sinal e o botão **Devolver sinal**.
 
 <!-- PRINT: painel do horário com o aviso amarelo e o botão Devolver sinal -->
 

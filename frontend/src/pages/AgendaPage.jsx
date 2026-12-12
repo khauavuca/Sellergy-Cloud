@@ -13,6 +13,8 @@ import ConcluirAtendimento from '../components/agenda/ConcluirAtendimento';
 import { valorAReceber } from '../components/agenda/agendaUtils';
 import ModalAgendamento from '../components/agenda/ModalAgendamento';
 import { useAcaoTopo } from '../hooks/useAcaoTopo';
+import { useTelaLarga } from '../hooks/useTelaLarga';
+import Modal from '../components/Modal';
 import {
   STATUS_LABELS, coresPorStatus, fmtBRL, fmtHora, inicioDaSemana, intervaloDaVisao,
 } from '../components/agenda/agendaUtils';
@@ -275,28 +277,27 @@ export default function AgendaPage() {
   };
 
   const especialistasVisiveis = filtroEspecialista ? especialistas.filter((e) => e.id === filtroEspecialista) : especialistas;
-  const selecionar = (ag) => {
-    setSelId((atual) => (atual === ag.id ? null : ag.id));
-    // No celular o detalhe fica depois da lista: leva a tela até ele, senão o
-    // toque parece não ter feito nada.
-    if (typeof window !== 'undefined' && window.matchMedia('(max-width: 1279px)').matches) {
-      setTimeout(() => document.getElementById('horario-selecionado')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 80);
-    }
-  };
+  const selecionar = (ag) => setSelId((atual) => (atual === ag.id ? null : ag.id));
+  // No celular a coluna lateral fica depois da lista inteira: o detalhe abre
+  // em gaveta por cima da tela, sem rolar até ele.
+  const telaLarga = useTelaLarga();
+  // Horários cancelados com sinal pago: atalho no topo, sem procurar na lista.
+  const sinaisADevolver = agendamentos.filter((a) => a.status === 'CANCELED' && a.sinalStatus === 'PAGO');
+  const painelDoSelecionado = selecionado ? (
+    <PainelHorario
+      ag={selecionado}
+      onFechar={() => setSelId(null)}
+      onEditar={() => setModal({ open: true, data: selecionado, inicial: null })}
+      onExcluir={() => handleExcluir(selecionado)}
+      onStatus={(s) => handleMudarStatus(selecionado, s)}
+      onDevolverSinal={handleDevolverSinal}
+      onConcluir={() => handleConcluir(selecionado)}
+    />
+  ) : null;
 
   const lateral = (
     <>
-      {selecionado ? (
-        <PainelHorario
-          ag={selecionado}
-          onFechar={() => setSelId(null)}
-          onEditar={() => setModal({ open: true, data: selecionado, inicial: null })}
-          onExcluir={() => handleExcluir(selecionado)}
-          onStatus={(s) => handleMudarStatus(selecionado, s)}
-          onDevolverSinal={handleDevolverSinal}
-          onConcluir={() => handleConcluir(selecionado)}
-        />
-      ) : (
+      {selecionado && telaLarga ? painelDoSelecionado : (
         <ProximosHorarios agendamentos={agendamentosFiltrados} carregando={carregando} onSelecionar={selecionar} />
       )}
 
@@ -376,6 +377,45 @@ export default function AgendaPage() {
           )}
         </div>
       </div>
+
+      {sinaisADevolver.length > 0 && (
+        <div className="rounded-[10px] bg-[var(--warning-soft)] px-3.5 py-3 flex flex-col gap-2" role="status">
+          <p className="m-0 text-[13px] font-semibold text-[var(--warning-text)]">
+            {sinaisADevolver.length === 1 ? '1 sinal a devolver' : `${sinaisADevolver.length} sinais a devolver`}
+            <span className="font-normal"> · horário cancelado com sinal pago</span>
+          </p>
+          <ul className="m-0 p-0 list-none flex flex-col gap-1.5">
+            {sinaisADevolver.slice(0, 3).map((a) => (
+              <li key={a.id}>
+                <button
+                  type="button"
+                  onClick={() => setSelId(a.id)}
+                  className="w-full min-h-11 px-3 rounded-lg bg-[var(--bg-card)] border border-[var(--border-main)] flex items-center justify-between gap-3 text-left text-[13px]"
+                >
+                  <span className="min-w-0 truncate text-[var(--text-main)]">
+                    <strong>{a.nomeCliente}</strong>
+                    <span className="text-[var(--text-muted)]"> · {new Date(a.data).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })} {fmtHora(a.data)}</span>
+                  </span>
+                  <span className="flex-shrink-0 font-semibold tabular-nums text-[var(--text-main)]">{fmtBRL(a.sinalValor)} · Ver</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {selecionado && !telaLarga && (
+        <Modal
+          isOpen
+          onClose={() => setSelId(null)}
+          title={`${new Date(selecionado.data).toLocaleDateString('pt-BR', { weekday: 'short', day: '2-digit', month: '2-digit' })} às ${fmtHora(selecionado.data)}`}
+          description={selecionado.servico || undefined}
+          size="md"
+          fecharAoClicarFora
+        >
+          <div className="-mx-1">{painelDoSelecionado}</div>
+        </Modal>
+      )}
 
       <ColunasPagina lateral={lateral}>
         <section className="rounded-[10px] border border-[var(--border-main)] bg-[var(--bg-card)] min-w-0 overflow-hidden" aria-label={`Agenda: visão ${VISOES.find((v) => v.valor === view)?.rotulo}`} aria-busy={carregando}>
