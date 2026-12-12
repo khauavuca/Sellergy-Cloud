@@ -1,5 +1,6 @@
 import { useState, useMemo, useEffect } from 'react';
 import { Outlet, useLocation } from 'react-router-dom';
+import { iniciarRastreio, telaMudou } from '../utils/rastreioDeUso';
 import {
   LayoutDashboard, ShoppingBag, Kanban, Calendar, Package, Box,
   DollarSign, MessageCircle, Send, Bot, Settings, BarChart3, UserCog,
@@ -156,6 +157,15 @@ export default function ClientLayout() {
   const modulosLiberados = user?.modulosLiberados;
   const perfil = user?.perfil;
   const crmLiberado = moduloLiberado(modulosLiberados || {}, 'CRM');
+
+  // Uso e erros da loja (CRM > Saude das lojas). Admin do Sellergy nao conta.
+  useEffect(() => {
+    if (!perfil || perfil === 'ADMIN') return undefined;
+    return iniciarRastreio();
+  }, [perfil]);
+  useEffect(() => {
+    if (perfil && perfil !== 'ADMIN') telaMudou(location.pathname);
+  }, [perfil, location.pathname]);
 
   // WhatsApp conectado + nao lidas (item "WhatsApp" do menu). Rele ao navegar.
   const [whatsapp, setWhatsapp] = useState(null);

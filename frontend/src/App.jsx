@@ -67,6 +67,8 @@ const HojePage = lazy(() => import('./pages/HojePage'));
 const ConvitePage = lazy(() => import('./pages/ConvitePage'));
 const AdminSuportePage = lazy(() => import('./pages/AdminSuportePage'));
 const AdminSaudePage = lazy(() => import('./pages/AdminSaudePage'));
+const AdminRelatorioVendasPage = lazy(() => import('./pages/AdminRelatorioVendasPage'));
+const AdminSaudeLojasPage = lazy(() => import('./pages/AdminSaudeLojasPage'));
 const AdminComunicadosPage = lazy(() => import('./pages/AdminComunicadosPage'));
 const AdminUsoPage = lazy(() => import('./pages/AdminUsoPage'));
 const AdminEquipePage = lazy(() => import('./pages/AdminEquipePage'));
@@ -231,6 +233,9 @@ export default function App() {
             <Route path="/admin/assinaturas" element={<AdminAssinaturasPage />} />
             <Route path="/admin/suporte" element={<AdminSuportePage />} />
             <Route path="/admin/saude" element={<AdminSaudePage />} />
+            <Route path="/admin/relatorio-vendas" element={<AdminRelatorioVendasPage />} />
+            <Route path="/admin/saude-lojas" element={<AdminSaudeLojasPage />} />
+            <Route path="/admin/saude-lojas/:id" element={<AdminSaudeLojasPage />} />
             <Route path="/admin/comunicados" element={<AdminComunicadosPage />} />
             <Route path="/admin/uso" element={<AdminUsoPage />} />
             <Route path="/admin/equipe" element={<AdminEquipePage />} />

@@ -101,7 +101,7 @@ async function reciboDaFatura(clienteId, faturaId) {
   const fatura = await faturaDoCliente(clienteId, faturaId);
   if (fatura.status !== 'PAGA') throw new ErroPagamento('O recibo sai depois que a fatura é paga.', 409, 'FATURA_NAO_PAGA');
   if (fatura.reciboUrl) return { url: fatura.reciboUrl };
-  if (!fatura.cobrancaExternaId || !asaas.ativo()) {
+  if (!fatura.cobrancaExternaId || require('./mercadoPagoPlanos').daFatura(fatura) || !asaas.ativo()) {
     throw new ErroPagamento('Esta fatura foi baixada manualmente e não tem recibo do sistema de pagamento.', 404, 'RECIBO_INDISPONIVEL');
   }
   const pg = await asaas.obterCobranca(fatura.cobrancaExternaId);
@@ -160,8 +160,11 @@ async function faturaDoCliente(clienteId, faturaId) {
  */
 async function dadosDePagamento(clienteId, faturaId, { so = null } = {}) {
   const local = await faturaDoCliente(clienteId, faturaId);
+  // Planos por Pix do Mercado Pago (ligado no CRM, ou fatura que ja tem Pix de la).
+  const mp = require('./mercadoPagoPlanos');
+  if (mp.cuidaDa(local)) return mp.dadosDePagamento(local, { so, montar: montarPagamento });
   // Fatura do modo manual (sem cobranca no Asaas): so a situacao.
-  if (!local.cobrancaExternaId || !asaas.ativo()) return montarPagamento(local, null);
+  if (!local.cobrancaExternaId || mp.daFatura(local) || !asaas.ativo()) return montarPagamento(local, null);
 
   const pg = await asaas.obterCobranca(local.cobrancaExternaId);
   const fatura = await aplicarCobranca(clienteId, pg);

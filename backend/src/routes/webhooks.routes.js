@@ -30,6 +30,22 @@ roteador.post('/assinatura/asaas', async (req, res) => {
   }
 });
 
+// POST /webhooks/assinatura/mercado-pago?ref=<id da fatura> — plano pago por
+// Pix do Mercado Pago. O corpo nao e lido como verdade: o aviso so manda
+// conferir a fatura da referencia na API do Mercado Pago, com a chave da
+// plataforma (ver assinatura/mercadoPagoPlanos.js). Sempre 200 pra referencia
+// que nao existe, sem dizer se existe.
+roteador.post('/assinatura/mercado-pago', async (req, res) => {
+  try {
+    await require('../assinatura/mercadoPagoPlanos').processarAviso({ query: req.query });
+    res.json({ ok: true });
+  } catch (e) {
+    console.error('[webhook/assinatura/mercado-pago]', e?.statusMp || e?.status, e?.message);
+    // 500 faz o Mercado Pago reenviar depois.
+    res.status(500).json({ erro: 'falha ao processar' });
+  }
+});
+
 // POST /webhooks/frete/melhor-envio — avisos de rastreio das etiquetas
 // compradas pelo aplicativo do Sellergy. Autenticidade: X-ME-Signature (HMAC
 // do corpo CRU com o secret do aplicativo), conferida em tempo constante;

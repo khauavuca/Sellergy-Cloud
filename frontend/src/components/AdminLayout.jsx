@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Outlet, useLocation } from 'react-router-dom';
 import {
-  LayoutDashboard, Users, ShieldCheck, CreditCard, LifeBuoy, Activity, Megaphone, Gauge, Tags, ScrollText, Plug
+  LayoutDashboard, Users, ShieldCheck, CreditCard, LifeBuoy, Activity, Megaphone, Gauge, Tags, ScrollText, Plug, TrendingUp, HeartPulse
 } from 'lucide-react';
 import Sidebar from './Sidebar';
 import { useAuthStore } from '../store/auth.store';
@@ -15,6 +15,7 @@ const SECTIONS = [
     titulo: 'Geral',
     items: [
       { to: '/admin/dashboard', label: 'Visão geral', icon: LayoutDashboard, acao: 'painel.ver' },
+      { to: '/admin/relatorio-vendas', label: 'Relatório de vendas', icon: TrendingUp, acao: 'painel.ver' },
     ],
   },
   {
@@ -25,6 +26,7 @@ const SECTIONS = [
       { to: '/admin/assinaturas', label: 'Assinaturas', icon: CreditCard, acao: 'clientes.ver' },
       { to: '/admin/planos', label: 'Planos e preços', icon: Tags, acao: 'precos.editar' },
       { to: '/admin/uso', label: 'Uso e custos', icon: Gauge, acao: 'uso.ver' },
+      { to: '/admin/saude-lojas', label: 'Saúde das lojas', icon: HeartPulse, acao: 'saude.ver' },
     ],
   },
   {
@@ -51,6 +53,8 @@ const TITULOS = {
   '/admin/assinaturas': { titulo: 'Assinaturas', breadcrumb: 'Gestão · Clientes' },
   '/admin/planos': { titulo: 'Planos e preços', breadcrumb: 'Gestão · Clientes' },
   '/admin/uso': { titulo: 'Uso e custos', breadcrumb: 'Gestão · Clientes' },
+  '/admin/relatorio-vendas': { titulo: 'Relatório de vendas', breadcrumb: 'Painel' },
+  '/admin/saude-lojas': { titulo: 'Saúde das lojas', breadcrumb: 'Gestão · Clientes' },
   '/admin/suporte': { titulo: 'Suporte', breadcrumb: 'Operação' },
   '/admin/comunicados': { titulo: 'Comunicados', breadcrumb: 'Operação' },
   '/admin/saude': { titulo: 'Saúde do sistema', breadcrumb: 'Operação' },
@@ -129,5 +133,6 @@ export default function AdminLayout() {
 
 function resolveDinamico(path) {
   if (path.startsWith('/admin/clientes/')) return { titulo: 'Detalhes do cliente', breadcrumb: 'Clientes' };
+  if (path.startsWith('/admin/saude-lojas/')) return { titulo: 'Saúde da loja', breadcrumb: 'Gestão · Clientes · Saúde das lojas' };
   return { titulo: 'Sellergy Cloud', breadcrumb: 'Admin' };
 }

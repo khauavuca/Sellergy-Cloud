@@ -25,6 +25,22 @@ try {
   localStorage.removeItem('@sellergy:token');
 } catch { /* navegador com storage bloqueado: nada a fazer */ }
 
+// Envio que nao pode atrapalhar a tela (rastreio de uso): nao entra na conta
+// de gravacoes pendentes, nao dispara o tratamento de erro do axios e
+// sobrevive ao fechar da aba (keepalive). Falha em silencio.
+export function enviarEmSegundoPlano(caminho, corpo) {
+  if (!csrfEmMemoria) return;
+  try {
+    fetch(`${api.defaults.baseURL}${caminho}`, {
+      method: 'POST',
+      credentials: 'include',
+      keepalive: true,
+      headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfEmMemoria },
+      body: JSON.stringify(corpo),
+    }).catch(() => {});
+  } catch { /* sem rede: perde o lote, nada mais */ }
+}
+
 // Conta as gravacoes em andamento (POST/PUT/PATCH/DELETE). O Modal usa isso
 // pra segurar o segundo clique em Salvar ate a primeira terminar.
 let escritasPendentes = 0;

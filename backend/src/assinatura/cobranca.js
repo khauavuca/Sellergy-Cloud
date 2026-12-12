@@ -24,6 +24,7 @@ const prisma = require('../prisma');
 const { obterPlano, DESCONTO_ANUAL, DIAS_DE_TRIAL } = require('../planos/catalogo');
 const { proximoStatusPorFaturas, situacaoAssinatura, DIA_MS, DIAS_ATE_SUSPENDER, DIAS_TOLERANCIA_PRIMEIRA } = require('./situacao');
 const asaas = require('./asaasPlataforma');
+const mpPlanos = require('./mercadoPagoPlanos');
 const { avisar } = require('./avisos');
 
 const DIAS_ANTES_PARA_FATURAR = 3;
@@ -321,7 +322,10 @@ async function assinarPlano(clienteId, plano, { ciclo = 'MENSAL', formaPagamento
   // plano) fica no status em que esta.
   const statusAssinatura = statusAoAssinar(atual.statusAssinatura);
 
-  if (asaas.ativo()) {
+  // Planos por Pix do Mercado Pago ligado no CRM: fatura local (modo manual),
+  // paga com o Pix gerado em mercadoPagoPlanos.js. O Asaas fica de lado.
+  const porMercadoPago = mpPlanos.ligado();
+  if (asaas.ativo() && !porMercadoPago) {
     if (!documento) throw Object.assign(new Error('Informe o CPF ou CNPJ para emitir a cobrança.'), { status: 422, campos: ['cpfCnpj'] });
     let customerId = atual.asaasCustomerId;
     if (!customerId) {
@@ -368,14 +372,14 @@ async function assinarPlano(clienteId, plano, { ciclo = 'MENSAL', formaPagamento
   const cliente = await prisma.cliente.update({
     where: { id: clienteId },
     data: {
-      plano, cicloAssinatura: ciclo, formaPagamento, cpfCnpj: documento || undefined,
+      plano, cicloAssinatura: ciclo, formaPagamento: porMercadoPago ? 'PIX' : formaPagamento, cpfCnpj: documento || undefined,
       statusAssinatura, proximaCobrancaEm: vencimento, canceladoEm: null, motivoCancelamento: null, cancelamentoAgendadoPara: null,
       cupomPendente: bonus.cupomPendente, bonusPendenteMeses: bonus.bonusPendenteMeses,
     },
     select: { id: true, plano: true, mensalidade: true, cicloAssinatura: true, statusAssinatura: true },
   });
   const fatura = await gerarFatura(cliente, vencimento);
-  return { cliente, fatura, linkPagamento: null, modo: 'MANUAL', primeiraCobranca: { valor: fatura.valor, vencimento: fatura.vencimento }, cupomDescartado: bonus.descartado };
+  return { cliente, fatura, faturaId: porMercadoPago ? fatura.id : null, linkPagamento: null, modo: 'MANUAL', primeiraCobranca: { valor: fatura.valor, vencimento: fatura.vencimento }, cupomDescartado: bonus.descartado };
 }
 
 /** Status depois de assinar. PURA. */
@@ -551,7 +555,8 @@ async function conferirComAsaas(agora = new Date()) {
       .catch((e) => console.error('[assinatura/conferir] cancelar', c.id, e?.message));
   }
   const abertas = await prisma.faturaAssinatura.findMany({
-    where: { status: { in: ['ABERTA', 'VENCIDA'] }, cobrancaExternaId: { not: null } },
+    // As do Pix do Mercado Pago (prefixo "mp:") nao existem no Asaas: ficam de fora.
+    where: { status: { in: ['ABERTA', 'VENCIDA'] }, cobrancaExternaId: { not: null }, NOT: { cobrancaExternaId: { startsWith: mpPlanos.PREFIXO } } },
     select: { id: true, clienteId: true, status: true, valor: true, vencimento: true, cobrancaExternaId: true }, take: 200,
   });
   const { aplicarCobranca } = require('./pagamentoFatura');
@@ -845,6 +850,11 @@ async function processarAssinaturas(agora = new Date()) {
     return { assinaturas: 0, faturas: 0 };
   });
   resumo.conferidosNoAsaas = conferido.assinaturas + conferido.faturas;
+  // 3c3. Pix do Mercado Pago pago que nem a tela nem o aviso pegaram.
+  resumo.pagasNoMercadoPago = await mpPlanos.conferirAbertas().catch((e) => {
+    console.error('[assinatura/mercado-pago]', e?.message);
+    return 0;
+  });
   // 3d. Cancelamento agendado cujo periodo pago acabou.
   resumo.cancelamentosEncerrados = await encerrarCancelamentosAgendados(agora);
   // 3e. Nota fiscal das faturas pagas (quando ligada no CRM).

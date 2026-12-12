@@ -18,6 +18,7 @@ require('dotenv').config({ path: path.resolve(__dirname, '../../.env') });
 require('./seguranca/validarAmbiente').garantirAmbienteSeguro();
 // Chave do Asaas da plataforma salva pelo CRM: carrega e recarrega a cada minuto.
 require('./assinatura/configAsaas').iniciar();
+require('./assinatura/mercadoPagoPlanos').iniciar();
 
 const { Worker, DelayedError } = require('bullmq');
 const { criarConexaoRedis, NOME_FILA_CAMPANHA, NOME_FILA_CAMPANHA_BAILEYS, NOME_FILA_BAILEYS_COMANDO, NOME_FILA_AVISO_PLATAFORMA, NOME_FILA_WHATSAPP_TENANT } = require('./filas');
@@ -191,6 +192,8 @@ const pararAssinaturas = agendarDiarioComTrava({
       const r = await require('./assinatura/cobranca').processarAssinaturas();
       console.log('[assinaturas]', JSON.stringify(r));
       await gerenciadorConexaoBaileys.limparEnquetesAntigas().catch(() => {});
+      // Uso e erros das lojas: guarda 180 dias.
+      await require('./telemetria/uso').limparAntigos().catch(() => {});
     } catch (e) {
       console.error('[assinaturas] rotina falhou:', e?.message);
     }

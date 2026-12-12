@@ -64,6 +64,8 @@ export default function ModalPlanos({ isOpen, onClose, assinatura, onAssinado })
   const [forma, setForma] = useState(
     FORMAS.includes(assinatura?.formaPagamento) ? assinatura.formaPagamento : 'PIX',
   );
+  // Planos cobrados por Pix do Mercado Pago: não há outra forma pra escolher.
+  const soPix = assinatura?.cobrancaPix === true;
   const [cpfCnpj, setCpfCnpj] = useState('');
   const [erroCpf, setErroCpf] = useState('');
   const [pedirDocumento, setPedirDocumento] = useState(false);
@@ -136,7 +138,7 @@ export default function ModalPlanos({ isOpen, onClose, assinatura, onAssinado })
     }
     setEnviando(codigo);
     try {
-      const corpo = { plano: codigo, ciclo: anual ? 'ANUAL' : 'MENSAL', formaPagamento: forma, aceiteTermos: true };
+      const corpo = { plano: codigo, ciclo: anual ? 'ANUAL' : 'MENSAL', formaPagamento: soPix ? 'PIX' : forma, aceiteTermos: true };
       if (precisaDocumento && digitosDoc) corpo.cpfCnpj = digitosDoc;
       if (cupom) corpo.cupom = cupom.codigo;
       const r = await api.post('/conta/assinar', corpo);
@@ -191,7 +193,7 @@ export default function ModalPlanos({ isOpen, onClose, assinatura, onAssinado })
 
           {resultado.faturaId ? (
             <div className="rounded-xl border border-[var(--border-main)] p-4">
-              <PagarFatura faturaId={resultado.faturaId} formaInicial={forma} onPago={onAssinado} />
+              <PagarFatura faturaId={resultado.faturaId} formaInicial={soPix ? 'PIX' : forma} onPago={onAssinado} />
             </div>
           ) : resultado.linkPagamento ? (
             <div className="rounded-xl bg-[var(--bg-subtle)] p-4 space-y-3">
@@ -241,12 +243,16 @@ export default function ModalPlanos({ isOpen, onClose, assinatura, onAssinado })
           </div>
           <div>
             <p className="text-xs font-semibold tracking-wide text-[var(--text-secondary)] mb-1.5">Como prefere pagar</p>
-            <Alternador
-              rotulo="Forma de pagamento"
-              valor={forma}
-              onChange={setForma}
-              opcoes={FORMAS.map((f) => ({ valor: f, rotulo: f === 'UNDEFINED' ? 'Escolher na hora' : FORMA_PAGAMENTO[f] }))}
-            />
+            {soPix ? (
+              <p className="m-0 min-h-11 flex items-center text-sm font-medium text-[var(--text-main)]">Pix, gerado aqui a cada fatura</p>
+            ) : (
+              <Alternador
+                rotulo="Forma de pagamento"
+                valor={forma}
+                onChange={setForma}
+                opcoes={FORMAS.map((f) => ({ valor: f, rotulo: f === 'UNDEFINED' ? 'Escolher na hora' : FORMA_PAGAMENTO[f] }))}
+              />
+            )}
           </div>
         </div>
 
@@ -358,6 +364,7 @@ export default function ModalPlanos({ isOpen, onClose, assinatura, onAssinado })
         <p className="text-sm text-[var(--text-muted)]">
           Se assinar no teste, a primeira cobrança só vence no fim do teste.
           {assinatura?.cobrancaAutomatica && ' O pagamento por cartão, Pix ou boleto é feito na página segura do Asaas.'}
+          {soPix && ' O pagamento é por Pix, com o código gerado aqui mesmo.'}
         </p>
       </div>
     </Modal>

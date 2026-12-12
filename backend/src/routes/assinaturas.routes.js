@@ -63,7 +63,8 @@ roteador.get('/resumo', requerPapelAdmin('painel.ver'), async (req, res) => {
     const [porStatus, pagantes, canceladosMes, cadastrosMes, recebidoMes, vencido] = await Promise.all([
       prisma.cliente.groupBy({ by: ['statusAssinatura'], _count: { _all: true } }),
       prisma.cliente.findMany({
-        where: { statusAssinatura: { in: ['ATIVA', 'ATRASADA'] } },
+        // Conta de cortesia (loja de testes e de apresentação) não é receita.
+        where: { statusAssinatura: { in: ['ATIVA', 'ATRASADA'] }, cortesia: false },
         select: { plano: true, mensalidade: true, cicloAssinatura: true },
       }),
       prisma.cliente.count({ where: { canceladoEm: { gte: inicioMes } } }),
@@ -89,7 +90,9 @@ roteador.get('/resumo', requerPapelAdmin('painel.ver'), async (req, res) => {
       recebidoNoMes: recebidoMes._sum.valor || 0,
       vencidoTotal: vencido._sum.valor || 0,
       faturasVencidas: vencido._count._all,
-      cobrancaAutomatica: asaasPlataforma.ativo(),
+      cobrancaAutomatica: asaasPlataforma.ativo() && !require('../assinatura/mercadoPagoPlanos').ligado(),
+      // Planos cobrados por Pix do Mercado Pago (ligado no CRM).
+      cobrancaPix: require('../assinatura/mercadoPagoPlanos').ligado(),
       // 'producao' | 'sandbox' | null: o CRM avisa quando a cobranca e so de teste.
       cobrancaAmbiente: require('../assinatura/configAsaas').ambienteAtual(),
     });

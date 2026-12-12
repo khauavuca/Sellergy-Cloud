@@ -466,8 +466,9 @@ export default function AdminAssinaturasPage() {
         </div>
         <div className="flex items-center gap-2 flex-wrap">
           {resumo && (
-            <Badge variant={resumo.cobrancaAmbiente === 'producao' ? 'success' : 'warning'}>
-              {resumo.cobrancaAmbiente === 'producao' ? 'Cobrança automática ligada (Asaas)'
+            <Badge variant={resumo.cobrancaPix || resumo.cobrancaAmbiente === 'producao' ? 'success' : 'warning'}>
+              {resumo.cobrancaPix ? 'Planos por Pix (Mercado Pago)'
+                : resumo.cobrancaAmbiente === 'producao' ? 'Cobrança automática ligada (Asaas)'
                 : resumo.cobrancaAutomatica ? 'Asaas em modo de teste' : 'Cobrança manual: dê baixa nas faturas'}
             </Badge>
           )}
@@ -477,7 +478,7 @@ export default function AdminAssinaturasPage() {
         </div>
       </div>
 
-      {resumo && resumo.cobrancaAmbiente !== 'producao' && (
+      {resumo && !resumo.cobrancaPix && resumo.cobrancaAmbiente !== 'producao' && (
         <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 rounded-xl bg-[var(--warning-soft)] text-sm text-[var(--warning-text)]">
           <p className="m-0 flex items-start gap-2.5">
             <AlertTriangle size={16} className="flex-shrink-0 mt-0.5" aria-hidden="true" />

@@ -157,7 +157,9 @@ roteador.get('/resumo', async (req, res) => {
         // Cupom de meses gratis esperando o 1o pagamento (so anual).
         bonusPendente: cliente.bonusPendenteMeses > 0 ? { cupom: cliente.cupomPendente, meses: cliente.bonusPendenteMeses } : null,
         temDocumento: Boolean(cliente.cpfCnpj),
-        cobrancaAutomatica: asaasPlataforma.ativo(),
+        cobrancaAutomatica: asaasPlataforma.ativo() && !require('../assinatura/mercadoPagoPlanos').ligado(),
+        // Planos cobrados por Pix do Mercado Pago: a fatura e paga aqui dentro.
+        cobrancaPix: require('../assinatura/mercadoPagoPlanos').ligado(),
         assinaturaAutomaticaAtiva: Boolean(cliente.asaasAssinaturaId),
       },
       plano,

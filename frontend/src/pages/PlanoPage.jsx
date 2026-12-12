@@ -195,7 +195,8 @@ export default function PlanoPage() {
     : null;
   const mesAtual = new Date().toLocaleDateString('pt-BR', { month: 'long' });
   const faturaDestaque = (emAtraso || contaTravada) ? pend.pagarPrimeiro : null;
-  const pagavel = (f) => f?.linkPagamento && (f.status === 'ABERTA' || f.status === 'VENCIDA');
+  // Com os planos por Pix (Mercado Pago), a fatura é paga aqui dentro mesmo sem link.
+  const pagavel = (f) => (f?.linkPagamento || a?.cobrancaPix) && (f?.status === 'ABERTA' || f?.status === 'VENCIDA');
   const [pagando, setPagando] = useState(null);
   const [buscandoRecibo, setBuscandoRecibo] = useState(null);
 
@@ -288,13 +289,15 @@ export default function PlanoPage() {
         acoes={podeTrocar ? <Button variant="secondary" size="sm" onClick={() => setModalPlanos(true)}>Trocar</Button> : null}
         semPadding
       >
-        <LinhaInfo rotulo="Como você paga" valor={FORMA_PAGAMENTO[a.formaPagamento] || '—'} />
+        <LinhaInfo rotulo="Como você paga" valor={a.cobrancaPix ? 'Pix' : (FORMA_PAGAMENTO[a.formaPagamento] || '—')} />
         {a.cobrancaAutomatica && (
           <LinhaInfo rotulo="CPF ou CNPJ de quem paga" valor={a.temDocumento ? 'Cadastrado' : 'Falta informar'} />
         )}
         <div className="flex gap-2 px-4 py-2.5 text-xs text-[var(--text-muted)]">
           <Lock size={14} className="flex-shrink-0 mt-px" aria-hidden="true" />
-          <span>O pagamento é feito na página segura do Asaas. O Sellergy não vê nem guarda o número do cartão.</span>
+          <span>{a.cobrancaPix
+            ? 'O pagamento é por Pix, gerado aqui mesmo a cada fatura.'
+            : 'O pagamento é feito na página segura do Asaas. O Sellergy não vê nem guarda o número do cartão.'}</span>
         </div>
       </Painel>
 

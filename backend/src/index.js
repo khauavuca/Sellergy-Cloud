@@ -211,6 +211,7 @@ app.use('/admin/clientes', rotasAdminCredenciais);
 // acima porque nao pertence a nenhum cliente.
 // Cobranca dos planos (Asaas da plataforma): antes da rota geral de /admin/plataforma.
 app.use('/admin/plataforma/asaas', require('./routes/adminAsaasPlataforma.routes'));
+app.use('/admin/plataforma/mercado-pago-planos', require('./routes/adminMercadoPagoPlanos.routes'));
 app.use('/admin/plataforma', rotasAdminCredencialIA);
 app.use('/financeiro', rotasFinanceiro);
 app.use('/contas-pagar', rotasContasPagar);
@@ -250,6 +251,9 @@ app.use('/admin/suporte', require('./routes/adminSuporte.routes'));
 app.use('/admin/saude', require('./routes/adminSaude.routes'));
 app.use('/admin/comunicados', require('./routes/adminComunicados.routes'));
 app.use('/admin/uso', require('./routes/adminUso.routes'));
+app.use('/admin/relatorios', require('./routes/adminRelatorios.routes'));
+// Uso e erros de cada loja, enviados pelo navegador do cliente.
+app.use('/telemetria', require('./routes/telemetria.routes'));
 app.use('/admin/equipe', require('./routes/adminEquipe.routes'));
 app.use('/admin/planos', require('./routes/adminPlanos.routes'));
 app.use('/admin/assinaturas', require('./routes/assinaturas.routes'));
@@ -346,6 +350,8 @@ servidor.listen(PORTA, async () => {
   console.log(`Servidor rodando na porta ${PORTA}`);
   // Chave do Asaas da plataforma salva pelo CRM (vale mais que a do ambiente).
   await require('./assinatura/configAsaas').iniciar();
+  // Chave do Mercado Pago da plataforma (planos por Pix), tambem do CRM.
+  await require('./assinatura/mercadoPagoPlanos').iniciar();
   // Garante que o bucket de midias existe (privado — acesso via URL assinada).
   try {
     const { garantirBucket } = require('./storage/minio');

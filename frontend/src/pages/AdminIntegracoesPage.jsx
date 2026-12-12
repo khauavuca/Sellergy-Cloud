@@ -7,6 +7,7 @@ import { Sparkles, FileText, KeyRound, Lock, Truck } from 'lucide-react';
 import api from '../services/api';
 import FormIAPlataforma from '../components/admin/FormIAPlataforma';
 import CobrancaAsaas from '../components/admin/CobrancaAsaas';
+import CobrancaMercadoPago from '../components/admin/CobrancaMercadoPago';
 import NotaFiscalPlataforma from '../components/admin/NotaFiscalPlataforma';
 import {
   Pagina, FaixaNumeros, Numero, ColunasPagina, Painel, Badge, Button, Input, SearchBar, useToast,
@@ -163,6 +164,7 @@ export default function AdminIntegracoesPage() {
       </FaixaNumeros>
 
       <CobrancaAsaas />
+      <CobrancaMercadoPago />
       <NotaFiscalPlataforma />
 
       <ColunasPagina
