@@ -2,6 +2,18 @@
 
 Entrar em https://sellergycloud.com/login
 
+## Qual loja é qual
+
+| Loja | Para que serve | Para quem mostrar |
+|---|---|---|
+| Fashion | Loja de testes da Sellergy. É a única com homologação fiscal (nota de teste). Não é de apresentação. | Uso interno |
+| Clínica Bem Viver | Modelo de clínica: agenda por profissional, consultas, exames e venda de produtos | Clínicas e consultórios |
+| TecFix Assistência Técnica | Modelo de serviços em geral: serviço agendado mais venda de peças e acessórios | Assistências, oficinas, prestadores de serviço |
+| Boutique Aurora | Modelo de loja de produtos: estoque, vendas, loja online e aluguel de vestidos | Lojas e comércio |
+| Espaço Vitalle Estética | Modelo de estética e salão: agenda, comissão por profissional e pacotes de serviço | Salões, estética e beleza |
+
+As quatro lojas de apresentação e a Fashion ficam liberadas por tempo indeterminado, sem cobrança de plano. Loja de cliente comum paga o plano e emite nota só em produção.
+
 ## 1. Clínica Bem Viver (modelo de clínica)
 
 Clínica de saúde: consultas, fisioterapia, odontologia, nutrição, psicologia e exames, mais 6 produtos de farmácia e bem-estar. Todos os módulos liberados. 4 profissionais, 160 clientes, 1.058 horários e 1.085 vendas em 5 meses.
