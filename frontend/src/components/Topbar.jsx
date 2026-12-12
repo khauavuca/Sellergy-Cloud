@@ -125,7 +125,7 @@ export default function Topbar({ titulo, breadcrumb, actions, onMenuClick, onTog
 
   return (
     <header className="sticky top-0 z-30 min-h-16 bg-[var(--bg-card)] border-b border-[var(--border-main)]">
-      <div className="min-h-16 px-4 sm:px-6 py-2.5 flex items-center gap-3">
+      <div className="min-h-16 px-4 sm:px-6 py-2.5 flex flex-wrap sm:flex-nowrap items-center gap-x-3 gap-y-2">
         {(onMenuClick || onToggleMenu) && (
           <button
             type="button"
@@ -136,7 +136,7 @@ export default function Topbar({ titulo, breadcrumb, actions, onMenuClick, onTog
             <Menu size={18} />
           </button>
         )}
-        <div className="min-w-0 mr-2 flex-shrink">
+        <div className="min-w-0 flex-1 sm:flex-initial sm:mr-2">
           {breadcrumb && (
             <div className="text-xs text-[var(--text-muted)] font-medium truncate">{breadcrumb}</div>
           )}
@@ -149,8 +149,14 @@ export default function Topbar({ titulo, breadcrumb, actions, onMenuClick, onTog
 
         {atalhos.length > 0 && <BuscaTelas atalhos={atalhos} />}
 
-        <div className="ml-auto flex items-center gap-2 flex-shrink-0">
-          {actions}
+        {actions && (
+          // No celular o botao da tela desce pra uma linha so dele, inteira.
+          <div className="order-last basis-full flex flex-wrap items-center gap-2 sm:flex-nowrap sm:order-none sm:basis-auto sm:ml-auto sm:flex-shrink-0">
+            {actions}
+          </div>
+        )}
+
+        <div className={`ml-auto ${actions ? 'sm:ml-0' : ''} flex items-center gap-1 sm:gap-2 flex-shrink-0`}>
           {ajuda && (
             <a
               href={ajuda}

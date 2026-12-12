@@ -31,7 +31,7 @@ export function FaixaNumeros({ children, min = 180, className }) {
   return (
     <div
       // No celular vira uma fileira que rola pro lado (nao empurra a lista pra baixo).
-      className={clsx('grid gap-3 max-sm:flex max-sm:overflow-x-auto max-sm:snap-x max-sm:-mx-4 max-sm:px-4 max-sm:pb-1', className)}
+      className={clsx('grid gap-3 max-sm:flex max-sm:overflow-x-auto max-sm:snap-x max-sm:scroll-px-4 max-sm:-mx-4 max-sm:px-4 max-sm:pb-1', className)}
       // No celular cabem 2 por linha (45%); no computador, pelo menos `min`px cada.
       style={{ gridTemplateColumns: `repeat(auto-fit, minmax(min(${min}px, 45%), 1fr))` }}
     >
