@@ -8,6 +8,7 @@
 // Ref: docs/erp-arquitetura-e-operacao.md §4. Models: Cobranca / ConfiguracaoPagamento.
 
 const express = require('express');
+const { lerDinheiro } = require('../utils/numero');
 const prisma = require('../prisma');
 const middlewareAutenticacao = require('../middlewares/auth.middleware');
 const {
@@ -204,10 +205,10 @@ roteador.post('/cobrancas', async (req, res) => {
     const clienteId = req.usuario.clienteId;
     const { origem, refId, valor, metodo, descricao, vencimento, pagador, leadId } = req.body || {};
 
-    const valorNum = Number(valor);
-    if (!Number.isFinite(valorNum) || valorNum <= 0) {
-      return res.status(400).json({ erro: 'Valor invalido.' });
-    }
+    // Centavos arredondados e teto: o provedor recusa fracao de centavo.
+    const lido = lerDinheiro(valor, { min: 0.01, max: 1_000_000 });
+    if (!lido.ok) return res.status(400).json({ erro: lido.erro });
+    const valorNum = lido.valor;
     const met = String(metodo || 'PIX').toUpperCase();
     if (!METODOS.includes(met)) {
       return res.status(400).json({ erro: `Metodo invalido. Use: ${METODOS.join(', ')}.` });

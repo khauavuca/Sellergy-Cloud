@@ -247,6 +247,14 @@ class ContaPagarController {
         const aindaAtiva = await tx.contaPagar.findFirst({ where: { id: conta.id, clienteId, ativa: true }, select: { id: true } });
         if (!aindaAtiva) throw Object.assign(new Error('Esta conta está desativada. Reative antes de pagar.'), { status: 409, codigo: 'CONTA_INATIVA' });
 
+        // Reenvio do mesmo pagamento (clique duplo, rede que repete): o lock acima
+        // enfileira as duas chamadas; a segunda acha o lancamento da primeira e para.
+        const repetido = await tx.lancamentoFinanceiro.findFirst({
+          where: { clienteId, contaPagarId: conta.id, valor, criadoEm: { gte: new Date(Date.now() - 60_000) } },
+          select: { id: true },
+        });
+        if (repetido) throw Object.assign(new Error('Este pagamento acabou de ser registrado. Confira o histórico antes de pagar de novo.'), { status: 409, codigo: 'PAGAMENTO_REPETIDO' });
+
         const descricao = `${conta.nome}${motivo ? ` — ${motivo}` : ''}`;
 
         // 1. Lancamento financeiro DESPESA PAGO vinculado a conta

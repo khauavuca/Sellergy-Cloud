@@ -12,6 +12,7 @@
 // Ref: docs/erp-arquitetura-e-operacao.md §5. Models: DocumentoFiscal / ConfiguracaoFiscal.
 
 const express = require('express');
+const { lerDinheiro } = require('../utils/numero');
 const prisma = require('../prisma');
 const middlewareAutenticacao = require('../middlewares/auth.middleware');
 const {
@@ -220,10 +221,9 @@ roteador.post('/documentos', async (req, res) => {
         return res.status(400).json({ erro: 'O total da nota ficou zero — confira preco/custo dos itens.' });
       }
     } else {
-      valorNum = Number(valor);
-      if (!Number.isFinite(valorNum) || valorNum <= 0) {
-        return res.status(400).json({ erro: 'Valor invalido.' });
-      }
+      const lido = lerDinheiro(valor, { min: 0.01, max: 1_000_000 });
+      if (!lido.ok) return res.status(400).json({ erro: lido.erro });
+      valorNum = lido.valor;
     }
 
     // Destinatario (validado quando informado).
