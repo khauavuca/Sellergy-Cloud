@@ -40,7 +40,7 @@ Sim. O cancelamento estorna a quantidade pro estoque e cancela o lançamento fin
 
 <Pergunta titulo="Quando o estoque baixa num pedido da loja online?">
 
-Só quando o pedido é pago. Pedido novo ou aguardando pagamento não mexe no estoque.
+Só quando o pedido é pago. Pedido novo ou aguardando pagamento não baixa o estoque, mas reserva as peças: a loja online mostra só o que sobra, para dois clientes não comprarem a última peça. Se o pedido for cancelado ou vencer em 24 horas sem pagamento, a reserva some e as peças voltam a ficar à venda.
 
 </Pergunta>
 

@@ -226,7 +226,12 @@ async function enviarWhats(msg) {
 }
 
 /** Cria a cobranca Pix da parcela `numero` e manda pelo WhatsApp. */
-async function cobrarParcela({ pacote, nomeModelo, lead, numero, vencimento = null, cpfCnpj = null }) {
+async function cobrarParcela(args) {
+  // Dois cliques ao mesmo tempo na mesma parcela: um Pix e uma mensagem so.
+  return require('../utils/chaveRepeticao').umaPorVez(`parcela-pacote:${args.pacote.id}:${args.numero}`, () => cobrarParcelaSemTrava(args));
+}
+
+async function cobrarParcelaSemTrava({ pacote, nomeModelo, lead, numero, vencimento = null, cpfCnpj = null }) {
   const { criarCobranca } = require('../services/pagamentoService');
   const valor = valorParcela(pacote.valor, pacote.parcelas, numero);
   const venc = vencimento || new Date(Date.now() + 3 * DIA_MS);

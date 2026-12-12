@@ -267,8 +267,11 @@ roteador.get('/produtos', requerPermissao('VENDAS', 'criar'), async (req, res) =
       orderBy: [{ produto: { nome: 'asc' } }, { preco: 'asc' }],
       take: 50,
     });
+    // O que da pra vender agora: saldo menos o que pedidos em aberto reservaram.
+    const { reservasDoNegocio, disponivel } = require('../pedidos/reservas');
+    const reservas = await reservasDoNegocio(prisma, req.usuario.clienteId);
     res.json(variacoes.map((v) => ({
-      variacaoId: v.id, nome: nomeDaVariacao(v), preco: v.preco, estoque: v.estoqueAtual, imagemUrl: v.produto.imagemUrl || null,
+      variacaoId: v.id, nome: nomeDaVariacao(v), preco: v.preco, estoque: disponivel(v.estoqueAtual, reservas.get(v.id)), imagemUrl: v.produto.imagemUrl || null,
     })));
   } catch (e) {
     responderErro(res, e, 'produtos');

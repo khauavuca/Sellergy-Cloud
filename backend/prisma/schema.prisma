@@ -1431,12 +1431,18 @@ model Cobranca {
   // (nao apagado — fica pra auditoria) por aplicarEfeitoConfirmacao ao criar
   // a Venda de verdade.
   itensPendentes     Json?
+  // Chave de repeticao (Idempotency-Key) do POST que criou a cobranca: clique
+  // duplo, reenvio automatico ou nova tentativa depois de um timeout, com a
+  // mesma chave, devolvem ESTA cobranca em vez de criar outra no provedor.
+  // Volta a null se o provedor recusou (a mesma tentativa pode tentar de novo).
+  chaveRepeticao     String?
   criadoEm           DateTime          @default(now())
   atualizadoEm       DateTime          @updatedAt
 
   cliente Cliente @relation(fields: [clienteId], references: [id], onDelete: Cascade)
 
   @@unique([provedor, provedorCobrancaId])
+  @@unique([clienteId, chaveRepeticao])
   @@index([clienteId, status])
   @@index([clienteId, origem, refId])
   @@index([clienteId, leadId])

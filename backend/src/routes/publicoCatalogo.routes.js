@@ -22,6 +22,7 @@ const prisma = require('../prisma');
 const { temRecurso } = require('../planos/recursos');
 const { situacaoAssinatura } = require('../assinatura/situacao');
 const { criarPedido, aposPedidoDaLoja, gerarPixDoPedido } = require('../pedidos/pedidoService');
+const { reservasDoNegocio, disponivel } = require('../pedidos/reservas');
 const { ErroPedido, nomeDaVariacao } = require('../pedidos/regras');
 const { aparenciaPublica } = require('../conta/aparencia');
 const { consultarPresente } = require('../services/campanhaPresente');
@@ -300,9 +301,13 @@ roteador.get('/:slug', limitadorLeitura, async (req, res) => {
       orderBy: { nome: 'asc' },
     });
 
+    // Peca presa em pedido que ainda espera pagamento nao esta a venda: a
+    // vitrine mostra o saldo menos a reserva (pedidos/reservas.js).
+    const reservas = await reservasDoNegocio(prisma, cliente.id);
     const vitrine = [];
     for (const p of produtos) {
       const variacoes = p.variacoes
+        .map((v) => ({ ...v, estoqueAtual: disponivel(v.estoqueAtual, reservas.get(v.id)) }))
         .filter((v) => typeof v.preco === 'number' && v.preco > 0)
         .filter((v) => !config.ocultarSemEstoque || v.estoqueAtual > 0)
         .map((v) => ({

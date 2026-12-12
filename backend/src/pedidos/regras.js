@@ -89,7 +89,9 @@ function nomeDaVariacao(v) {
  * Recalcula o pedido com os dados do BANCO.
  * @param {Array<{variacaoId:string, quantidade:number}>} itens  ja normalizados
  * @param {Map<string, Object>} variacoes  id -> variacao do banco com `produto`
- *   ({ id, nome, preco, estoqueAtual, produto: { id, nome, tipo, visibilidade } })
+ *   ({ id, nome, preco, estoqueAtual, estoqueReservado?, produto: { id, nome, tipo, visibilidade } })
+ *   `estoqueReservado` = pecas presas em pedidos que ainda esperam pagamento
+ *   (pedidos/reservas.js); o que vale pra vender e o saldo menos a reserva.
  * @param {{entrega:'RETIRADA'|'ENTREGA', aceitaRetirada:boolean, aceitaEntrega:boolean,
  *   freteEntrega?:number|null, pedidoMinimo?:number|null, freteManual?:number|null,
  *   conferirEstoque?:boolean, conferirMinimo?:boolean}} regras
@@ -114,8 +116,9 @@ function recalcularPedido(itens, variacoes, regras) {
     if (!(preco > 0)) {
       throw new ErroPedido('Um dos produtos está sem preço. Fale com a loja.', { codigo: 'PRODUTO_INDISPONIVEL', campos: ['itens'] });
     }
-    if (regras.conferirEstoque !== false && (v.estoqueAtual ?? 0) < it.quantidade) {
-      semEstoque.push({ variacaoId: v.id, nome: nomeDaVariacao(v), disponivel: Math.max(0, v.estoqueAtual ?? 0) });
+    const livre = Math.max(0, (v.estoqueAtual ?? 0) - (Number(v.estoqueReservado) || 0));
+    if (regras.conferirEstoque !== false && livre < it.quantidade) {
+      semEstoque.push({ variacaoId: v.id, nome: nomeDaVariacao(v), disponivel: livre });
     }
     linhas.push({
       variacaoId: v.id,

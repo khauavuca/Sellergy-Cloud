@@ -127,12 +127,8 @@ function limparVinculos(l) {
   return saida;
 }
 
-function lerChaveRepeticao(req) {
-  const bruto = req.get?.('Idempotency-Key') || req.body?.chaveRepeticao;
-  if (typeof bruto !== 'string') return null;
-  const t = bruto.trim();
-  return /^[A-Za-z0-9_-]{8,100}$/.test(t) ? t : null;
-}
+// Regra unica da chave de repeticao (tambem usada nas cobrancas).
+const { lerChaveRepeticao } = require('../utils/chaveRepeticao');
 
 class FinanceiroController {
 

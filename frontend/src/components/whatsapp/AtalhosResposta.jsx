@@ -1,10 +1,11 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import clsx from 'clsx';
 import { Clock, Link2, QrCode, ShoppingBag } from 'lucide-react';
 import { Button, Input, Select, useToast } from '../ui';
 import Modal from '../Modal';
 import api from '../../services/api';
 import { erroDaApi, moeda } from './util';
+import { novaChave, comChave } from '../../utils/chaveRepeticao';
 
 // Atalhos que escrevem a resposta pronta no campo (a pessoa ainda confere e
 // envia). Só aparecem os que têm backend pronto pro negócio
@@ -43,6 +44,11 @@ export default function AtalhosResposta({ atalhos, conversa, onInserir, desabili
   const [dias, setDias] = useState([]);
   const [valor, setValor] = useState('');
   const [ocupado, setOcupado] = useState(false);
+  // Chave da tentativa do Pix: repetir o envio do mesmo valor devolve o mesmo
+  // Pix. Muda quando o valor muda e depois de dar certo.
+  const chavePix = useRef(novaChave());
+  const gerandoPix = useRef(false);
+  useEffect(() => { chavePix.current = novaChave(); }, [valor]);
 
   // Faixa de dias (livre / poucos / lotado / fechado) do serviço e profissional escolhidos.
   useEffect(() => {
@@ -82,13 +88,16 @@ export default function AtalhosResposta({ atalhos, conversa, onInserir, desabili
       toast.error('Informe o valor do Pix.');
       return;
     }
+    if (gerandoPix.current) return; // segundo toque antes de a tela travar o botao
+    gerandoPix.current = true;
     setOcupado(true);
     try {
       const r = await api.post('/pagamentos/cobrancas', {
         origem: 'AVULSA', metodo: 'PIX', valor: numero,
         descricao: `Pix pelo WhatsApp${conversa?.nome ? ` · ${conversa.nome}` : ''}`,
         leadId: conversa?.leadId || undefined,
-      });
+      }, comChave(chavePix.current));
+      chavePix.current = novaChave();
       const copiaECola = r.data?.qrCode;
       if (!copiaECola) {
         toast.error('O Pix foi criado, mas o provedor não devolveu o código. Veja em Pagamentos.');
@@ -100,6 +109,7 @@ export default function AtalhosResposta({ atalhos, conversa, onInserir, desabili
     } catch (e) {
       toast.error(erroDaApi(e, 'Não foi possível gerar o Pix.'));
     } finally {
+      gerandoPix.current = false;
       setOcupado(false);
     }
   };

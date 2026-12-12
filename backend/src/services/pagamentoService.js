@@ -93,9 +93,17 @@ async function provedorDoTenant(clienteId) {
  * CPF/CNPJ de quem paga (ver services/pagadorCobranca.js).
  * `leadId` (opcional): cliente final; completa o pagador com nome/telefone/CPF
  * do lead e, se o CPF veio digitado e o lead nao tinha, grava no lead.
+ * `chaveRepeticao` (opcional): chave da tentativa do navegador. Repetir a
+ * chamada com a mesma chave devolve a cobranca ja criada (com `repetida:
+ * true`) e NAO fala com o provedor de novo.
  */
-async function criarCobranca({ clienteId, origem = 'AVULSA', refId = null, valor, metodo = 'PIX', descricao, vencimento, pagador, leadId = null, itensPendentes, soCartao = false }) {
+async function criarCobranca({ clienteId, origem = 'AVULSA', refId = null, valor, metodo = 'PIX', descricao, vencimento, pagador, leadId = null, itensPendentes, soCartao = false, chaveRepeticao = null }) {
   const { config, psp } = await provedorDoTenant(clienteId);
+
+  if (chaveRepeticao) {
+    const anterior = await cobrancaDaChave({ clienteId, chaveRepeticao, valor, metodo });
+    if (anterior) return anterior;
+  }
 
   // CPF/CNPJ resolvido ANTES de criar a Cobranca: faltando (Asaas), a tela ou
   // o bot pedem o dado sem deixar uma cobranca CANCELADO de lixo pra tras.
@@ -108,13 +116,25 @@ async function criarCobranca({ clienteId, origem = 'AVULSA', refId = null, valor
       .catch((e) => console.error('[pagamento] falha ao gravar CPF no lead', e?.message));
   }
 
-  const cobranca = await prisma.cobranca.create({
-    data: {
-      clienteId, origem, refId, leadId: lead?.id || null, valor, metodo, status: 'PENDENTE', provedor: config.provedor,
-      vencimento: vencimento ? new Date(vencimento) : null,
-      itensPendentes: itensPendentes || undefined,
-    },
-  });
+  let cobranca;
+  try {
+    cobranca = await prisma.cobranca.create({
+      data: {
+        clienteId, origem, refId, leadId: lead?.id || null, valor, metodo, status: 'PENDENTE', provedor: config.provedor,
+        vencimento: vencimento ? new Date(vencimento) : null,
+        itensPendentes: itensPendentes || undefined,
+        ...(chaveRepeticao ? { chaveRepeticao } : {}),
+      },
+    });
+  } catch (e) {
+    // Duas chamadas com a mesma chave ao mesmo tempo: o indice unico deixa
+    // so uma gravar. A outra espera a primeira terminar e devolve a dela.
+    if (e?.code === 'P2002' && chaveRepeticao) {
+      const anterior = await cobrancaDaChave({ clienteId, chaveRepeticao, valor, metodo });
+      if (anterior) return anterior;
+    }
+    throw e;
+  }
 
   let dto;
   try {
@@ -123,7 +143,8 @@ async function criarCobranca({ clienteId, origem = 'AVULSA', refId = null, valor
     };
     dto = metodo === 'PIX' ? await psp.criarCobrancaPix(params) : await psp.criarLink(params);
   } catch (errPsp) {
-    await prisma.cobranca.update({ where: { id: cobranca.id }, data: { status: 'CANCELADO' } });
+    // Solta a chave: o provedor recusou, entao a mesma tentativa pode tentar de novo.
+    await prisma.cobranca.update({ where: { id: cobranca.id }, data: { status: 'CANCELADO', chaveRepeticao: null } });
     throw errPsp;
   }
 
@@ -141,6 +162,50 @@ async function criarCobranca({ clienteId, origem = 'AVULSA', refId = null, valor
 
   // qrCodeBase64 (imagem do QR) nao e persistido — so devolvido neste retorno.
   return { ...atualizada, qrCodeBase64: dto.qrCodeBase64 || null };
+}
+
+// Quanto a segunda chamada espera a primeira falar com o provedor, e a partir
+// de quando uma cobranca sem resposta e tratada como abandonada (o processo
+// caiu no meio): ai a chave e solta e a tentativa segue.
+const ESPERA_REPETICAO_MS = 12000;
+const PASSO_REPETICAO_MS = 300;
+const ABANDONADA_MS = 2 * 60 * 1000;
+
+/**
+ * Cobranca ja criada com esta chave de repeticao, pronta pra devolver.
+ * - nao existe -> null (quem chamou cria);
+ * - existe e ja voltou do provedor -> ela, com `repetida: true`;
+ * - existe mas a primeira chamada ainda esta no provedor -> espera um pouco;
+ *   se nao terminar, 409 EM_ANDAMENTO (nunca cria a segunda);
+ * - mesma chave com outro valor ou metodo -> 409 (chave reaproveitada por engano).
+ */
+async function cobrancaDaChave({ clienteId, chaveRepeticao, valor, metodo, esperaMs = ESPERA_REPETICAO_MS, passoMs = PASSO_REPETICAO_MS }) {
+  const inicio = Date.now();
+  for (;;) {
+    const c = await prisma.cobranca.findFirst({ where: { clienteId, chaveRepeticao } });
+    if (!c) return null;
+    if (Math.round(Number(c.valor) * 100) !== Math.round(Number(valor) * 100) || c.metodo !== metodo) {
+      throw Object.assign(new Error('Essa tentativa já gerou uma cobrança diferente. Atualize a tela e tente de novo.'), { status: 409, codigo: 'CHAVE_REPETIDA' });
+    }
+    const voltouDoProvedor = Boolean(c.provedorCobrancaId) || c.status !== 'PENDENTE';
+    if (voltouDoProvedor) {
+      // A imagem do QR nao fica guardada: refaz a partir do copia e cola.
+      const qrCodeBase64 = c.qrCode ? await require('qrcode').toDataURL(c.qrCode, { margin: 1, width: 280 }).catch(() => null) : null;
+      return { ...c, qrCodeBase64, repetida: true };
+    }
+    if (Date.now() - new Date(c.criadoEm).getTime() > ABANDONADA_MS) {
+      const solta = await prisma.cobranca.updateMany({
+        where: { id: c.id, clienteId, status: 'PENDENTE', provedorCobrancaId: null },
+        data: { status: 'CANCELADO', chaveRepeticao: null },
+      });
+      if (solta.count === 1) return null;
+      continue;
+    }
+    if (Date.now() - inicio >= esperaMs) {
+      throw Object.assign(new Error('Essa cobrança já está sendo gerada. Aguarde alguns segundos.'), { status: 409, codigo: 'EM_ANDAMENTO' });
+    }
+    await new Promise((ok) => { setTimeout(ok, passoMs); });
+  }
 }
 
 /**
@@ -179,6 +244,7 @@ module.exports = {
   provedorAtivo,
   leadPorTelefone,
   criarCobranca,
+  cobrancaDaChave,
   modoPagamento,
   normalizarAmbiente,
   ambienteDaCredencial,

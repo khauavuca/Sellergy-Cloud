@@ -13,6 +13,7 @@ const middlewareAutenticacao = require('../middlewares/auth.middleware');
 const { requerTenant, requerPapelPrivilegiado, requerModuloLiberado } = require('../middlewares/permissoes.middleware');
 const { helpers: caixa } = require('../controllers/CaixaController');
 const { criarCobranca } = require('../services/pagamentoService');
+const { lerChaveRepeticao } = require('../utils/chaveRepeticao');
 const { exigeCpfCnpj } = require('../services/pagadorCobranca');
 const { intervaloDoDia, valorDosCentavos, ROTULO_STATUS_AGENDA, arred } = require('../hoje/regras');
 const { valorAposSinal } = require('../agenda/sinal');
@@ -118,9 +119,11 @@ roteador.post('/cobrar', requerModuloLiberado('PAGAMENTOS'), async (req, res) =>
     const cobranca = await criarCobranca({
       clienteId: req.usuario.clienteId, origem: 'AVULSA', refId: 'COBRANCA_RAPIDA', valor, metodo: 'PIX', descricao,
       pagador: cpfCnpj ? { cpfCnpj } : undefined,
+      // Mesma tentativa repetida (clique duplo, rede reenviou) devolve o mesmo Pix.
+      chaveRepeticao: lerChaveRepeticao(req),
     });
     const resposta = Object.fromEntries(Object.keys(CAMPOS_PIX).map((k) => [k, cobranca[k] ?? null]));
-    return res.status(201).json({ ...resposta, qrCodeBase64: cobranca.qrCodeBase64 || null });
+    return res.status(cobranca.repetida ? 200 : 201).json({ ...resposta, qrCodeBase64: cobranca.qrCodeBase64 || null });
   } catch (e) {
     if (e.status === 400 && /nao configurado|inativo/i.test(e.message)) {
       return res.status(400).json({ erro: 'Configure o recebimento por Pix antes de cobrar.', codigo: 'PAGAMENTO_NAO_CONFIGURADO' });
@@ -128,6 +131,7 @@ roteador.post('/cobrar', requerModuloLiberado('PAGAMENTOS'), async (req, res) =>
     if (e.codigo === 'PAGADOR_SEM_CPF' || e.codigo === 'CPF_CNPJ_INVALIDO') {
       return res.status(422).json({ erro: e.message, codigo: e.codigo, campos: e.campos });
     }
+    if (e.codigo === 'EM_ANDAMENTO' || e.codigo === 'CHAVE_REPETIDA') return res.status(409).json({ erro: e.message, codigo: e.codigo });
     if (e.status) return res.status(e.status >= 500 ? 502 : e.status).json({ erro: 'O provedor de pagamento não respondeu. Tente de novo.' });
     console.error('[hoje/cobrar]', e);
     return res.status(500).json({ erro: 'Não foi possível gerar o Pix.' });

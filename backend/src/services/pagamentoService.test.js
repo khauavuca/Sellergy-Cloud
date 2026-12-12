@@ -21,6 +21,8 @@ const prismaFalso = {
     create: async ({ data }) => { const c = { id: `cob-${estado.cobrancas.length + 1}`, ...data }; estado.cobrancas.push(c); return c; },
     update: async ({ where, data }) => { const c = estado.cobrancas.find((x) => x.id === where.id); Object.assign(c, data); return { ...c }; },
   },
+  // Reserva de estoque dos pedidos em aberto da loja (nenhum aqui).
+  pedido: { findMany: async () => [] },
   variacaoProduto: {
     findFirst: async () => ({ id: 'v1', nome: 'P', estoqueAtual: 10, preco: 50, produto: { nome: 'Camiseta', tipo: 'FISICO' } }),
   },

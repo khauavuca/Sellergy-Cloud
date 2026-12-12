@@ -1,5 +1,6 @@
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { lerValor } from '../utils/lerValor';
+import { novaChave } from '../utils/chaveRepeticao';
 import {
   DollarSign, AlertCircle, Plus, MoreHorizontal,
   Edit2, Trash2, CheckCircle2, XCircle, Tag, ArrowDownToLine, ArrowUpFromLine,
@@ -50,12 +51,6 @@ function useEnvio() {
   return [enviando, enviar];
 }
 
-function novaChave() {
-  try {
-    if (globalThis.crypto?.randomUUID) return globalThis.crypto.randomUUID();
-  } catch { /* sem crypto */ }
-  return `k${Date.now()}${Math.random().toString(36).slice(2, 12)}`;
-}
 const STATUS_LABELS = {
   PENDENTE: { label: 'Pendente', variant: 'warning' },
   PAGO: { label: 'Pago', variant: 'success' },

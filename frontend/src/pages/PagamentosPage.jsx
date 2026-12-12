@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { CreditCard, Plus, RefreshCw, QrCode, Link as LinkIcon, Copy, ExternalLink, ChevronRight } from 'lucide-react';
 import {
@@ -10,6 +10,7 @@ import { useAcaoTopo } from '../hooks/useAcaoTopo';
 import { copiarTexto } from '../components/pedidos/util';
 import pagamentosService from '../services/pagamentosService';
 import { formatarCpfCnpj, erroCpfCnpj, limparCpfCnpj } from '../utils/cpfCnpj';
+import { novaChave } from '../utils/chaveRepeticao';
 
 // Provedores suportados + o tipo de credencial que cada um exige (espelha
 // backend/src/adapters/pagamento/index.js).
@@ -720,8 +721,14 @@ function NovaCobrancaModal({ aberto, onClose, onCriada, exigeCpf = false }) {
   const [form, setForm] = useState(FORM_VAZIO);
   const [erroCpf, setErroCpf] = useState(null);
   const [enviando, setEnviando] = useState(false);
+  // Chave da tentativa: repetir o envio dos mesmos dados devolve a mesma
+  // cobranca. Qualquer mudanca no formulario vira uma tentativa nova.
+  const chave = useRef(novaChave());
+  const travado = useRef(false);
+  useEffect(() => { chave.current = novaChave(); }, [form]);
 
   const limpar = () => {
+    chave.current = novaChave();
     setForm(FORM_VAZIO);
     setErroCpf(null);
   };
@@ -741,6 +748,8 @@ function NovaCobrancaModal({ aberto, onClose, onCriada, exigeCpf = false }) {
     setErroCpf(erroDoc);
     if (erroDoc) return toast.error(erroDoc);
     const cpfCnpj = limparCpfCnpj(form.cpfCnpj);
+    if (travado.current) return undefined; // segundo toque antes de a tela travar o botao
+    travado.current = true;
     setEnviando(true);
     try {
       const nova = await pagamentosService.criarCobranca({
@@ -750,7 +759,7 @@ function NovaCobrancaModal({ aberto, onClose, onCriada, exigeCpf = false }) {
         origem: form.origem,
         refId: form.refId || undefined,
         pagador: cpfCnpj ? { cpfCnpj } : undefined,
-      });
+      }, chave.current);
       limpar();
       // A página fecha este modal e abre o detalhe com o Pix ou o link.
       onCriada(nova);
@@ -759,6 +768,7 @@ function NovaCobrancaModal({ aberto, onClose, onCriada, exigeCpf = false }) {
       if (erro.response?.data?.campos?.includes('cpfCnpj')) setErroCpf(erro.response.data.erro);
       toast.error(erro.response?.data?.erro || 'Falha ao criar cobrança.');
     } finally {
+      travado.current = false;
       setEnviando(false);
     }
     return undefined;

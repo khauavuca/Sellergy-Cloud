@@ -6,10 +6,15 @@
 //        └──────────── marcar como pago (dinheiro na retirada) ──┘
 //   NOVO/AGUARDANDO ──cancelar ou 24 h sem pagar──> CANCELADO
 //
-// Estoque so baixa quando vira PAGO (venda registrada pelo vendaService, com
-// caixa automatico) — cancelar nao devolve nada porque nada saiu. Como o
-// dinheiro ja entrou, a baixa nao trava por falta de estoque (exigirEstoque
-// false): o negocio e avisado. Cancelar a VENDA de um pedido pago leva o
+// Estoque: o pedido em aberto (NOVO ou AGUARDANDO_PAGAMENTO) RESERVA as pecas
+// dele (pedidos/reservas.js): vitrine, checkout e bot so oferecem o que sobra,
+// entao dois clientes nao compram a ultima peca. A reserva e a soma dos
+// pedidos em aberto, nao uma coluna: cancelar ou vencer devolve a peca sem
+// mexer em contador. A baixa de verdade (estoqueAtual) so acontece quando vira
+// PAGO (venda registrada pelo vendaService, com caixa automatico), na mesma
+// transacao em que o pedido deixa de reservar. Como o dinheiro ja entrou, a
+// baixa nao trava por falta de estoque (exigirEstoque false): o negocio e
+// avisado. Cancelar a VENDA de um pedido pago leva o
 // pedido para CANCELADO (VendaController.cancelarVenda). O frete entra no
 // valor da venda.
 // Numero sequencial por tenant: criado dentro de uma transacao com lock
@@ -31,6 +36,8 @@ const { criarVenda } = require('../services/vendaService');
 const { criarCobranca } = require('../services/pagamentoService');
 const { enviarMensagemTenant } = require('../services/mensagemTenant');
 const { criarNotificacaoTenant } = require('../utils/notificacoes');
+const { reservasDoNegocio } = require('./reservas');
+const { umaPorVez } = require('../utils/chaveRepeticao');
 const {
   STATUS, podeIr, origensPara, normalizarItens, recalcularPedido, validarContato,
   ErroPedido, textos, linkPedido, brl, HORAS_PARA_EXPIRAR, motivoDoErro,
@@ -100,7 +107,9 @@ async function leadDoContato(tx, clienteId, { nome, telefone, cpf }, origem) {
 
 /**
  * Cria o pedido. Preco, frete e total recalculados aqui (o corpo so traz
- * variacaoId + quantidade). Estoque conferido; nada e baixado.
+ * variacaoId + quantidade). Estoque conferido ja descontando o que outros
+ * pedidos em aberto reservaram; nada e baixado, mas o pedido criado passa a
+ * reservar as pecas dele ate ser pago, cancelado ou vencer.
  * @param {{clienteId:string, origem:'CATALOGO'|'WHATSAPP', entrada:Object, config:Object, exigeCpf?:boolean, freteManual?:number|null}} p
  */
 async function criarPedido({ clienteId, origem, entrada, config, exigeCpf = false, freteManual = null }) {
@@ -144,8 +153,13 @@ async function criarPedido({ clienteId, origem, entrada, config, exigeCpf = fals
     try {
       return await prisma.$transaction(async (tx) => {
         await lockPedidos(tx, clienteId);
+        // Reservas ANTES do saldo, nessa ordem: se um pagamento confirmar no
+        // meio (o pedido sai da reserva e o saldo cai na mesma transacao), a
+        // conta erra pra menos e recusa; na ordem inversa venderia a peca de novo.
+        const reservas = await reservasDoNegocio(tx, clienteId);
         // Recalcula DENTRO da transacao: preco e estoque do momento do pedido.
         const variacoes = await carregarVariacoes(tx, clienteId, itensPedidos.map((i) => i.variacaoId));
+        for (const v of variacoes.values()) v.estoqueReservado = reservas.get(v.id) || 0;
         const calc = recalcularPedido(itensPedidos, variacoes, regras);
         // Presente de campanha (codigo pessoal): desconto nos produtos ou brinde por R$ 0.
         let uso = null;
@@ -306,6 +320,12 @@ async function recebimentoAtivo(clienteId) {
  * mandar mensagem: e o botao "tentar o Pix de novo" da pagina do pedido.
  */
 async function gerarPixDoPedido(pedido) {
+  // Dois toques no botao (ou duas abas) ao mesmo tempo viram UM Pix: o segundo
+  // espera o primeiro e recebe o mesmo.
+  return umaPorVez(`pix-pedido:${pedido.id}`, () => gerarPixDoPedidoSemTrava(pedido));
+}
+
+async function gerarPixDoPedidoSemTrava(pedido) {
   if (pedido.status !== STATUS.AGUARDANDO_PAGAMENTO) {
     throw new ErroPedido('Esse pedido não está esperando pagamento.', { status: 409, codigo: 'TRANSICAO_INVALIDA' });
   }
@@ -368,6 +388,11 @@ async function pagadorDoPedido(pedido) {
  * Serve tambem pra "reenviar cobranca" (gera uma nova se a anterior caiu).
  */
 async function aceitarECobrar(pedido, { metodo = 'PIX' } = {}) {
+  // Aceitar ou reenviar clicado duas vezes: uma cobranca e uma mensagem so.
+  return umaPorVez(`cobrar-pedido:${pedido.id}`, () => aceitarECobrarSemTrava(pedido, { metodo }));
+}
+
+async function aceitarECobrarSemTrava(pedido, { metodo = 'PIX' } = {}) {
   if (!podeIr(pedido.status, STATUS.AGUARDANDO_PAGAMENTO)) {
     throw new ErroPedido('Esse pedido não está esperando pagamento.', { status: 409, codigo: 'TRANSICAO_INVALIDA' });
   }

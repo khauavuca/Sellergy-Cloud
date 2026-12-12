@@ -45,7 +45,7 @@ export const PLANOS_RESERVA = [
     recursos: {
       vendas: true, estoque: true, agenda: true, financeiro: true, lembretesWhatsapp: true, pagamentos: true,
       notaFiscal: false, campanhas: false, pacotes: false, linkAgendamento: false, catalogoOnline: false,
-      atendimentoIa: false, relatoriosAvancados: false,
+      atendimentoIa: true, relatoriosAvancados: true,
     },
   },
   {
@@ -57,7 +57,7 @@ export const PLANOS_RESERVA = [
     recursos: {
       vendas: true, estoque: true, agenda: true, financeiro: true, lembretesWhatsapp: true, pagamentos: true,
       notaFiscal: true, campanhas: true, pacotes: true, linkAgendamento: true, catalogoOnline: true,
-      atendimentoIa: false, relatoriosAvancados: false,
+      atendimentoIa: true, relatoriosAvancados: true,
     },
   },
   {
@@ -81,7 +81,7 @@ export const PLANO_RECOMENDADO = 'PRO';
 export const TEXTO_PLANO = {
   BASIC: {
     desc: 'Para sair do caderno e da planilha.',
-    itens: ['Vendas, agenda, caixa e estoque', 'Pix com QR na tela', 'Lembrete e confirmação no WhatsApp', 'Caixa que abre sozinho'],
+    itens: ['Vendas, agenda, caixa e estoque', 'Pix com QR na tela', 'Lembrete e confirmação no WhatsApp', 'Atendimento com IA no WhatsApp', 'Relatórios avançados', 'Caixa que abre sozinho'],
   },
   PRO: {
     desc: 'Para quem quer agenda cheia e nota em dia.',
@@ -89,7 +89,7 @@ export const TEXTO_PLANO = {
   },
   PREMIUM: {
     desc: 'Para equipe maior ou mais de um caixa.',
-    itens: ['Tudo do Profissional', 'Atendimento com IA no WhatsApp', 'Relatórios avançados', 'Ajuda na migração dos dados'],
+    itens: ['Tudo do Profissional', 'Equipe maior: mais usuários e profissionais', 'Mais lembretes e notas fiscais por mês', 'Ajuda na migração dos dados'],
   },
 };
 

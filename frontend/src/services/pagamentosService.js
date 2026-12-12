@@ -18,8 +18,10 @@ export async function listarCobrancas(status) {
   return r.data;
 }
 
-export async function criarCobranca(dados) {
-  const r = await api.post('/pagamentos/cobrancas', dados);
+// `chave` = chave de repeticao da tentativa (utils/chaveRepeticao.js): repetir
+// o envio com a mesma chave devolve a mesma cobranca.
+export async function criarCobranca(dados, chave) {
+  const r = await api.post('/pagamentos/cobrancas', dados, chave ? { headers: { 'Idempotency-Key': chave } } : undefined);
   return r.data;
 }
 

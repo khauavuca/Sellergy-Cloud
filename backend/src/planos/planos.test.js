@@ -36,7 +36,15 @@ test('durante o teste vale o plano Profissional, mesmo contratado Essencial', ()
 
 test('plano sugerido para um recurso e o mais barato que o tem', () => {
   assert.equal(planoMaisBaratoCom((p) => p.recursos.campanhas), 'PRO');
-  assert.equal(planoMaisBaratoCom((p) => p.recursos.atendimentoIa), 'PREMIUM');
+  assert.equal(planoMaisBaratoCom((p) => p.recursos.notaFiscal), 'PRO');
+});
+
+test('IA e relatorios avancados valem em todos os planos', () => {
+  const { PLANOS_BASE } = require('./catalogo');
+  for (const plano of Object.values(PLANOS_BASE)) {
+    assert.equal(plano.recursos.atendimentoIa, true, plano.codigo);
+    assert.equal(plano.recursos.relatoriosAvancados, true, plano.codigo);
+  }
 });
 
 test('situacao: trial em dia, acabando e vencido', () => {

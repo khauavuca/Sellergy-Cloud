@@ -225,6 +225,8 @@ roteador.post('/cobrancas', async (req, res) => {
       pagador: pagador && typeof pagador === 'object' ? pagador : undefined,
       // Lead (cliente final) opcional: completa nome/telefone/CPF do pagador.
       leadId: typeof leadId === 'string' && leadId ? leadId : null,
+      // Mesma tentativa repetida (clique duplo, rede reenviou) devolve a mesma cobranca.
+      chaveRepeticao: require('../utils/chaveRepeticao').lerChaveRepeticao(req),
     });
     // Filtra de volta pro mesmo contrato de sempre (o service devolve o
     // registro completo + qrCodeBase64; a rota HTTP nunca expos clienteId
@@ -232,7 +234,7 @@ roteador.post('/cobrancas', async (req, res) => {
     const camposFiltrados = Object.fromEntries(
       Object.entries(resultado).filter(([k]) => k in CAMPOS_COBRANCA || k === 'qrCodeBase64')
     );
-    res.status(201).json(camposFiltrados);
+    res.status(resultado.repetida ? 200 : 201).json(camposFiltrados);
   } catch (e) {
     if (e.status) return res.status(e.status).json({ erro: e.message, codigo: e.codigo, campos: e.campos });
     console.error('[pagamentos/cobrancas create]', e);

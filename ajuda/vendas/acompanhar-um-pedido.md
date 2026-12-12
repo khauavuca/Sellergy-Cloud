@@ -58,7 +58,7 @@ Se o cliente pagou fora do link (dinheiro na retirada, por exemplo), use **Marca
 
 <Pergunta titulo="O estoque baixa quando o pedido chega?">
 
-Não. O estoque só baixa quando o pedido é pago.
+Não. O estoque só baixa quando o pedido é pago. Mas, enquanto o pedido espera o pagamento, as peças dele ficam reservadas: a loja online não vende essas peças para outro cliente. Se o pedido for cancelado ou vencer sem pagamento em 24 horas, as peças voltam a ficar à venda sozinhas.
 
 </Pergunta>
 

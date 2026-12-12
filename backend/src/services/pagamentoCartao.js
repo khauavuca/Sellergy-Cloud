@@ -144,7 +144,12 @@ async function cobrarCartaoSemTrava({ clienteId, origem, refId, valor, descricao
 }
 
 /** Link da pagina do banco so pra cartao (Asaas, ou loja sem chave publica). */
-async function linkCartao({ clienteId, origem, refId, valor, descricao, pagador, leadId }) {
+async function linkCartao(args) {
+  // Dois cliques ao mesmo tempo: uma fatura so (o segundo recebe a do primeiro).
+  return require('../utils/chaveRepeticao').umaPorVez(`link-cartao:${args.origem}:${args.refId}`, () => linkCartaoSemTrava(args));
+}
+
+async function linkCartaoSemTrava({ clienteId, origem, refId, valor, descricao, pagador, leadId }) {
   if (!(Number(valor) > 0)) throw erro('Nada a pagar.', 409);
   const jaPago = await prisma.cobranca.findFirst({ where: { clienteId, origem, refId, status: 'PAGO' }, select: { id: true } });
   if (jaPago) throw erro('Esse pagamento já foi feito.', 409, 'JA_PAGO');

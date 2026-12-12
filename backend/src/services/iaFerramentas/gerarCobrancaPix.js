@@ -57,6 +57,9 @@ async function executar({ itens, cpf_cnpj: cpfCnpj }, { clienteId, telefoneClien
   // da IA (ela nao tem), busca pelo nome de novo aqui pra pegar preco/estoque
   // atualizados no momento exato da cobranca (nao o que consultar_estoque
   // devolveu antes, que pode ter ficado desatualizado na conversa).
+  // Peca reservada por pedido da loja que ainda espera pagamento nao entra na conta.
+  const { reservasDoNegocio, disponivel } = require('../../pedidos/reservas');
+  const reservas = await reservasDoNegocio(prisma, clienteId);
   const itensResolvidos = [];
   for (const item of itens) {
     const termo = String(item?.produto || '').trim();
@@ -76,8 +79,9 @@ async function executar({ itens, cpf_cnpj: cpfCnpj }, { clienteId, telefoneClien
       include: { produto: true },
     });
     if (!variacao) return { erro: `Produto "${termo}" nao encontrado no catalogo.` };
-    if (variacao.produto.tipo === 'FISICO' && variacao.estoqueAtual < qtd) {
-      return { erro: `Estoque insuficiente para ${variacao.produto.nome} (${variacao.nome}). Disponivel: ${variacao.estoqueAtual}.` };
+    const livre = disponivel(variacao.estoqueAtual, reservas.get(variacao.id));
+    if (variacao.produto.tipo === 'FISICO' && livre < qtd) {
+      return { erro: `Estoque insuficiente para ${variacao.produto.nome} (${variacao.nome}). Disponivel: ${livre}.` };
     }
 
     itensResolvidos.push({

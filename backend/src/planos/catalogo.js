@@ -19,6 +19,12 @@
 // memoria (PLANOS) que ./sincronizacao.js carrega no boot, recarrega ao
 // salvar e a cada 5 min (outros processos, ex. o worker, tambem ouvem o aviso
 // pelo Redis pub/sub). Recursos (o que cada plano libera) continuam so aqui.
+//
+// IA E RELATORIOS AVANCADOS VALEM EM TODOS OS PLANOS (decisao do dono, 12/2026):
+// `atendimentoIa` e `relatoriosAvancados` ficam true nos tres e nenhuma rota
+// barra por eles. O que separa os planos e o tamanho (usuarios, profissionais,
+// lembretes, notas) e nota fiscal, campanhas, pacotes, link e catalogo.
+// Pra voltar a restringir: false aqui E exigirRecurso(...) na rota.
 // =====================================================================
 
 const ILIMITADO = Number.POSITIVE_INFINITY;
@@ -49,8 +55,8 @@ const PLANOS_BASE = Object.freeze({
       pacotes: false,
       linkAgendamento: false,
       catalogoOnline: false,
-      atendimentoIa: false,
-      relatoriosAvancados: false,
+      atendimentoIa: true,
+      relatoriosAvancados: true,
     }),
   }),
   PRO: Object.freeze({
@@ -76,8 +82,8 @@ const PLANOS_BASE = Object.freeze({
       pacotes: true,
       linkAgendamento: true,
       catalogoOnline: true,
-      atendimentoIa: false,
-      relatoriosAvancados: false,
+      atendimentoIa: true,
+      relatoriosAvancados: true,
     }),
   }),
   PREMIUM: Object.freeze({

@@ -13,6 +13,7 @@ import ConcluirAtendimento from '../components/agenda/ConcluirAtendimento';
 import { valorAReceber } from '../components/agenda/agendaUtils';
 import { Pagina, FaixaNumeros, Numero, Painel, AbasPilula, Badge, Button, Input, useToast } from '../components/ui';
 import { formatarCpfCnpj, erroCpfCnpj, limparCpfCnpj } from '../utils/cpfCnpj';
+import { novaChave, comChave } from '../utils/chaveRepeticao';
 
 const fmtBRL = (v) => Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 const fmtHora = (d) => new Date(d).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
@@ -48,6 +49,10 @@ function CobrarRapido({ pagamentoConfigurado, exigeCpf = false, aoMudar }) { // 
   const [gerando, setGerando] = useState(false);
   const [erro, setErro] = useState(null);
   const acompanhando = useRef(null); // id do Pix que esta sendo acompanhado
+  // Chave da tentativa: repetir o envio (clique duplo, rede caiu e tentou de
+  // novo) devolve o mesmo Pix. Muda quando o valor ou o CPF mudam.
+  const chave = useRef(novaChave());
+  const enviando = useRef(false);
 
   useEffect(() => () => { acompanhando.current = null; }, []);
 
@@ -72,6 +77,7 @@ function CobrarRapido({ pagamentoConfigurado, exigeCpf = false, aoMudar }) { // 
   const teclar = (t) => {
     if (pix) return;
     setErro(null);
+    chave.current = novaChave();
     setCentavos((v) => (t === 'apagar' ? v.slice(0, -1) : `${v}${t}`.replace(/^0+/, '').slice(0, 7)));
   };
 
@@ -79,13 +85,16 @@ function CobrarRapido({ pagamentoConfigurado, exigeCpf = false, aoMudar }) { // 
     const erroDoc = exigeCpf ? erroCpfCnpj(cpfCnpj, true) : null;
     setErroCpf(erroDoc);
     if (erroDoc) return;
+    if (enviando.current) return; // segundo toque antes de a tela travar o botao
+    enviando.current = true;
     setGerando(true);
     setErro(null);
     try {
       const r = await api.post('/hoje/cobrar', {
         centavos: Number(centavos),
         ...(exigeCpf ? { cpfCnpj: limparCpfCnpj(cpfCnpj) } : {}),
-      });
+      }, comChave(chave.current));
+      chave.current = novaChave();
       setPix(r.data);
       aoMudar?.(); // atualiza o "A receber"
       acompanhar(r.data.id);
@@ -93,11 +102,12 @@ function CobrarRapido({ pagamentoConfigurado, exigeCpf = false, aoMudar }) { // 
       if (e?.response?.data?.campos?.includes('cpfCnpj')) setErroCpf(erroDe(e, 'Confira o CPF ou CNPJ.'));
       else setErro(erroDe(e, 'Não foi possível gerar o Pix.'));
     } finally {
+      enviando.current = false;
       setGerando(false);
     }
   };
 
-  const nova = () => { acompanhando.current = null; setPix(null); setCentavos(''); setCpfCnpj(''); setErroCpf(null); setErro(null); };
+  const nova = () => { chave.current = novaChave(); acompanhando.current = null; setPix(null); setCentavos(''); setCpfCnpj(''); setErroCpf(null); setErro(null); };
 
   const copiar = async () => {
     try {
@@ -146,7 +156,7 @@ function CobrarRapido({ pagamentoConfigurado, exigeCpf = false, aoMudar }) { // 
                 label="CPF ou CNPJ de quem paga"
                 inputMode="numeric"
                 value={cpfCnpj}
-                onChange={(e) => { setCpfCnpj(formatarCpfCnpj(e.target.value)); setErroCpf(null); }}
+                onChange={(e) => { chave.current = novaChave(); setCpfCnpj(formatarCpfCnpj(e.target.value)); setErroCpf(null); }}
                 placeholder="000.000.000-00"
                 error={erroCpf}
                 hint="O Asaas pede esse dado para gerar o Pix."

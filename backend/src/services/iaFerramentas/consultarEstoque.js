@@ -53,6 +53,11 @@ async function executar({ produto }, { clienteId }) {
     return { encontrado: false, mensagem: `Nenhum produto ou servico encontrado para "${termo}".` };
   }
 
+  // Peca reservada por pedido da loja que ainda espera pagamento nao e oferecida.
+  const { reservasDoNegocio, disponivel } = require('../../pedidos/reservas');
+  const reservas = await reservasDoNegocio(prisma, clienteId);
+  const livre = (v) => disponivel(v.estoqueAtual, reservas.get(v.id));
+
   return {
     encontrado: true,
     itens: variacoes.map((v) => ({
@@ -61,8 +66,8 @@ async function executar({ produto }, { clienteId }) {
       preco: resolverPrecoVenda(v),
       // Servico nao controla estoque — sempre "disponivel" (a agenda que
       // decide o horario). So produto FISICO tem quantidade de verdade.
-      disponivel: v.produto.tipo === 'FISICO' ? v.estoqueAtual > 0 : true,
-      quantidade: v.produto.tipo === 'FISICO' ? v.estoqueAtual : null,
+      disponivel: v.produto.tipo === 'FISICO' ? livre(v) > 0 : true,
+      quantidade: v.produto.tipo === 'FISICO' ? livre(v) : null,
     })),
   };
 }
