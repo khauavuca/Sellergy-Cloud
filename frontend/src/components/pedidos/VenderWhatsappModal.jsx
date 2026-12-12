@@ -25,10 +25,14 @@ export default function VenderWhatsappModal({ isOpen, onClose, onCriado, pedeCpf
   const [enviando, setEnviando] = useState(false);
   const [feito, setFeito] = useState(null);
   const temporizador = useRef(null);
+  // Pedido que ficou criado quando a cobranca falhou: a nova tentativa usa ele.
+  // Mudou o cliente ou os itens, vale um pedido novo.
+  const [pedidoPendente, setPedidoPendente] = useState(null);
+  const chaveVenda = JSON.stringify({ form, itens });
 
   const fechar = () => {
     setForm(VAZIO); setItens([]); setBuscaCliente(''); setClientes([]); setBuscaProduto('');
-    setErro(null); setCampos([]); setFeito(null);
+    setErro(null); setCampos([]); setFeito(null); setPedidoPendente(null);
     onClose();
   };
 
@@ -82,6 +86,7 @@ export default function VenderWhatsappModal({ isOpen, onClose, onCriado, pedeCpf
     setEnviando(true);
     try {
       const r = await api.post('/pedidos', {
+        pedidoId: pedidoPendente?.chave === chaveVenda ? pedidoPendente.id : undefined,
         leadId: form.leadId || undefined,
         nome: form.nome,
         telefone: form.telefone,
@@ -96,7 +101,7 @@ export default function VenderWhatsappModal({ isOpen, onClose, onCriado, pedeCpf
     } catch (err) {
       setErro(erroDaApi(err, 'Não foi possível criar o pedido.'));
       setCampos(err.response?.data?.campos || []);
-      if (err.response?.data?.pedidoId) onCriado?.(null);
+      if (err.response?.data?.pedidoId) { setPedidoPendente({ id: err.response.data.pedidoId, chave: chaveVenda }); onCriado?.(null); }
     } finally {
       setEnviando(false);
     }

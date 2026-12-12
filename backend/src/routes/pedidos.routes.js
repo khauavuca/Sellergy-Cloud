@@ -325,7 +325,14 @@ roteador.post('/', requerPermissao('VENDAS', 'criar'), async (req, res) => {
       if (!f.ok) return res.status(422).json({ erro: `Frete inválido: ${f.erro}`, campos: ['frete'] });
       freteManual = f.valor;
     }
-    const pedido = await criarPedido({
+    // Nova tentativa depois de a cobranca falhar: reaproveita o pedido NOVO que
+    // ja foi criado, em vez de abrir outro igual.
+    let repetir = null;
+    if (typeof b.pedidoId === 'string' && UUID.test(b.pedidoId)) {
+      const anterior = await pedidoDoTenant(clienteId, b.pedidoId).catch(() => null);
+      if (anterior && anterior.status === 'NOVO' && anterior.origem === 'WHATSAPP') repetir = anterior;
+    }
+    const pedido = repetir || await criarPedido({
       clienteId,
       origem: 'WHATSAPP',
       entrada: { itens: b.itens, entrega: b.entrega, endereco: b.endereco, nome, telefone, cpf, observacao: b.observacao },
