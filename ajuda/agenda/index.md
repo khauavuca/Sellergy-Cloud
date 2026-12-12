@@ -21,6 +21,7 @@ No menu do Sellergy, este módulo tem:
 
 - [Marcar um horário](./marcar-horario)
 - [Confirmar e concluir um atendimento](./concluir-atendimento)
+- [Devolver o sinal de um horário cancelado](./devolver-sinal)
 - [Mandar o link de agendamento](./link-de-agendamento)
 - [Encaixar alguém na lista de espera](./lista-de-espera)
 - [Vender um pacote de sessões](./vender-pacote)

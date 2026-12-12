@@ -28,7 +28,7 @@ Pra confirmar presença, use **Mudar status** e escolha **Confirmar**.
 
 <Passo n="3">
 
-Depois do atendimento, clique em **Concluir e gerar venda**. Aparece a mensagem "Atendimento concluído".
+Depois do atendimento, clique em **Concluir e gerar venda**. Se houver valor a receber, escolha como a cliente pagou (**Pix**, **Dinheiro**, **Débito** ou **Crédito**) e confirme. Aparece a mensagem "Atendimento concluído" e a venda entra no caixa com essa forma de pagamento.
 
 </Passo>
 
@@ -43,4 +43,5 @@ Depois de concluído, o agendamento fica travado e não dá mais pra editar nem 
 ## Leia também
 
 - [Marcar um horário](./marcar-horario)
+- [Devolver o sinal de um horário cancelado](./devolver-sinal)
 - [Lembretes e confirmação pelo WhatsApp](./lembretes-whatsapp)

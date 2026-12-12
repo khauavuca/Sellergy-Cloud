@@ -275,7 +275,14 @@ export default function AgendaPage() {
   };
 
   const especialistasVisiveis = filtroEspecialista ? especialistas.filter((e) => e.id === filtroEspecialista) : especialistas;
-  const selecionar = (ag) => setSelId((atual) => (atual === ag.id ? null : ag.id));
+  const selecionar = (ag) => {
+    setSelId((atual) => (atual === ag.id ? null : ag.id));
+    // No celular o detalhe fica depois da lista: leva a tela até ele, senão o
+    // toque parece não ter feito nada.
+    if (typeof window !== 'undefined' && window.matchMedia('(max-width: 1279px)').matches) {
+      setTimeout(() => document.getElementById('horario-selecionado')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 80);
+    }
+  };
 
   const lateral = (
     <>
@@ -598,6 +605,7 @@ function ViewLista({ agendamentos, selecionadoId, onSelecionar }) {
                   <span className="flex flex-wrap gap-1">
                     <Badge variant={st.variant} size="sm">{st.label}</Badge>
                     {ag.sinalStatus === 'PENDENTE' && <Badge variant="warning" size="sm">Sinal pendente</Badge>}
+                    {ag.sinalStatus === 'PAGO' && ag.status === 'CANCELED' && <Badge variant="warning" size="sm">Sinal a devolver</Badge>}
                   </span>
                 </td>
               </tr>
