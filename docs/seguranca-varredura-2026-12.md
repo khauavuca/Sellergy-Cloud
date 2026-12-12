@@ -103,6 +103,6 @@ flowchart LR
 Ainda pendente na VPS (mexe em produção, precisa de OK):
 
 - **Senha do admin:** conferido em 11/12 que `admin@sellergy.cloud` ainda usa a senha do seed antigo. O código em 2 etapas está ativo, então a senha sozinha não entra, mas ela precisa ser trocada.
-- **MinIO no túnel:** em produção o `midia.` aponta direto pro MinIO (sem Caddy), então o filtro de método e de caminho não vale lá. Precisa de um proxy na frente ou de regra no Cloudflare.
-- **Credencial root do MinIO no backend:** criar o usuário restrito ao bucket e trocar no `.env` da VPS.
+- **MinIO no túnel:** feito em 11/12. O `midia.` passa pelo proxy só de leitura (`caddy/nginx-midia.conf`): escrita de fora responde 405, `/minio/*` e a raiz respondem 404.
+- **Credencial root do MinIO no backend:** feito em 11/12. Backend e worker usam o usuário `sellergy-app`, restrito ao bucket de mídia.
 - **Girar o token do webhook do Asaas** (`ASAAS_PLATAFORMA_WEBHOOK_TOKEN`) no `.env` e no painel do Asaas. Não há subconta aberta ainda, então nenhuma conta antiga depende do token atual.

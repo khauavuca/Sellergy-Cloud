@@ -214,7 +214,7 @@ Restauração **de verdade** (desastre): `scripts/restaurar-backup.sh banco ARQU
 > **Atenção: a VPS de produção usa o túnel do Cloudflare.**
 > Hoje a `177.153.71.32` não usa o Caddy: o HTTPS fica com o Cloudflare, por um
 > túnel (`cloudflared` no host). Isso vem do arquivo `docker-compose.tunel.yml`,
-> que **existe só na VPS** (fora do git): ele publica a API em `127.0.0.1:3333`,
+> que **existe só na VPS** (fora do git; o modelo é o `docker-compose.tunel.yml.exemplo`): ele publica a API em `127.0.0.1:3333`,
 > o CRM em `8088`, a Central de Ajuda em `8089` e o MinIO em `9000`, e desliga o
 > Caddy. Rodar só com o `docker-compose.prod.yml` sobe o Caddy, tira a porta da
 > API e o `api.sellergycloud.com` responde **502**.
@@ -346,8 +346,7 @@ Use FTPS/SFTP e senha forte + 2FA no hPanel.
 | Healthchecks | todos | `docker compose ps` mostra quem está doente. |
 | Tags fixas | imagens | Nada de `:latest`; atualização é decisão consciente. |
 
-O MinIO usa hoje a credencial root no backend. Melhoria recomendada: um usuário
-só do bucket:
+Na VPS de produção o backend já usa o usuário `sellergy-app`, com política restrita ao bucket de mídia (criado em 11/12/2026), e o `midia.` passa pelo proxy só de leitura `caddy/nginx-midia.conf`. Numa VPS nova, crie o usuário (troque `readwrite` por uma política só do bucket):
 
 ```bash
 docker compose -f docker-compose.prod.yml exec minio sh -c '
