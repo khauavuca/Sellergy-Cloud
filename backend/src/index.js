@@ -161,7 +161,24 @@ app.use('/autenticacao', rotasAutenticacao);
 const routerCrmUsuarios = express.Router();
 routerCrmUsuarios.use(middlewareAutenticacao);
 routerCrmUsuarios.get('/', (req, res) => CrmUsuariosController.listar(req, res));
-routerCrmUsuarios.post('/', (req, res) => CrmUsuariosController.criar(req, res));
+// Conta so leitura (teste vencido / suspensa) nao cria usuario novo, como nos
+// convites. Editar e remover acesso continuam livres.
+routerCrmUsuarios.post('/', async (req, res, next) => {
+  const clienteId = req.usuario?.clienteId;
+  if (!clienteId) return next();
+  try {
+    const { CAMPOS_ASSINATURA } = require('./planos/recursos');
+    const { situacaoAssinatura } = require('./assinatura/situacao');
+    const cliente = await prisma.cliente.findUnique({ where: { id: clienteId }, select: CAMPOS_ASSINATURA });
+    if (cliente && situacaoAssinatura(cliente).somenteLeitura) {
+      return res.status(402).json({ erro: 'Sua conta está em modo somente leitura. Regularize a assinatura para cadastrar pessoas.', codigo: 'ASSINATURA_BLOQUEADA' });
+    }
+    return next();
+  } catch (e) {
+    console.error('[crm/usuarios/assinatura]', e);
+    return res.status(500).json({ erro: 'Erro ao validar a conta.' });
+  }
+}, (req, res) => CrmUsuariosController.criar(req, res));
 routerCrmUsuarios.put('/:id', (req, res) => CrmUsuariosController.atualizar(req, res));
 routerCrmUsuarios.delete('/:id', (req, res) => CrmUsuariosController.excluir(req, res));
 app.use('/crm/usuarios', routerCrmUsuarios);

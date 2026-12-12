@@ -12,6 +12,8 @@ const acessoAdmin = require('../seguranca/acessoAdmin');
 const sessaoUsuario = require('../seguranca/sessaoUsuario');
 const validarConta = require('../seguranca/validarConta');
 const { ipDoCliente, chaveDoIp } = require('../seguranca/ipCliente');
+const { enviarEmail } = require('../utils/email');
+const { montarEmail, baseUrlApp } = require('../utils/emailModelo');
 
 const roteador = express.Router();
 
@@ -445,6 +447,85 @@ roteador.post('/trocar-senha', middlewareAutenticacao, async (req, res) => {
   } catch (erro) {
     console.error('[auth/trocar-senha]', erro);
     res.status(500).json({ erro: 'Erro ao trocar senha.' });
+  }
+});
+
+// ---------------------------------------------------------------------
+// Esqueci a senha (lojista e equipe). O link leva um token assinado com o
+// segredo + o hash da senha atual: vale 30 min e uma vez so (trocou a senha,
+// o hash muda e o link morre). Admin da plataforma fica de fora (tem 2 etapas).
+// ---------------------------------------------------------------------
+const limitadorEsqueci = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  max: 5,
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: chaveDoIp,
+  message: { erro: 'Muitos pedidos de troca de senha. Tente de novo mais tarde.' },
+});
+const segredoRedefinir = (hashSenha) => `${SEGREDO_JWT}:redefinir:${hashSenha}`;
+
+roteador.post('/esqueci-senha', limitadorEsqueci, async (req, res) => {
+  // Resposta sempre igual: nao revela se o e-mail tem conta.
+  const resposta = { mensagem: 'Se esse e-mail tiver conta, mandamos um link para criar uma senha nova. Confira a caixa de entrada e o spam.' };
+  try {
+    const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
+    if (!email || email.length > 200 || !email.includes('@')) {
+      return res.status(400).json({ erro: 'Informe o e-mail da sua conta.', campos: ['email'] });
+    }
+    const usuario = await prisma.usuario.findFirst({
+      where: { email: { equals: email, mode: 'insensitive' }, perfil: { not: 'ADMIN' } },
+      select: { id: true, nome: true, email: true, senha: true },
+    });
+    if (usuario) {
+      const token = jwt.sign({ sub: usuario.id, uso: 'redefinir' }, segredoRedefinir(usuario.senha), { expiresIn: '30m' });
+      const link = `${baseUrlApp()}/redefinir-senha?t=${encodeURIComponent(token)}`;
+      enviarEmail({
+        para: usuario.email,
+        ...montarEmail({
+          assunto: 'Criar uma senha nova no Sellergy',
+          tom: 'info',
+          titulo: 'Criar uma senha nova',
+          saudacao: usuario.nome ? `Olá, ${usuario.nome.split(' ')[0]}!` : 'Olá!',
+          paragrafos: [
+            'Recebemos um pedido para trocar a senha da sua conta. O link vale por 30 minutos e só pode ser usado uma vez.',
+            'Se não foi você, ignore este e-mail: sua senha continua a mesma.',
+          ],
+          botao: { texto: 'Criar senha nova', link },
+        }),
+      }).catch((e) => console.error('[auth/esqueci-senha] e-mail:', e?.message));
+    }
+    res.json(resposta);
+  } catch (erro) {
+    console.error('[auth/esqueci-senha]', erro);
+    res.json(resposta);
+  }
+});
+
+roteador.post('/redefinir-senha', limitadorLogin, async (req, res) => {
+  try {
+    const { token, novaSenha } = req.body || {};
+    const invalido = () => res.status(400).json({ erro: 'Este link venceu ou já foi usado. Peça um novo em "Esqueci a senha".', codigo: 'LINK_INVALIDO' });
+    if (typeof token !== 'string' || token.length > 2000) return invalido();
+    if (typeof novaSenha !== 'string' || !novaSenha) return res.status(400).json({ erro: 'Informe a nova senha.', campos: ['novaSenha'] });
+    const erroSenha = validarConta.erroSenhaNova(novaSenha);
+    if (erroSenha) return res.status(400).json({ erro: erroSenha, campos: ['novaSenha'] });
+
+    const solto = jwt.decode(token);
+    if (!solto || solto.uso !== 'redefinir' || typeof solto.sub !== 'string') return invalido();
+    const usuario = await prisma.usuario.findUnique({ where: { id: solto.sub }, select: { id: true, senha: true, perfil: true } });
+    if (!usuario || usuario.perfil === 'ADMIN') return invalido();
+    try { jwt.verify(token, segredoRedefinir(usuario.senha)); } catch { return invalido(); }
+
+    await prisma.usuario.update({
+      where: { id: usuario.id },
+      data: { senha: await bcrypt.hash(novaSenha, 12), deveTrocarSenha: false, versaoSessao: { increment: 1 } },
+    });
+    sessaoUsuario.invalidar(usuario.id);
+    res.json({ mensagem: 'Senha nova criada. Entre com ela.' });
+  } catch (erro) {
+    console.error('[auth/redefinir-senha]', erro);
+    res.status(500).json({ erro: 'Não foi possível trocar a senha agora. Tente de novo.' });
   }
 });
 

@@ -11,6 +11,7 @@ import LandingPage from './pages/LandingPage';
 import AvisoCookies from './components/legal/AvisoCookies';
 const TrocaSenhaPage = lazy(() => import('./pages/TrocaSenhaPage'));
 const CadastroPage = lazy(() => import('./pages/CadastroPage'));
+const RecuperarSenhaPage = lazy(() => import('./pages/RecuperarSenhaPage'));
 const AgendarPage = lazy(() => import('./pages/AgendarPage'));
 const ConfirmarPage = lazy(() => import('./pages/ConfirmarPage'));
 
@@ -182,6 +183,8 @@ export default function App() {
           <Route path="/admin/login" element={<SoNoPainel><LoginPage isAdmin /></SoNoPainel>} />
           <Route path="/app/login" element={<ClientLoginPage />} />
           <Route path="/cadastro" element={<CadastroPage />} />
+          <Route path="/esqueci-senha" element={<RecuperarSenhaPage />} />
+          <Route path="/redefinir-senha" element={<RecuperarSenhaPage />} />
           {/* Publicas, sem login: agendamento pelo link e confirmacao do lembrete */}
           <Route path="/agendar/:slug" element={<AgendarPage />} />
           <Route path="/confirmar/:token" element={<ConfirmarPage />} />

@@ -119,6 +119,7 @@ export default function ClientLoginPage() {
                 autoComplete="current-password"
                 required
               />
+              <Link to="/esqueci-senha" className="-mt-2 self-end text-sm font-semibold text-[var(--text-secondary)] hover:underline">Esqueci a senha</Link>
   
               <Button
                 type="submit"
