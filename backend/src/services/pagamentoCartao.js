@@ -146,7 +146,10 @@ async function cobrarCartaoSemTrava({ clienteId, origem, refId, valor, descricao
 /** Link da pagina do banco so pra cartao (Asaas, ou loja sem chave publica). */
 async function linkCartao(args) {
   // Dois cliques ao mesmo tempo: uma fatura so (o segundo recebe a do primeiro).
-  return require('../utils/chaveRepeticao').umaPorVez(`link-cartao:${args.origem}:${args.refId}`, () => linkCartaoSemTrava(args));
+  // A chave leva o negocio, e sem refId nao ha o que juntar: duas lojas nunca
+  // dividem a mesma execucao (nem o link uma da outra).
+  if (!args.clienteId || !args.refId) return linkCartaoSemTrava(args);
+  return require('../utils/chaveRepeticao').umaPorVez(`link-cartao:${args.clienteId}:${args.origem}:${args.refId}`, () => linkCartaoSemTrava(args));
 }
 
 async function linkCartaoSemTrava({ clienteId, origem, refId, valor, descricao, pagador, leadId }) {
