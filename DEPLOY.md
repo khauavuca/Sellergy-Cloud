@@ -126,18 +126,41 @@ docker compose -f docker-compose.prod.yml run --rm migrate node prisma/seed.js
 
 ### 5. Front na Hostinger
 
-No seu PC, na pasta `frontend/`:
+O site (`sellergycloud.com`) é publicado **sozinho** pela Hostinger: o app está
+ligado ao GitHub e, a cada push na branch `feat/fase-1-estrutura`, a Hostinger
+roda o build e troca os arquivos. Não há envio manual.
+
+Configuração do app no hPanel:
+
+| Campo | Valor |
+|---|---|
+| Repositório / branch | `khauavuca/Sellergy-Cloud` / `feat/fase-1-estrutura` |
+| Diretório | `frontend` |
+| Build | `npm run build` (Vite) |
+| Saída | `dist` |
+| Variáveis | `VITE_API_URL`, `VITE_URL_PUBLICA` e as `VITE_EMPRESA_*` |
+
+O `.htaccess` vai junto no build (HTTPS forçado, headers de segurança, CSP,
+cache e rotas do React).
+
+Cuidados:
+
+- **Todo push publica.** Commit pela metade na branch vai pro site. Rode o
+  ESLint antes (`npm run lint` em `frontend/`): o `vite build` não acusa
+  variável indefinida.
+- **Front e backend sobem separados.** O backend só muda na VPS (passo 7). Se a
+  mudança depende dos dois, suba a VPS logo depois do push.
+- **O painel admin não é publicado por aqui** (passo 7).
+
+Para conferir que publicou, veja a data do arquivo principal do site:
 
 ```bash
-npm ci
-npm run build        # usa VITE_API_URL=https://api.sellergycloud.com
+f=$(curl -s https://sellergycloud.com/ | grep -o "assets/index-[A-Za-z0-9_-]*\.js" | head -1)
+curl -sI "https://sellergycloud.com/$f" | grep -i last-modified
 ```
 
-Suba **o conteúdo** da pasta `frontend/dist/` (não a pasta em si) pra `public_html/`
-pelo Gerenciador de Arquivos do hPanel ou por FTP**S**. O `.htaccess` já vem junto
-(HTTPS forçado, headers de segurança, CSP, cache e rotas do React). Ative o SSL do
-domínio no hPanel. Confira no navegador (F12 › Console) que nada foi bloqueado
-pela CSP.
+Envio manual (só se a publicação automática estiver fora): `npm ci && npm run build`
+em `frontend/` e suba o **conteúdo** de `frontend/dist/` pra `public_html/` por FTPS.
 
 ### 6. Backup (configurar no mesmo dia do deploy)
 
@@ -225,6 +248,18 @@ docker compose -f docker-compose.prod.yml -f docker-compose.tunel.yml up -d --bu
 docker image prune -f          # apaga imagens antigas (libera disco)
 curl -s -o /dev/null -w "%{http_code}\n" https://api.sellergycloud.com/saude   # 200
 ```
+
+O **painel admin** (`crm.`) são arquivos estáticos em `/srv/sellergy/painel`, fora
+da imagem: o comando acima não o atualiza. Quando uma tela do painel mudar, gere
+o build no PC e envie:
+
+```bash
+cd frontend && npm run build:painel
+tar -C dist-painel -czf - . | ssh deploy@177.153.71.32 'tar -C /srv/sellergy/painel -xzf -'
+```
+
+Mudou só o `frontend/nginx-painel.conf` ou o `caddy/nginx-midia.conf`? Recrie o
+container pra ele ler o arquivo novo: `... up -d --force-recreate painel` (ou `midia`).
 
 Se o Caddy subiu por engano (rodou sem o `tunel.yml`), suba de novo com as duas
 camadas e remova o container dele:
