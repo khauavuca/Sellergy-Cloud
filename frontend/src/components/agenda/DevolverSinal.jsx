@@ -32,7 +32,7 @@ export default function DevolverSinal({ atendimento, enviando = false, onFechar,
       <RodapeModal>
         <Button variant="secondary" onClick={onFechar} disabled={enviando}>Voltar</Button>
         <Button variant="primary" icon={Undo2} loading={enviando} onClick={onConfirmar}>
-          Devolver {valor}
+          Devolver sinal
         </Button>
       </RodapeModal>
     </Modal>
