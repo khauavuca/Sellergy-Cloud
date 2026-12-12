@@ -62,6 +62,13 @@ async function processarWebhook({ headers, body, query }) {
   if (!body?.event || !body?.payment?.id) return { status: 200, corpo: { ok: true, ignorado: 'sem cobranca' } };
   if (!EVENTOS_DE_COBRANCA.has(body.event)) return { status: 200, corpo: { ok: true, ignorado: body.event } };
 
+  // Sem a chave da plataforma nao da pra conferir a cobranca na API. Em
+  // producao o corpo recebido nunca vale como prova de pagamento: recusa e o
+  // Asaas reenvia depois.
+  if (!asaas.ativo() && process.env.NODE_ENV === 'production') {
+    return { status: 503, corpo: { erro: 'Cobrança da plataforma indisponível.' } };
+  }
+
   const idEvento = idDoEvento(body).slice(0, 190);
   // createMany + skipDuplicates: evento repetido nao vira erro no log.
   const novo = await prisma.eventoWebhookAssinatura.createMany({ data: [{ id: idEvento, evento: body.event }], skipDuplicates: true });

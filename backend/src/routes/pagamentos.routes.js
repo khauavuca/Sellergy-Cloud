@@ -222,7 +222,12 @@ roteador.post('/cobrancas/:id/sincronizar', async (req, res) => {
     if (!cobranca.provedorCobrancaId) {
       return res.status(400).json({ erro: 'Cobranca sem id no provedor — nada a sincronizar.' });
     }
-    const { psp } = await provedorDoTenant(clienteId);
+    const { psp, config } = await provedorDoTenant(clienteId);
+    // Cobranca feita em outro provedor (o negocio trocou depois): a chave
+    // atual nao consulta la, e nao deve ser enviada a outro provedor.
+    if (config.provedor !== cobranca.provedor) {
+      return res.status(409).json({ erro: 'Essa cobrança foi criada em outro provedor de pagamento. Não dá para consultar com a conta atual.' });
+    }
     const { status, pagoEm } = await psp.consultarStatus(cobranca.provedorCobrancaId);
     const atualizada = await aplicarStatusCobranca(cobranca, status, pagoEm);
     res.json(atualizada);

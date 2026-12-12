@@ -116,7 +116,7 @@ curl https://api.sellergycloud.com/saude              # {"status":"ok",...}
 docker stats --no-stream                              # memória de cada container
 ```
 
-Usuário admin inicial (`admin@sellergy.cloud`, senha padrão do `backend/prisma/seed.js`).
+Usuário admin inicial (`admin@sellergy.cloud`). A senha não fica no código: o seed usa `SEED_ADMIN_SENHA` (12+ caracteres) ou sorteia uma e mostra uma única vez. Se o admin já existe, o seed não mexe na senha dele.
 Rode **só na primeira vez**, troque a senha logo depois de entrar e ative o
 código em 2 etapas (com `ADMIN_2FA_OBRIGATORIO=true` o painel exige):
 

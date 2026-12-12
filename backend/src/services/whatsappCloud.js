@@ -150,11 +150,26 @@ async function enviarMidia({ phoneNumberId, token, para, tipo, buffer, mime, nom
   }
 }
 
+/** URL https de um host da Meta (fbcdn / facebook / whatsapp)? PURA. */
+function hostDaMeta(url) {
+  try {
+    const u = new URL(String(url));
+    return u.protocol === 'https:' && /(^|\.)(fbcdn\.net|facebook\.com|fbsbx\.com|whatsapp\.net|whatsapp\.com)$/i.test(u.hostname);
+  } catch {
+    return false;
+  }
+}
+
 /** Baixa uma midia recebida (o webhook so manda o id). Devolve { buffer, mime }. */
 async function baixarMidia({ token, mediaId }) {
+  // O id vem do webhook e entra na URL: so numeros (sem caminho injetado).
+  if (!/^\d{1,40}$/.test(String(mediaId || ''))) throw new Error('midia com id invalido');
   const info = await fetchComRetentativa(`https://graph.facebook.com/${GRAPH_VERSAO}/${mediaId}`, { headers: { Authorization: `Bearer ${token}` } });
   const meta = await info.json().catch(() => ({}));
   if (!info.ok || !meta?.url) throw new Error(meta?.error?.message || `midia ${mediaId} indisponivel`);
+  // O endereco do arquivo vem na resposta e recebe o token do negocio: so
+  // vale host da Meta, por https.
+  if (!hostDaMeta(meta.url)) throw new Error('midia em endereco nao reconhecido');
   const arq = await fetchComRetentativa(meta.url, { headers: { Authorization: `Bearer ${token}` } });
   if (!arq.ok) throw new Error(`download da midia falhou (${arq.status})`);
   return { buffer: Buffer.from(await arq.arrayBuffer()), mime: meta.mime_type || arq.headers.get('content-type') || 'application/octet-stream' };

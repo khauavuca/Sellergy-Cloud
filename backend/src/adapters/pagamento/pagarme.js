@@ -15,8 +15,9 @@ const BASE = 'https://api.pagar.me/core/v5';
 
 function normalizarStatus(s) {
   switch (s) {
-    case 'paid':
-    case 'partial_paid': return STATUS.PAGO;
+    case 'paid': return STATUS.PAGO;
+    // Pago em parte NAO e pago: segue pendente ate entrar o valor todo.
+    case 'partial_paid':
     case 'pending':
     case 'processing':
     case 'waiting_payment': return STATUS.PENDENTE;

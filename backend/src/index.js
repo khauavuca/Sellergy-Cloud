@@ -53,6 +53,7 @@ const middlewareCsrf = require('./middlewares/csrf.middleware');
 const { nomeSessao, lerCookie } = require('./utils/sessaoCookie');
 const { ehAdmin } = require('./middlewares/permissoes.middleware');
 const prisma = require('./prisma');
+const { usuarioDoSocket, podeVerBots } = require('./seguranca/sessaoSocket');
 
 // Origens permitidas por CORS. Em desenvolvimento, libera localhost.
 // Em producao, exige a variavel CORS_ORIGINS (lista separada por virgula).
@@ -84,7 +85,7 @@ const io = new Server(servidor, {
 });
 
 // Autenticacao do Socket.IO via JWT no handshake.
-io.use((socket, next) => {
+io.use(async (socket, next) => {
   // Mesma ordem do middleware HTTP: cookie httpOnly primeiro (navegador),
   // depois as formas explicitas usadas por clientes fora do navegador.
   const token = lerCookie(socket.handshake, nomeSessao(socket.handshake))
@@ -101,7 +102,11 @@ io.use((socket, next) => {
     if (!dados?.id || !dados?.perfil || dados.etapa) return next(new Error('Token invalido'));
     // Sessao de suporte (so leitura) nao abre o tempo real: ali ha eventos que escrevem.
     if (dados.suporte) return next(new Error('Sessao de suporte nao usa o tempo real'));
-    socket.usuario = dados;
+    // Sessao conferida no banco, como no HTTP: logout, exclusao, senha nova
+    // ou papel desativado valem aqui tambem (seguranca/sessaoSocket.js).
+    const usuario = await usuarioDoSocket(dados, token);
+    if (!usuario) return next(new Error('Sessao encerrada'));
+    socket.usuario = usuario;
     return next();
   } catch (erro) {
     return next(new Error('Token invalido ou expirado'));
@@ -264,6 +269,8 @@ io.on('connection', (socket) => {
   socket.on('join_bot', async (botId) => {
     try {
       if (typeof botId !== 'string' || !botId) return;
+      // O QR pareia o WhatsApp do negocio: so quem pode ver os bots.
+      if (!podeVerBots(socket.usuario)) return;
       const bot = await prisma.bot.findFirst({
         where: ehAdmin(socket.usuario) ? { id: botId } : { id: botId, clienteId: socket.usuario?.clienteId },
         select: { id: true },

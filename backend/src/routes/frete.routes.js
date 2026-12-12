@@ -10,6 +10,7 @@
 // lojista NUNCA aparece em resposta nenhuma daqui.
 const express = require('express');
 const rateLimit = require('express-rate-limit');
+const { chaveDoIp } = require('../seguranca/ipCliente');
 const prisma = require('../prisma');
 const { Prisma } = require('@prisma/client');
 const middlewareAutenticacao = require('../middlewares/auth.middleware');
@@ -30,7 +31,7 @@ roteador.use(requerModuloLiberado('VENDAS'));
 roteador.use(exigirRecurso('catalogoOnline'));
 
 // Troca de code e pouca coisa por usuario: freia tentativa de adivinhar/repetir.
-const limitadorOauth = rateLimit({ windowMs: 10 * 60 * 1000, max: 15, standardHeaders: true, legacyHeaders: false, message: { erro: 'Muitas tentativas. Tente de novo em alguns minutos.' } });
+const limitadorOauth = rateLimit({ keyGenerator: chaveDoIp, windowMs: 10 * 60 * 1000, max: 15, standardHeaders: true, legacyHeaders: false, message: { erro: 'Muitas tentativas. Tente de novo em alguns minutos.' } });
 
 function responderErro(res, e, contexto) {
   if (e instanceof ErroFrete) return res.status(e.status).json({ erro: e.message, codigo: e.codigo, ...(e.extra || {}) });

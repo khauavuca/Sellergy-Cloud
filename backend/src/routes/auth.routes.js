@@ -11,7 +11,7 @@ const totp = require('../seguranca/totp');
 const acessoAdmin = require('../seguranca/acessoAdmin');
 const sessaoUsuario = require('../seguranca/sessaoUsuario');
 const validarConta = require('../seguranca/validarConta');
-const { ipDoCliente } = require('../seguranca/ipCliente');
+const { ipDoCliente, chaveDoIp } = require('../seguranca/ipCliente');
 
 const roteador = express.Router();
 
@@ -23,7 +23,7 @@ const limitadorLogin = rateLimit({
   legacyHeaders: false,
   // IP real do visitante (pelo tunel do Cloudflare); X-Forwarded-For falso
   // nao zera mais o contador (ver seguranca/ipCliente.js e o trust proxy).
-  keyGenerator: (req) => ipDoCliente(req),
+  keyGenerator: chaveDoIp,
   message: { erro: 'Muitas tentativas de login. Tente novamente em alguns minutos.' }
 });
 
@@ -34,12 +34,13 @@ const limitador2fa = rateLimit({
   max: 10,
   standardHeaders: true,
   legacyHeaders: false,
-  keyGenerator: (req) => (req.usuario?.id ? `u:${req.usuario.id}` : `ip:${ipDoCliente(req)}`),
+  keyGenerator: (req) => (req.usuario?.id ? `u:${req.usuario.id}` : `ip:${chaveDoIp(req)}`),
   message: { erro: 'Muitas tentativas do código. Espere alguns minutos e tente de novo.' }
 });
 
 // Limitador do cadastro proprio: evita criacao de contas em massa.
 const limitadorCadastro = rateLimit({
+  keyGenerator: chaveDoIp,
   windowMs: 60 * 60 * 1000, // 1 hora
   max: 5,
   standardHeaders: true,

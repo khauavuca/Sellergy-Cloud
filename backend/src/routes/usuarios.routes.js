@@ -88,6 +88,8 @@ router.put('/:id', async (req, res) => {
         return res.status(400).json({ erro: 'Senha deve ter ao menos 6 caracteres.' });
       }
       dataToUpdate.senha = await bcrypt.hash(senha, 12);
+      // Senha nova derruba as sessoes antigas desse usuario.
+      dataToUpdate.versaoSessao = { increment: 1 };
     }
 
     const usuarioAtualizado = await prisma.usuario.update({
@@ -96,6 +98,7 @@ router.put('/:id', async (req, res) => {
       select: { id: true, nome: true, email: true, perfil: true }
     });
 
+    if (senha) require('../seguranca/sessaoUsuario').invalidar(id);
     res.json(usuarioAtualizado);
   } catch (erro) {
     console.error('[usuarios/update]', erro);

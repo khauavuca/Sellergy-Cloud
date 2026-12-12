@@ -20,6 +20,7 @@
 
 const express = require('express');
 const rateLimit = require('express-rate-limit');
+const { chaveDoIp } = require('../seguranca/ipCliente');
 const prisma = require('../prisma');
 const { planosPublicos } = require('../planos/catalogo');
 const { resumoDosDias } = require('../services/agendaSlots');
@@ -30,8 +31,9 @@ const { partesBRT, mesmoTelefone } = require('../agenda/utilAgenda');
 
 const roteador = express.Router();
 
-const limitadorLeitura = rateLimit({ windowMs: 60 * 1000, max: 60, standardHeaders: true, legacyHeaders: false });
+const limitadorLeitura = rateLimit({ keyGenerator: chaveDoIp, windowMs: 60 * 1000, max: 60, standardHeaders: true, legacyHeaders: false });
 const limitadorEscrita = rateLimit({
+  keyGenerator: chaveDoIp,
   windowMs: 60 * 60 * 1000, max: 10, standardHeaders: true, legacyHeaders: false,
   message: { erro: 'Muitas tentativas. Tente de novo mais tarde.' },
 });
@@ -192,7 +194,7 @@ async function sinalParaTela({ valor, status, expiraEm, qrCode, token }, base64 
 }
 
 // Sinal no cartao: o corpo traz so o token do banco; o valor sai do agendamento.
-const limitadorCartao = rateLimit({ windowMs: 15 * 60 * 1000, max: 6, standardHeaders: true, legacyHeaders: false, message: { erro: 'Muitas tentativas. Espere alguns minutos ou pague com Pix.' } });
+const limitadorCartao = rateLimit({ keyGenerator: chaveDoIp, windowMs: 15 * 60 * 1000, max: 6, standardHeaders: true, legacyHeaders: false, message: { erro: 'Muitas tentativas. Espere alguns minutos ou pague com Pix.' } });
 
 async function sinalParaPagar(slug, token) {
   const cliente = await negocioComAgendaOnline(slug);
@@ -361,6 +363,7 @@ roteador.post('/agenda/:slug/pacote-compra/:id/cartao-link', limitadorCartao, as
 // ---------------------------------------------------------------------
 
 const limitadorFila = rateLimit({
+  keyGenerator: chaveDoIp,
   windowMs: 60 * 60 * 1000, max: 10, standardHeaders: true, legacyHeaders: false,
   message: { erro: 'Muitas tentativas. Tente de novo mais tarde.' },
 });

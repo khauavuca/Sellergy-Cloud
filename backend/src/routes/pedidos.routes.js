@@ -32,6 +32,7 @@ const {
 } = require('../pedidos/pedidoService');
 const { ErroPedido, nomeDaVariacao, STATUS, linkPedido } = require('../pedidos/regras');
 const rateLimit = require('express-rate-limit');
+const { chaveDoIp } = require('../seguranca/ipCliente');
 const { ErroFrete } = require('../frete/integracao');
 const { envioDoPedido, envioParaTela, comprarEtiqueta, pdfDaEtiqueta, cancelarEtiqueta } = require('../frete/envioService');
 
@@ -189,7 +190,7 @@ roteador.put('/loja', requerPapelPrivilegiado, async (req, res) => {
     if (b.origemEntrega !== undefined) {
       // Endereco de saida das entregas: acha a coordenada uma vez, ao salvar.
       const o = b.origemEntrega || {};
-      const cep = String(o.cep || '').replace(/D/g, '');
+      const cep = String(o.cep || '').replace(/\D/g, '');
       if (cep.length !== 8 || !String(o.rua || '').trim() || !String(o.cidade || '').trim()) {
         return res.status(422).json({ erro: 'Informe CEP, rua, número e cidade de onde saem as entregas.', campos: ['origemEntrega'] });
       }
@@ -455,7 +456,7 @@ function responderErroFrete(res, e, contexto) {
 
 // Compra e gera a etiqueta com o saldo do lojista no Melhor Envio. Gasta
 // dinheiro: so quem edita pedidos, e com freio contra clique repetido.
-const limitadorEtiqueta = rateLimit({ windowMs: 60 * 1000, max: 20, standardHeaders: true, legacyHeaders: false, message: { erro: 'Muitas tentativas seguidas. Aguarde um minuto.' } });
+const limitadorEtiqueta = rateLimit({ keyGenerator: chaveDoIp, windowMs: 60 * 1000, max: 20, standardHeaders: true, legacyHeaders: false, message: { erro: 'Muitas tentativas seguidas. Aguarde um minuto.' } });
 
 roteador.post('/:id/envio/comprar', requerPermissao('VENDAS', 'editar'), limitadorEtiqueta, async (req, res) => {
   try {

@@ -20,6 +20,7 @@ const prisma = require('../prisma');
 const middlewareAutenticacao = require('../middlewares/auth.middleware');
 const { requerAdmin, requerPapelAdmin } = require('../middlewares/permissoes.middleware');
 const { registrarAuditoria } = require('../seguranca/auditoria');
+const sessaoUsuario = require('../seguranca/sessaoUsuario');
 const { PAPEIS, MATRIZ, DONO, DESATIVADO, papelDe, papelParaBanco } = require('../seguranca/papeis');
 
 const roteador = express.Router();
@@ -189,7 +190,8 @@ roteador.post('/:id/nova-senha', requerPapelAdmin('equipe.gerenciar'), async (re
     if (!pessoa) return undefined;
     if (pessoa.id === req.usuario.id) return res.status(409).json({ erro: 'Troque a sua senha pelo seu perfil.' });
     const senha = senhaProvisoria();
-    await prisma.usuario.update({ where: { id: pessoa.id }, data: { senha: await bcrypt.hash(senha, 12), deveTrocarSenha: true } });
+    await prisma.usuario.update({ where: { id: pessoa.id }, data: { senha: await bcrypt.hash(senha, 12), deveTrocarSenha: true, versaoSessao: { increment: 1 } } });
+    sessaoUsuario.invalidar(pessoa.id);
     await registrarAuditoria(req, { acao: 'EQUIPE_NOVA_SENHA', alvoTipo: 'USUARIO', alvoId: pessoa.id, detalhes: { nome: pessoa.nome } });
     res.json({ senhaProvisoria: senha });
   } catch (e) {

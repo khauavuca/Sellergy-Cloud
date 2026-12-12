@@ -2,14 +2,15 @@
 // dados, "Minha conta"). Montado dentro de publico.routes.js.
 const express = require('express');
 const rateLimit = require('express-rate-limit');
+const { chaveDoIp } = require('../seguranca/ipCliente');
 const prisma = require('../prisma');
 const conta = require('../clientesFinais/conta');
 
 const roteador = express.Router();
 
-const limitadorCodigo = rateLimit({ windowMs: 10 * 60 * 1000, max: 8, standardHeaders: true, legacyHeaders: false, message: { erro: 'Muitos pedidos de código. Espere alguns minutos.' } });
-const limitadorEntrar = rateLimit({ windowMs: 10 * 60 * 1000, max: 20, standardHeaders: true, legacyHeaders: false, message: { erro: 'Muitas tentativas. Espere alguns minutos.' } });
-const limitador = rateLimit({ windowMs: 60 * 1000, max: 60, standardHeaders: true, legacyHeaders: false });
+const limitadorCodigo = rateLimit({ keyGenerator: chaveDoIp, windowMs: 10 * 60 * 1000, max: 8, standardHeaders: true, legacyHeaders: false, message: { erro: 'Muitos pedidos de código. Espere alguns minutos.' } });
+const limitadorEntrar = rateLimit({ keyGenerator: chaveDoIp, windowMs: 10 * 60 * 1000, max: 20, standardHeaders: true, legacyHeaders: false, message: { erro: 'Muitas tentativas. Espere alguns minutos.' } });
+const limitador = rateLimit({ keyGenerator: chaveDoIp, windowMs: 60 * 1000, max: 60, standardHeaders: true, legacyHeaders: false });
 
 function responder(res, e, onde) {
   if (e?.status && e.status < 500) return res.status(e.status).json({ erro: e.message, campos: e.campos });

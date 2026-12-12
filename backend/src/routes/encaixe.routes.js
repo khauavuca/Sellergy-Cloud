@@ -130,6 +130,9 @@ roteador.post('/fila', requerPermissao('AGENDA', 'criar'), async (req, res) => {
     if (!clienteId) return;
     const r = encaixe.normalizarEntradaFila(req.body || {});
     if (r.erro) return res.status(422).json({ erro: r.erro, campos: r.campos });
+    // Quem so ve a propria agenda so poe gente na PROPRIA fila.
+    const espEscopo = await especialistaDoEscopo(req);
+    if (espEscopo) r.dados.especialistaId = espEscopo;
     const entrada = await encaixe.adicionarNaFila({ clienteId, dados: r.dados });
     res.status(201).json(entrada);
   } catch (e) {
@@ -171,6 +174,12 @@ roteador.post('/vagas/:id/ofertar', requerPermissao('AGENDA', 'editar'), async (
   try {
     const clienteId = clienteDe(req, res);
     if (!clienteId) return;
+    // Quem so ve a propria agenda nao oferta vaga de outra profissional.
+    const espEscopo = await especialistaDoEscopo(req);
+    if (espEscopo) {
+      const vaga = await prisma.ofertaEncaixe.findFirst({ where: { id: req.params.id, clienteId, especialistaId: espEscopo }, select: { id: true } });
+      if (!vaga) return res.status(404).json({ erro: 'Vaga não encontrada.' });
+    }
     const r = await encaixe.ofertar({ clienteId, ofertaId: req.params.id });
     res.json(r);
   } catch (e) {
@@ -182,8 +191,9 @@ roteador.post('/vagas/:id/descartar', requerPermissao('AGENDA', 'editar'), async
   try {
     const clienteId = clienteDe(req, res);
     if (!clienteId) return;
+    const espEscopo = await especialistaDoEscopo(req);
     const r = await prisma.ofertaEncaixe.updateMany({
-      where: { id: req.params.id, clienteId, status: { in: ['VAGA', 'EXPIRADA'] } }, data: { status: 'CANCELADA' },
+      where: { id: req.params.id, clienteId, ...(espEscopo ? { especialistaId: espEscopo } : {}), status: { in: ['VAGA', 'EXPIRADA'] } }, data: { status: 'CANCELADA' },
     });
     if (!r.count) return res.status(409).json({ erro: 'Essa vaga não pode mais ser descartada.' });
     res.json({ ok: true });

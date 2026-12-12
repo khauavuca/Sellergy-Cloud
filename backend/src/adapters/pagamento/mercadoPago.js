@@ -23,7 +23,8 @@ function urlNotificacao(refExterna) {
 function normalizarStatus(s) {
   switch (s) {
     case 'approved': return STATUS.PAGO;
-    case 'authorized': return STATUS.PAGO;
+    // Autorizado sem captura ainda nao e dinheiro recebido.
+    case 'authorized':
     case 'pending':
     case 'in_process':
     case 'in_mediation': return STATUS.PENDENTE;

@@ -21,6 +21,7 @@ const { configLembreteEfetiva, contarLembretesDoMes } = require('../agenda/lembr
 const { limiteDo } = require('../planos/recursos');
 const { contarNotasDoMes } = require('../fiscal/limiteNotas');
 const rateLimit = require('express-rate-limit');
+const { chaveDoIp } = require('../seguranca/ipCliente');
 const { lerCupons, validarCupomParaAssinatura, reservarCupom, liberarCupom, mensalidadeComCupom, cupomPublico, ciclosDoCupom } = require('../admin/planos');
 const { assinarPlano, cancelarAssinatura, manterAssinatura, faturaDeArrependimento, DIAS_ARREPENDIMENTO } = require('../assinatura/cobranca');
 const { validarDocumento } = require('../utils/validacaoFiscal');
@@ -249,6 +250,7 @@ const limitadorCancelar = rateLimit({
 
 // Limite mais curto pra conferir cupom (impede chutar codigos).
 const limitadorCupom = rateLimit({
+  keyGenerator: chaveDoIp,
   windowMs: 15 * 60 * 1000, max: 10, standardHeaders: true, legacyHeaders: false,
   message: { erro: 'Muitas tentativas. Tente de novo em alguns minutos.' },
 });

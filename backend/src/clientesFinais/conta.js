@@ -14,6 +14,7 @@ const { telefoneParaExibir } = require('./porTelefone');
 
 const MINUTOS_CODIGO = 10;
 const MAX_TENTATIVAS = 5;
+const VALIDADE_SESSAO = '90d';
 const MAX_CODIGOS_POR_HORA = 5;
 // Sessao do cliente final nao vence: entrou uma vez, fica logado ate sair
 // ("Sair" na conta) ou limpar o navegador.
@@ -76,7 +77,8 @@ async function pedirCodigo({ telefone, clienteId, nomeNegocio }) {
 }
 
 function emitirToken(conta) {
-  return jwt.sign({ sub: conta.id, tel: conta.telefone }, segredo(), { audience: AUDIENCIA });
+  // Vence em 90 dias sem uso (a loja renova a cada visita, em /renovar).
+  return jwt.sign({ sub: conta.id, tel: conta.telefone }, segredo(), { audience: AUDIENCIA, expiresIn: VALIDADE_SESSAO });
 }
 
 /** Confere (e gasta) o codigo mais recente desse telefone. Lanca erro se nao bater. */
@@ -88,13 +90,16 @@ async function conferirCodigo(chave, codigo) {
     where: { telefone: chave, usadoEm: null }, orderBy: { criadoEm: 'desc' },
   });
   if (!registro || registro.expiraEm.getTime() < Date.now()) throw erro('Esse código venceu. Peça outro.', 422, { campos: ['codigo'] });
-  if (registro.tentativas >= MAX_TENTATIVAS) throw erro('Tentativas demais. Peça um código novo.', 429);
+  // Reserva a tentativa ANTES de comparar (atomico): pedidos em rajada nao
+  // passam todos pelo teto lendo o mesmo contador.
+  const reserva = await prisma.codigoAcessoCliente.updateMany({
+    where: { id: registro.id, usadoEm: null, tentativas: { lt: MAX_TENTATIVAS } },
+    data: { tentativas: { increment: 1 } },
+  });
+  if (reserva.count !== 1) throw erro('Tentativas demais. Peça um código novo.', 429);
 
   const ok = crypto.timingSafeEqual(Buffer.from(registro.codigoHash, 'hex'), Buffer.from(hashCodigo(chave, c), 'hex'));
-  if (!ok) {
-    await prisma.codigoAcessoCliente.update({ where: { id: registro.id }, data: { tentativas: { increment: 1 } } });
-    throw erro('Código errado. Confira a mensagem no WhatsApp.', 422, { campos: ['codigo'] });
-  }
+  if (!ok) throw erro('Código errado. Confira a mensagem no WhatsApp.', 422, { campos: ['codigo'] });
   // Uso unico (condicional: dois cliques juntos nao entram duas vezes).
   const uso = await prisma.codigoAcessoCliente.updateMany({ where: { id: registro.id, usadoEm: null }, data: { usadoEm: new Date() } });
   if (uso.count !== 1) throw erro('Esse código já foi usado. Peça outro.');
@@ -210,7 +215,8 @@ function lerSessao(req) {
   const m = h.match(/^Cliente\s+(.+)$/i);
   if (!m) return null;
   try {
-    const p = jwt.verify(m[1], segredo(), { audience: AUDIENCIA });
+    // maxAge: token antigo, emitido sem prazo, tambem vence pela data de emissao.
+    const p = jwt.verify(m[1], segredo(), { audience: AUDIENCIA, maxAge: VALIDADE_SESSAO });
     return p?.sub && p?.tel ? { contaId: p.sub, telefone: p.tel } : null;
   } catch {
     return null;

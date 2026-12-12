@@ -11,6 +11,7 @@ const express = require('express');
 const { VERSAO_TERMOS, aceitouTermos } = require('../legal/versao');
 const bcrypt = require('bcryptjs');
 const rateLimit = require('express-rate-limit');
+const { chaveDoIp } = require('../seguranca/ipCliente');
 const prisma = require('../prisma');
 const { limiteDo, CAMPOS_ASSINATURA } = require('../planos/recursos');
 const {
@@ -21,10 +22,12 @@ const regras = require('../convites/regras');
 const roteador = express.Router();
 
 const limitadorLeitura = rateLimit({
+  keyGenerator: chaveDoIp,
   windowMs: 15 * 60 * 1000, max: 60, standardHeaders: true, legacyHeaders: false,
   message: { erro: 'Muitas tentativas. Espere alguns minutos e tente de novo.' },
 });
 const limitadorAceite = rateLimit({
+  keyGenerator: chaveDoIp,
   windowMs: 15 * 60 * 1000, max: 10, standardHeaders: true, legacyHeaders: false,
   message: { erro: 'Muitas tentativas. Espere alguns minutos e tente de novo.' },
 });

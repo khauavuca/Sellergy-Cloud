@@ -71,8 +71,12 @@ export default function ClientsPage() {
         await api.put(`/clientes/${dados.id}`, dados);
         toast.success('Cliente atualizado');
       } else {
-        await api.post('/clientes', dados);
-        toast.success('Cliente criado. Senha padrao 123456 (sera trocada no 1o login)');
+        const { data: criado } = await api.post('/clientes', dados);
+        toast.success('Cliente criado');
+        // A senha provisoria aparece so agora: fica numa caixa que nao some sozinha.
+        if (criado?.senhaProvisoria) {
+          window.prompt('Senha provisória do cliente (copie e repasse; ele troca no primeiro acesso). Ela não aparece de novo:', criado.senhaProvisoria);
+        }
       }
       setModal({ open: false, data: null });
       carregar();
@@ -258,7 +262,7 @@ function ModalCliente({ isOpen, onClose, cliente, onSalvar }) {
   };
 
   return (
-    <Modal isOpen={isOpen} onClose={onClose} title={cliente ? 'Editar cliente' : 'Novo cliente'} description={cliente ? null : 'Sera criado um usuario CLIENT com senha padrao 123456.'} size="lg">
+    <Modal isOpen={isOpen} onClose={onClose} title={cliente ? 'Editar cliente' : 'Novo cliente'} description={cliente ? null : 'Será criado o acesso do dono com uma senha provisória, mostrada ao salvar.'} size="lg">
       <form onSubmit={handleSubmit} className="space-y-4">
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
           <Input label="Nome / Razao social" value={form.nome} onChange={(e) => setForm({ ...form, nome: e.target.value })} required autoFocus />

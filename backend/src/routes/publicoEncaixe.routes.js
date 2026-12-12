@@ -9,14 +9,16 @@
 
 const express = require('express');
 const rateLimit = require('express-rate-limit');
+const { chaveDoIp } = require('../seguranca/ipCliente');
 const prisma = require('../prisma');
 const { responderEnvio } = require('../agenda/encaixe');
 const { primeiroNome } = require('../agenda/utilAgenda');
 
 const roteador = express.Router();
 
-const limitadorLeitura = rateLimit({ windowMs: 60 * 1000, max: 60, standardHeaders: true, legacyHeaders: false });
+const limitadorLeitura = rateLimit({ keyGenerator: chaveDoIp, windowMs: 60 * 1000, max: 60, standardHeaders: true, legacyHeaders: false });
 const limitadorEscrita = rateLimit({
+  keyGenerator: chaveDoIp,
   windowMs: 15 * 60 * 1000, max: 20, standardHeaders: true, legacyHeaders: false,
   message: { erro: 'Muitas tentativas. Tente de novo mais tarde.' },
 });

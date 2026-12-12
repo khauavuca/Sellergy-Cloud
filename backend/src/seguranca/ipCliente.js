@@ -38,4 +38,21 @@ function ipDoCliente(req) {
   return req?.ip || salto || 'desconhecido';
 }
 
-module.exports = { ipDoCliente, ehEnderecoInterno };
+/** IPv6 agrupado na sub-rede /64 (quem controla um /64 troca de endereco a cada pedido). PURA. */
+function agruparIp(ip) {
+  let a = String(ip || '').trim().toLowerCase();
+  if (a.startsWith('::ffff:') && net.isIPv4(a.slice(7))) a = a.slice(7);
+  if (!net.isIPv6(a)) return a || 'desconhecido';
+  const [antes, depois = ''] = a.split('::');
+  const ini = antes ? antes.split(':') : [];
+  const fim = a.includes('::') ? (depois ? depois.split(':') : []) : [];
+  const grupos = a.includes('::') ? [...ini, ...Array(Math.max(0, 8 - ini.length - fim.length)).fill('0'), ...fim] : ini;
+  return `${grupos.slice(0, 4).map((g) => (g || '0').replace(/^0+(?=.)/, '')).join(':')}::/64`;
+}
+
+/** Chave dos limitadores por IP: IP real do visitante, com IPv6 em /64. */
+function chaveDoIp(req) {
+  return agruparIp(ipDoCliente(req));
+}
+
+module.exports = { ipDoCliente, ehEnderecoInterno, agruparIp, chaveDoIp };

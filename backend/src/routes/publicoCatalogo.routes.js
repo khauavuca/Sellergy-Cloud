@@ -16,6 +16,7 @@
 
 const express = require('express');
 const rateLimit = require('express-rate-limit');
+const { chaveDoIp } = require('../seguranca/ipCliente');
 const QRCode = require('qrcode');
 const prisma = require('../prisma');
 const { temRecurso } = require('../planos/recursos');
@@ -31,8 +32,9 @@ const { normalizarItens } = require('../pedidos/regras');
 
 const roteador = express.Router();
 
-const limitadorLeitura = rateLimit({ windowMs: 60 * 1000, max: 60, standardHeaders: true, legacyHeaders: false });
+const limitadorLeitura = rateLimit({ keyGenerator: chaveDoIp, windowMs: 60 * 1000, max: 60, standardHeaders: true, legacyHeaders: false });
 const limitadorEscrita = rateLimit({
+  keyGenerator: chaveDoIp,
   windowMs: 60 * 60 * 1000, max: 10, standardHeaders: true, legacyHeaders: false,
   message: { erro: 'Muitos pedidos seguidos. Tente de novo mais tarde.' },
 });
@@ -40,6 +42,7 @@ const limitadorEscrita = rateLimit({
 // Cotacao de frete: o cliente troca de endereco e de sacola algumas vezes antes
 // de fechar. Limite proprio (a escrita de pedidos e bem mais apertada).
 const limitadorCotacao = rateLimit({
+  keyGenerator: chaveDoIp,
   windowMs: 10 * 60 * 1000, max: 40, standardHeaders: true, legacyHeaders: false,
   message: { erro: 'Muitas cotações seguidas. Tente de novo em alguns minutos.' },
 });
@@ -115,13 +118,13 @@ function exigeCpf(cliente) {
 // Cartao do pedido: o corpo traz so o token do banco (nunca o cartao) e o
 // valor sai do pedido. Limite curto: tentativa de cartao e alvo de teste de
 // cartao roubado.
-const limitadorCartao = rateLimit({ windowMs: 15 * 60 * 1000, max: 6, standardHeaders: true, legacyHeaders: false, message: { erro: 'Muitas tentativas. Espere alguns minutos ou pague com Pix.' } });
+const limitadorCartao = rateLimit({ keyGenerator: chaveDoIp, windowMs: 15 * 60 * 1000, max: 6, standardHeaders: true, legacyHeaders: false, message: { erro: 'Muitas tentativas. Espere alguns minutos ou pague com Pix.' } });
 
 async function pedidoParaPagar(token) {
   if (typeof token !== 'string' || !/^[A-Za-z0-9_-]{16,64}$/.test(token)) return null;
   const pedido = await prisma.pedido.findUnique({
     where: { tokenPublico: token },
-    select: { id: true, clienteId: true, numero: true, total: true, status: true, nomeCliente: true, telefone: true },
+    select: { id: true, clienteId: true, numero: true, total: true, valorEntrada: true, status: true, nomeCliente: true, telefone: true },
   });
   return pedido && pedido.status === 'AGUARDANDO_PAGAMENTO' ? pedido : null;
 }
@@ -184,7 +187,7 @@ roteador.get('/pedido/:token', limitadorLeitura, async (req, res) => {
     const pedido = await prisma.pedido.findUnique({
       where: { tokenPublico: token },
       select: {
-        id: true, clienteId: true, numero: true, nomeCliente: true, itens: true, subtotal: true, frete: true, total: true,
+        id: true, clienteId: true, numero: true, nomeCliente: true, itens: true, subtotal: true, frete: true, total: true, valorEntrada: true,
         entrega: true, endereco: true, status: true, cobrancaId: true, linkPagamento: true, formaEscolhida: true, erroCobranca: true,
         criadoEm: true, pagoEm: true, entregueEm: true, canceladoEm: true,
       },

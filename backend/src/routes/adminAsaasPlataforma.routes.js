@@ -8,6 +8,7 @@
 
 const express = require('express');
 const rateLimit = require('express-rate-limit');
+const { chaveDoIp } = require('../seguranca/ipCliente');
 const middlewareAutenticacao = require('../middlewares/auth.middleware');
 const { requerAdmin } = require('../middlewares/permissoes.middleware');
 const { registrarAuditoria } = require('../seguranca/auditoria');
@@ -18,7 +19,7 @@ roteador.use(middlewareAutenticacao);
 roteador.use(requerAdmin);
 
 // Testar e salvar batem no Asaas com uma chave digitada: limite baixo.
-const limiteEscrita = rateLimit({ windowMs: 15 * 60 * 1000, max: 20, standardHeaders: true, legacyHeaders: false, message: { erro: 'Muitas tentativas. Espere alguns minutos.' } });
+const limiteEscrita = rateLimit({ keyGenerator: chaveDoIp, windowMs: 15 * 60 * 1000, max: 20, standardHeaders: true, legacyHeaders: false, message: { erro: 'Muitas tentativas. Espere alguns minutos.' } });
 
 function baseApi(req) {
   const host = req.get('host');

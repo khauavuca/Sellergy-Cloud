@@ -96,6 +96,12 @@ roteador.post('/pagamento/:provedor', async (req, res) => {
     //    fixture) e ambiente (producao x sandbox) saem do mesmo lugar que a
     //    criacao da cobranca usa — ver services/pagamentoService.js.
     const config = await prisma.configuracaoPagamento.findUnique({ where: { clienteId: cobranca.clienteId } });
+    // O negocio trocou de provedor depois dessa cobranca: a chave guardada e
+    // do provedor NOVO e nao pode ser enviada ao antigo (vazaria a chave).
+    if (config && config.provedor && config.provedor !== provedor) {
+      console.warn(`[webhook/pagamento] provedor da cobranca (${provedor}) difere do atual do tenant (cobranca=${cobranca.id}).`);
+      return res.status(200).json({ ok: true, ignorado: 'provedor trocado' });
+    }
     const credencial = config?.credencialId
       ? await carregarCredencialDecifrada({ credencialId: config.credencialId, clienteId: cobranca.clienteId }).catch(() => null)
       : null;
