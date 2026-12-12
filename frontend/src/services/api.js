@@ -25,7 +25,15 @@ try {
   localStorage.removeItem('@sellergy:token');
 } catch { /* navegador com storage bloqueado: nada a fazer */ }
 
+// Conta as gravacoes em andamento (POST/PUT/PATCH/DELETE). O Modal usa isso
+// pra segurar o segundo clique em Salvar ate a primeira terminar.
+let escritasPendentes = 0;
+export const haEscritaPendente = () => escritasPendentes > 0;
+const ehEscrita = (c) => c && !['get', 'head', 'options'].includes(String(c.method || 'get').toLowerCase());
+const fimEscrita = (c) => { if (ehEscrita(c)) escritasPendentes = Math.max(0, escritasPendentes - 1); };
+
 api.interceptors.request.use((config) => {
+  if (ehEscrita(config)) escritasPendentes += 1;
   // O cabecalho prova que a requisicao partiu do nosso front: um site atacante
   // consegue fazer o navegador enviar o cookie, mas nao consegue ler este valor.
   if (csrfEmMemoria) {
@@ -41,8 +49,9 @@ export const ROTA_CONFIGURAR_2FA = '/admin/configuracoes/perfil';
 export const EVENTO_SESSAO_EXPIRADA = 'sellergy:sessao-expirada';
 
 api.interceptors.response.use(
-  (resposta) => resposta,
+  (resposta) => { fimEscrita(resposta?.config); return resposta; },
   (erro) => {
+    fimEscrita(erro?.config);
     // Parte da API responde { error } e parte { erro }; as telas leem `erro`.
     // Normaliza aqui pra mensagem certa sempre aparecer (o servidor tambem manda os dois).
     const dados = erro?.response?.data;

@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
+import { lerValor } from '../utils/lerValor';
 import {
   DollarSign, AlertCircle, Plus, MoreHorizontal,
   Edit2, Trash2, CheckCircle2, XCircle, Tag, ArrowDownToLine, ArrowUpFromLine,
@@ -1114,7 +1115,7 @@ function ModalLancamento({ isOpen, onClose, lanc, categorias, catalogo = [], onS
 
   const handleSubmit = (e) => {
     e.preventDefault();
-    const valorNumber = Number(String(form.valor).replace(',', '.'));
+    const valorNumber = lerValor();
     if (!Number.isFinite(valorNumber) || valorNumber <= 0) {
       alert('O valor deve ser maior que zero');
       return;
@@ -1782,7 +1783,7 @@ function ModalAbrirCaixa({ isOpen, onClose, onConfirmar }) {
   const [enviando, enviar] = useEnvio();
   const handleSubmit = (e) => {
     e.preventDefault();
-    const v = Number(String(fundoCaixa).replace(',', '.'));
+    const v = lerValor();
     if (!Number.isFinite(v) || v < 0) {
       alert('Fundo de caixa precisa ser um número ≥ 0.');
       return;
@@ -1847,7 +1848,7 @@ function ModalFecharCaixa({ isOpen, onClose, sessao, onConfirmar }) {
   if (!sessao) return null;
 
   const saldoEsperado = sessao.saldoEsperado ?? sessao.fundoCaixa ?? 0;
-  const saldoRealNum = saldoReal === '' ? NaN : Number(String(saldoReal).replace(',', '.'));
+  const saldoRealNum = saldoReal === '' ? NaN : lerValor();
   const diferenca = Number.isFinite(saldoRealNum) ? Number((saldoRealNum - saldoEsperado).toFixed(2)) : null;
   const exigeObservacao = diferenca !== null && Math.abs(diferenca) > LIMITE_DIFERENCA_CAIXA;
   const observacaoOk = !exigeObservacao || observacao.trim().length >= 3;
@@ -2093,7 +2094,7 @@ function ModalContaPagar({ isOpen, onClose, conta, categorias, onSalvar }) {
   const [enviando, enviar] = useEnvio();
   const handleSubmit = (e) => {
     e.preventDefault();
-    const valor = Number(String(form.valorPadrao).replace(',', '.'));
+    const valor = lerValor();
     if (!form.nome.trim() || !Number.isFinite(valor) || valor < 0) {
       alert('Preencha nome e valor padrão corretamente.');
       return;
@@ -2182,7 +2183,7 @@ function ModalPagarConta({ isOpen, onClose, contaSelecionada, contas, sessaoCaix
   const [enviando, enviar] = useEnvio();
   const handleSubmit = (e) => {
     e.preventDefault();
-    const v = Number(String(valor).replace(',', '.'));
+    const v = lerValor();
     if (!conta || !Number.isFinite(v) || v <= 0) {
       alert('Selecione a conta e informe um valor > 0.');
       return;
@@ -2296,7 +2297,7 @@ function ModalMovimentacaoCaixa({ isOpen, tipo, onClose, onConfirmar }) {
 
   const handleSubmit = (e) => {
     e.preventDefault();
-    const v = Number(String(valor).replace(',', '.'));
+    const v = lerValor();
     if (!Number.isFinite(v) || v <= 0) {
       alert('Valor precisa ser > 0.');
       return;

@@ -2,6 +2,7 @@
 // Modelos (o que se vende), venda (caixa ou Pix parcelado) e clientes com
 // pacote (saldo, pagamento, validade). Regra no backend: src/agenda/pacotes.js.
 import { useCallback, useEffect, useState } from 'react';
+import { lerValor } from '../utils/lerValor';
 import { Link } from 'react-router-dom';
 import { Plus, Package, Loader2, AlertCircle, Edit2, ShoppingBag, Send, XCircle, Lock, RefreshCw, Search, CalendarPlus } from 'lucide-react';
 import api from '../services/api';
@@ -536,7 +537,7 @@ function ModalModeloConteudo({ isOpen, modelo, onClose, onSalvo }) {
     setSalvando(true);
     setErros([]);
     const corpo = {
-      nome: form.nome, produtoId: form.produtoId, sessoes: Number(form.sessoes), preco: Number(String(form.preco).replace(',', '.')),
+      nome: form.nome, produtoId: form.produtoId, sessoes: Number(form.sessoes), preco: lerValor(form.preco),
       validadeDias: Number(form.validadeDias), intervaloMinDias: form.intervaloMinDias ? Number(form.intervaloMinDias) : null,
     };
     try {
@@ -553,8 +554,8 @@ function ModalModeloConteudo({ isOpen, modelo, onClose, onSalvo }) {
   };
 
   const erro = (c) => (erros.includes(c) ? 'Confira este campo' : undefined);
-  const porSessao = Number(form.sessoes) > 0 && Number(String(form.preco).replace(',', '.')) > 0
-    ? Number(String(form.preco).replace(',', '.')) / Number(form.sessoes) : null;
+  const porSessao = Number(form.sessoes) > 0 && lerValor(form.preco) > 0
+    ? lerValor(form.preco) / Number(form.sessoes) : null;
 
   return (
     <Modal isOpen={isOpen} onClose={onClose} title={modelo ? 'Editar pacote' : 'Novo pacote'} description={modelo ? 'Mudanças valem pra próximas vendas; quem já comprou mantém o que comprou.' : 'O que você vai vender: serviço, quantas sessões, preço e validade.'} size="lg">

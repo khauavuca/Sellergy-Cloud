@@ -26,6 +26,7 @@ const Textarea = forwardRef(function Textarea({
       {label && (
         <label htmlFor={idCampo} className={labelCls}>
           {label}
+          {props.required && <span className="text-[var(--danger)] ml-0.5" aria-hidden="true">*</span>}
         </label>
       )}
       <textarea

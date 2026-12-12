@@ -371,3 +371,11 @@ a:focus-visible {
   main, header, [role='dialog'] { overflow-wrap: break-word; }
   main img, main video, main iframe { max-width: 100%; }
 }
+
+/* Celular: campos com 16px (o iPhone nao da zoom ao tocar) e rotulos legiveis. */
+@media (max-width: 639px) {
+  input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='color']),
+  select,
+  textarea { font-size: 16px !important; }
+  [role='dialog'] label { font-size: 14px; }
+}

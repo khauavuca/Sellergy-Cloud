@@ -2,6 +2,7 @@
 // Fechamento do mes por profissional, regra de cada uma, vale, pagar (com
 // saida no financeiro e recibo no WhatsApp). Regra: src/agenda/comissoes.js.
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { lerValor } from '../utils/lerValor';
 import { ChevronLeft, ChevronRight, Loader2, AlertCircle, Percent, Wallet, Pencil, Undo2, HandCoins } from 'lucide-react';
 import api from '../services/api';
 import {
@@ -14,7 +15,7 @@ import { formatarTelefoneBR } from '../utils/formatTelefone';
 
 const fmtBRL = (v) => Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 const iniciais = (n) => String(n || '').trim().split(/\s+/).slice(0, 2).map((p) => p[0]).join('').toUpperCase();
-const num = (v) => Number(String(v ?? '').replace(',', '.'));
+const num = (v) => lerValor(v ?? '');
 const primeiroNome = (n) => String(n || '').split(' ')[0];
 const dataCurta = (d) => new Date(d).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', timeZone: 'America/Sao_Paulo' });
 

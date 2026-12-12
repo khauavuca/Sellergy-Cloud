@@ -8,6 +8,7 @@
 // formulario oferece criar a categoria ali e o "Eu mesmo atendo". Erros
 // aparecem no campo (nada de alert() do navegador).
 import { useRef, useState } from 'react';
+import { lerValor } from '../../utils/lerValor';
 import { Link } from 'react-router-dom';
 import { Trash2, Plus, UserCheck } from 'lucide-react';
 import {
@@ -43,6 +44,25 @@ function formInicialProduto(produto) {
 }
 
 // Erro da API ({ erro, campos }) -> { campo: mensagem }. Sem campo -> _geral.
+// O sinal só é cobrado a partir de R$ 1,00: abaixo disso o horário é marcado
+// sem cobrança, e a tela precisa dizer isso antes de salvar.
+const SINAL_MINIMO = 1;
+function AvisoSinal({ percentual, preco }) {
+  const pct = Number(percentual);
+  if (percentual === '' || percentual == null || !Number.isFinite(pct) || pct <= 0) return null;
+  if (!Number.isFinite(preco) || preco <= 0) return null;
+  const valor = Math.round(preco * pct) / 100;
+  const texto = valor.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+  if (valor < SINAL_MINIMO) {
+    return (
+      <p role="status" className="m-0 text-xs leading-relaxed text-[var(--warning-text,var(--danger-text))]">
+        Com {pct}% o sinal seria de {texto}. Abaixo de R$ 1,00 o sinal não é cobrado: aumente o percentual ou deixe 0.
+      </p>
+    );
+  }
+  return <p className="m-0 text-xs text-[var(--text-muted)]">O sinal deste serviço fica em {texto}.</p>;
+}
+
 function errosDaApi(e) {
   const d = e?.response?.data || {};
   const msg = d.erro || d.error || 'Não foi possível salvar. Tente de novo.';
@@ -57,6 +77,10 @@ export default function FormServico({
   onCriarCategoria, onEuAtendo,
 }) {
   const [form, setFormBruto] = useState(() => formInicialProduto(produto));
+  // Preço usado pra mostrar quanto dá o sinal: na edição, a variação mais barata.
+  const precoParaSinal = produto
+    ? Math.min(...(produto.variacoes || []).map((v) => Number(v.preco) || 0).filter((p) => p > 0), Infinity)
+    : lerValor(form.preco ?? '');
   const [erros, setErros] = useState({});
   const [salvando, setSalvando] = useState(false);
   const [novaCategoria, setNovaCategoria] = useState('');
@@ -318,6 +342,7 @@ export default function FormServico({
           onChange={(e) => setForm({ ...form, sinalPercentual: e.target.value, sinalAlterado: true })}
           hint="Vazio = usa o padrão de Configurações › Operação. 0 = este serviço não cobra sinal. Só cobra se o recebimento por Pix estiver configurado em Configurações › Integrações."
         />
+        <AvisoSinal percentual={form.sinalPercentual} preco={precoParaSinal} />
       </div>
 
       {/* Quem atende — obrigatório. A agenda usa este vínculo pra reservar o

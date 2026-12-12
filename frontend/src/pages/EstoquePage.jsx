@@ -221,7 +221,7 @@ export default function EstoquePage() {
       setModalMov({ open: false });
       carregar();
     } catch (e) {
-      toast.error(e.response?.data?.error || 'Erro ao movimentar');
+      toast.error(e.response?.data?.erro || e.response?.data?.error || 'Erro ao movimentar');
     }
   };
 
@@ -233,7 +233,7 @@ export default function EstoquePage() {
       setModalProduto({ open: false, data: null });
       carregar();
     } catch (e) {
-      toast.error(e.response?.data?.error || 'Erro ao criar produto');
+      toast.error(e.response?.data?.erro || e.response?.data?.error || 'Erro ao criar produto');
     }
   };
 
@@ -260,7 +260,7 @@ export default function EstoquePage() {
       toast.success('Categoria excluída');
       carregar();
     } catch (e) {
-      toast.error(e.response?.data?.error || 'Erro ao excluir');
+      toast.error(e.response?.data?.erro || e.response?.data?.error || 'Erro ao excluir');
     }
   };
 

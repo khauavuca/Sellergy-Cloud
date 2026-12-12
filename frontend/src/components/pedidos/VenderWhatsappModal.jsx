@@ -1,6 +1,7 @@
 // "Vender pelo WhatsApp": monta o pedido na mao (cliente + produtos) e manda
 // o link de pagamento no WhatsApp do cliente. O total final e o do servidor.
 import { useEffect, useRef, useState } from 'react';
+import { lerValor } from '../../utils/lerValor';
 import { Search, Plus, Minus, Trash2, Send, CheckCircle2, Copy, AlertCircle, UserRound, Loader2 } from 'lucide-react';
 import clsx from 'clsx';
 import api from '../../services/api';
@@ -71,7 +72,7 @@ export default function VenderWhatsappModal({ isOpen, onClose, onCriado, pedeCpf
   const mudarQtd = (id, q) => setItens((lista) => (q <= 0 ? lista.filter((i) => i.variacaoId !== id) : lista.map((i) => (i.variacaoId === id ? { ...i, quantidade: Math.min(q, 99) } : i))));
 
   const subtotal = itens.reduce((t, i) => t + i.preco * i.quantidade, 0);
-  const freteNum = form.entrega === 'ENTREGA' && form.frete.trim() ? Number(form.frete.replace(',', '.')) || 0 : 0;
+  const freteNum = form.entrega === 'ENTREGA' && form.frete.trim() ? (Number.isFinite(lerValor(form.frete)) ? lerValor(form.frete) : 0) : 0;
   const primeiro = (form.nome || '').trim().split(/\s+/)[0];
 
   const enviar = async (e) => {

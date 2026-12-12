@@ -266,7 +266,7 @@ export default function CRMPage() {
       if (leadAvulso?.id === lead.id) setLeadAvulso(r.data);
       carregar();
     } catch (e) {
-      toast.error(e.response?.data?.erro || 'Erro ao mover');
+      toast.error((e.response?.data?.erro || e.response?.data?.error) || 'Erro ao mover');
     }
   };
 
@@ -277,7 +277,7 @@ export default function CRMPage() {
       toast.success('Etapa ligada');
       carregar();
     } catch (e) {
-      toast.error(e.response?.data?.erro || 'Erro ao ligar a etapa');
+      toast.error((e.response?.data?.erro || e.response?.data?.error) || 'Erro ao ligar a etapa');
     }
   };
 
@@ -288,7 +288,7 @@ export default function CRMPage() {
       toast.success('Etapa desligada');
       carregar();
     } catch (e) {
-      toast.error(e.response?.data?.erro || 'Erro ao desligar a etapa');
+      toast.error((e.response?.data?.erro || e.response?.data?.error) || 'Erro ao desligar a etapa');
     }
   };
 
@@ -1176,7 +1176,7 @@ function FichaLead({ lead, stages, etapa, situacao, agora, carregando, onEditar,
       const r = await api.post('/conversas/abrir', { telefone: lead.telefone, nome: lead.nome });
       navigate(`/app/whatsapp?c=${r.data.id}`);
     } catch (err) {
-      toast.error(err.response?.data?.erro || 'Não foi possível abrir a conversa.');
+      toast.error((err.response?.data?.erro || err.response?.data?.error) || 'Não foi possível abrir a conversa.');
       setAbrindoConversa(false);
     }
   };
@@ -1205,7 +1205,7 @@ function FichaLead({ lead, stages, etapa, situacao, agora, carregando, onEditar,
       setNovaObs('');
       toast.success('Observação adicionada');
     } catch (e) {
-      toast.error(e.response?.data?.erro || 'Erro ao adicionar');
+      toast.error((e.response?.data?.erro || e.response?.data?.error) || 'Erro ao adicionar');
     } finally {
       setCarregandoObs(false);
     }
