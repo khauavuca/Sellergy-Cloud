@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Loja online · layout novo (protótipo)</title>
+<style>
+  :root{
+    --bg-app:#FAFAF7;--bg-card:#fff;--bg-subtle:#F5F5F2;--border:#E8E8E5;--border-strong:#D9D9D4;
+    --text:#0A0A0A;--text-2:#3D3D3A;--muted:#8A8A85;--primary:#136F4D;--primary-soft:#E3F1EA;
+    --warn:#9A5B00;--warn-soft:#FFF4DF;--danger:#B42318;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg-app);color:var(--text);font:14px/1.45 Inter,-apple-system,"Segoe UI",Roboto,Arial,sans-serif}
+  button{font:inherit;cursor:pointer}
+  .topo{height:64px;background:#fff;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:16px;padding:0 28px}
+  .topo small{display:block;color:var(--muted);font-size:12px}
+  .topo b{font-size:18px}
+  .pagina{max-width:1320px;margin:0 auto;padding:20px 28px 120px}
+  .abas{display:inline-flex;gap:4px;background:#fff;border:1px solid var(--border);border-radius:12px;padding:4px;margin-bottom:16px}
+  .abas button{border:0;background:transparent;padding:8px 16px;border-radius:9px;font-weight:600;color:var(--text-2)}
+  .abas button.on{background:var(--text);color:#fff}
+
+  /* Faixa da loja */
+  .hero{background:#fff;border:1px solid var(--border);border-radius:16px;padding:20px 24px;display:grid;grid-template-columns:auto 1fr auto;gap:20px;align-items:center}
+  .logo{width:64px;height:64px;border-radius:14px;background:#7A0F2A;color:#fff;display:grid;place-items:center;font-weight:800;font-size:11px;letter-spacing:.5px}
+  .hero h1{margin:0;font-size:20px}
+  .link{display:flex;align-items:center;gap:8px;margin-top:6px;flex-wrap:wrap}
+  .link code{background:var(--bg-subtle);border:1px solid var(--border);border-radius:8px;padding:6px 10px;font-size:13px;color:var(--text-2)}
+  .btn{height:36px;padding:0 14px;border-radius:9px;border:1px solid var(--border-strong);background:#fff;font-weight:600;font-size:13px;display:inline-flex;align-items:center;gap:6px}
+  .btn.pri{background:var(--primary);border-color:var(--primary);color:#fff}
+  .btn.ghost{border-color:transparent;background:transparent;color:var(--primary)}
+  .status{display:flex;flex-direction:column;align-items:flex-end;gap:8px}
+  .pill{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;font-size:12px;font-weight:700}
+  .pill.on{background:var(--primary-soft);color:var(--primary)}
+  .pill.off{background:var(--bg-subtle);color:var(--muted)}
+  .pill i{width:8px;height:8px;border-radius:50%;background:currentColor}
+  .checks{grid-column:1/-1;display:flex;gap:8px;flex-wrap:wrap;border-top:1px solid var(--border);padding-top:14px}
+  .chk{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;color:var(--text-2);background:var(--bg-subtle);border-radius:999px;padding:5px 11px}
+  .chk.ok::before{content:"✓";color:var(--primary);font-weight:800}
+  .chk.falta{background:var(--warn-soft);color:var(--warn)}
+  .chk.falta::before{content:"!";font-weight:800}
+
+  /* Grade */
+  .grade{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:16px;margin-top:16px;align-items:start}
+  .card{background:#fff;border:1px solid var(--border);border-radius:16px;overflow:hidden}
+  .card+.card{margin-top:16px}
+  .cab{padding:18px 22px 4px}
+  .cab h2{margin:0;font-size:15px}
+  .cab p{margin:2px 0 0;color:var(--muted);font-size:13px}
+  .corpo{padding:14px 22px 20px}
+
+  .opcoes{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .opcao{border:1.5px solid var(--border);border-radius:12px;padding:14px;text-align:left;background:#fff;display:flex;gap:12px;align-items:flex-start}
+  .opcao.on{border-color:var(--primary);background:var(--primary-soft)}
+  .opcao .ic{width:36px;height:36px;border-radius:10px;background:var(--bg-subtle);display:grid;place-items:center;font-size:18px;flex:none}
+  .opcao.on .ic{background:#fff}
+  .opcao b{display:block;font-size:14px}
+  .opcao span{color:var(--muted);font-size:12.5px}
+  .opcao .tick{margin-left:auto;width:20px;height:20px;border-radius:6px;border:1.5px solid var(--border-strong);flex:none;display:grid;place-items:center;color:#fff;font-size:12px}
+  .opcao.on .tick{background:var(--primary);border-color:var(--primary)}
+
+  .sub{margin-top:14px;padding:16px;border-radius:12px;background:var(--bg-subtle)}
+  .seg{display:inline-flex;background:#fff;border:1px solid var(--border);border-radius:10px;padding:3px;gap:2px}
+  .seg button{border:0;background:transparent;padding:6px 12px;border-radius:8px;font-weight:600;font-size:13px;color:var(--text-2)}
+  .seg button.on{background:var(--primary);color:#fff}
+  .campo{display:flex;flex-direction:column;gap:4px;margin-top:12px}
+  .campo label{font-size:12.5px;font-weight:600;color:var(--text-2)}
+  .inp{display:flex;align-items:center;height:42px;border:1px solid var(--border-strong);border-radius:10px;background:#fff;padding:0 12px;gap:6px;max-width:220px}
+  .inp span{color:var(--muted)}
+  .inp input{border:0;outline:0;font:inherit;width:100%}
+  .dica{font-size:12px;color:var(--muted)}
+  .faixas{width:100%;border-collapse:collapse;margin-top:10px;font-size:13px;background:#fff;border-radius:10px;overflow:hidden}
+  .faixas td{padding:9px 12px;border-bottom:1px solid var(--border)}
+  .faixas td:last-child{text-align:right;font-weight:600}
+  .regioes td{vertical-align:middle}
+  .inp.mini{height:34px;max-width:120px;padding:0 8px;font-size:13px}
+  .sw.sm{width:36px;height:22px}.sw.sm::after{width:16px;height:16px}.sw.sm.on::after{left:17px}
+  #frete .sub+.sub{margin-top:10px}
+
+  .linha{display:flex;align-items:center;gap:14px;padding:14px 0;border-bottom:1px solid var(--border)}
+  .linha:last-child{border-bottom:0;padding-bottom:0}
+  .linha:first-child{padding-top:0}
+  .linha div{flex:1;min-width:0}
+  .linha b{display:block;font-size:14px}
+  .linha span{color:var(--muted);font-size:12.5px}
+  .sw{width:44px;height:26px;border-radius:999px;background:var(--border-strong);border:0;position:relative;flex:none;transition:.15s}
+  .sw::after{content:"";position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.2);transition:.15s}
+  .sw.on{background:var(--primary)}
+  .sw.on::after{left:21px}
+  .pag-ok{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:10px;background:var(--primary-soft);color:var(--primary);font-size:13px;font-weight:600;margin-bottom:14px}
+
+  /* Celular */
+  .lateral{position:sticky;top:16px}
+  .lateral h3{margin:0 0 8px;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+  .cel{border:10px solid #111;border-radius:34px;background:#FAFAF7;height:600px;overflow:hidden;box-shadow:0 12px 30px rgba(0,0,0,.12)}
+  .cel .loja-topo{display:flex;align-items:center;gap:10px;padding:18px 14px 10px}
+  .cel .loja-topo .logo{width:40px;height:40px;border-radius:10px;font-size:7px}
+  .cel .loja-topo b{font-size:15px}
+  .cel .loja-topo small{display:block;color:var(--muted);font-size:11px}
+  .cel .prods{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:6px 12px}
+  .cel .p{background:#fff;border:1px solid var(--border);border-radius:12px;overflow:hidden}
+  .cel .p .img{height:92px;background:linear-gradient(135deg,#F2E4E8,#E9EEF0)}
+  .cel .p div{padding:7px 8px;font-size:11.5px}
+  .cel .p b{display:block}
+  .cel .sacola{margin:12px;height:40px;border-radius:12px;background:var(--primary);color:#fff;display:grid;place-items:center;font-weight:700;font-size:13px}
+  .cel .aviso-min{margin:0 12px;font-size:11px;color:var(--muted);text-align:center}
+
+  /* Barra de salvar */
+  .salvar{position:fixed;left:50%;bottom:20px;transform:translate(-50%,140%);background:var(--text);color:#fff;border-radius:14px;padding:10px 10px 10px 18px;display:flex;align-items:center;gap:14px;box-shadow:0 10px 30px rgba(0,0,0,.25);transition:.2s}
+  .salvar.on{transform:translate(-50%,0)}
+  .salvar .btn{border-color:#444;background:transparent;color:#fff}
+  .salvar .btn.pri{background:#fff;color:var(--text);border-color:#fff}
+  .nota{max-width:1320px;margin:0 auto;padding:0 28px;color:var(--muted);font-size:12px}
+  @media (max-width:980px){.grade{grid-template-columns:1fr}.lateral{position:static}.hero{grid-template-columns:auto 1fr}.status{grid-column:1/-1;align-items:flex-start}}
+</style>
+</head>
+<body>
+<div class="topo"><div><small>Operação</small><b>Pedidos</b></div></div>
+
+<div class="pagina">
+  <div class="abas"><button>Pedidos</button><button class="on">Loja online</button></div>
+
+  <!-- 1. A loja em uma faixa: quem é, link, status e o que falta -->
+  <section class="hero">
+    <div class="logo">FASHION</div>
+    <div>
+      <h1>Fashion</h1>
+      <div class="link">
+        <code>sellergycloud.com/loja/fashion</code>
+        <button class="btn pri">Copiar link</button>
+        <button class="btn">Abrir</button>
+        <button class="btn ghost">Trocar nome ou logo</button>
+      </div>
+    </div>
+    <div class="status">
+      <span class="pill on" id="pill"><i></i><span id="pillTxt">No ar · recebendo pedidos</span></span>
+      <div style="display:flex;align-items:center;gap:10px;font-weight:600">Loja no ar <button class="sw on" data-sw="online"></button></div>
+    </div>
+    <div class="checks">
+      <span class="chk ok">12 produtos com preço</span>
+      <span class="chk ok">WhatsApp conectado</span>
+      <span class="chk ok">Pix pelo Mercado Pago</span>
+      <span class="chk falta">3 produtos sem foto</span>
+    </div>
+  </section>
+
+  <div class="grade">
+    <div>
+      <!-- 2. Entrega e retirada juntas, frete aparece só com entrega -->
+      <section class="card">
+        <div class="cab"><h2>Como o cliente recebe</h2><p>Escolha uma ou as duas.</p></div>
+        <div class="corpo">
+          <div class="opcoes">
+            <button class="opcao on" data-op="retirada"><span><b>Retirada no local</b><span>O cliente busca na loja.</span></span><span class="tick">✓</span></button>
+            <button class="opcao on" data-op="entrega"><span><b>Entrega</b><span>Motoboy, Correios ou você mesmo.</span></span><span class="tick">✓</span></button>
+          </div>
+          <div id="frete">
+          <div class="sub">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
+              <span><b style="font-size:13.5px">Na sua cidade</b><span class="dica" style="display:block">São Paulo/SP · motoboy ou você mesmo</span></span>
+              <div class="seg"><button class="on" data-fr="fixo">Valor fixo</button><button data-fr="km">Por distância</button></div>
+            </div>
+            <div id="frFixo">
+              <div class="campo"><label>Valor por pedido</label><div class="inp"><span>R$</span><input value="15,00" data-sujo></div></div>
+            </div>
+            <div id="frKm" hidden>
+              <table class="faixas">
+                <tr><td>Até 3 km</td><td>R$ 8,00</td></tr>
+                <tr><td>3 a 7 km</td><td>R$ 14,00</td></tr>
+                <tr><td>7 a 12 km</td><td>R$ 22,00</td></tr>
+              </table>
+              <button class="btn ghost" style="padding:0;margin-top:8px">+ Adicionar faixa</button>
+            </div>
+          </div>
+
+          <div class="sub">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
+              <span><b style="font-size:13.5px">Fora da cidade</b><span class="dica" style="display:block">Pelos Correios ou transportadora. O cliente vê o valor e o prazo pelo CEP.</span></span>
+              <button class="sw on" data-sw="fora"></button>
+            </div>
+            <div id="foraTabela">
+              <div style="display:flex;justify-content:flex-end;margin-top:8px"><button class="btn ghost" style="padding:0" id="sugerir">Preencher com valores sugeridos</button></div>
+              <table class="faixas regioes">
+                <tr style="background:var(--bg-subtle);font-size:12px;color:var(--muted)"><td>Para onde</td><td style="text-align:left">Valor</td><td style="text-align:left">Prazo</td><td>Entrega?</td></tr>
+                <tr><td><b>Resto de SP</b></td><td><div class="inp mini"><span>R$</span><input value="22,00" data-sujo></div></td><td><div class="inp mini"><input value="2 a 4" data-sujo><span>dias</span></div></td><td><button class="sw on sm" data-sw></button></td></tr>
+                <tr><td><b>Sudeste</b><span class="dica" style="display:block">RJ, MG, ES</span></td><td><div class="inp mini"><span>R$</span><input value="28,00" data-sujo></div></td><td><div class="inp mini"><input value="3 a 6" data-sujo><span>dias</span></div></td><td><button class="sw on sm" data-sw></button></td></tr>
+                <tr><td><b>Sul</b><span class="dica" style="display:block">PR, SC, RS</span></td><td><div class="inp mini"><span>R$</span><input value="32,00" data-sujo></div></td><td><div class="inp mini"><input value="4 a 7" data-sujo><span>dias</span></div></td><td><button class="sw on sm" data-sw></button></td></tr>
+                <tr><td><b>Centro-Oeste</b><span class="dica" style="display:block">DF, GO, MT, MS</span></td><td><div class="inp mini"><span>R$</span><input value="38,00" data-sujo></div></td><td><div class="inp mini"><input value="5 a 8" data-sujo><span>dias</span></div></td><td><button class="sw on sm" data-sw></button></td></tr>
+                <tr><td><b>Nordeste</b><span class="dica" style="display:block">BA, PE, CE e outros 6</span></td><td><div class="inp mini"><span>R$</span><input value="45,00" data-sujo></div></td><td><div class="inp mini"><input value="6 a 10" data-sujo><span>dias</span></div></td><td><button class="sw on sm" data-sw></button></td></tr>
+                <tr><td><b>Norte</b><span class="dica" style="display:block">AM, PA e outros 5</span></td><td><div class="inp mini"><span>R$</span><input value="55,00" data-sujo></div></td><td><div class="inp mini"><input value="8 a 14" data-sujo><span>dias</span></div></td><td><button class="sw sm" data-sw></button></td></tr>
+              </table>
+              <span class="dica" style="display:block;margin-top:6px">Precisa de um estado com valor diferente? <a href="#" style="color:var(--primary);font-weight:600">Ajustar por estado</a></span>
+            </div>
+          </div>
+
+          <div class="sub">
+            <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+              <span style="flex:1"><b style="font-size:13.5px">Frete grátis</b><span class="dica" style="display:block">Vale pra qualquer região que você entrega.</span></span>
+              <span class="dica">acima de</span><div class="inp" style="max-width:140px"><span>R$</span><input value="299,00" data-sujo></div>
+            </div>
+          </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 3. Regras do pedido -->
+      <section class="card">
+        <div class="cab"><h2>Regras do pedido</h2><p>Valem pra todo pedido da loja.</p></div>
+        <div class="corpo">
+          <div class="campo" style="margin-top:0"><label>Pedido mínimo</label><div class="inp"><span>R$</span><input value="50,00" data-sujo></div><span class="dica">Conta só os produtos, sem o frete. Vazio = sem mínimo.</span></div>
+          <div class="linha" style="margin-top:14px;border-top:1px solid var(--border);padding-top:14px">
+            <div><b>Esconder produto sem estoque</b><span>Some da loja quando zera e volta quando repõe.</span></div>
+            <button class="sw on" data-sw></button>
+          </div>
+        </div>
+      </section>
+
+      <!-- 4. Pagamento e avisos -->
+      <section class="card">
+        <div class="cab"><h2>Pagamento e avisos</h2><p>O que acontece quando o pedido chega.</p></div>
+        <div class="corpo">
+          <div class="pag-ok">Recebendo por Pix no Mercado Pago <a href="#" style="margin-left:auto;color:inherit;font-weight:700">Trocar</a></div>
+          <div class="linha"><div><b>Mandar o Pix sozinho</b><span>O cliente recebe o Pix no WhatsApp e na página do pedido na hora, sem você aceitar.</span></div><button class="sw on" data-sw></button></div>
+          <div class="linha"><div><b>Me avisar por e-mail a cada venda</b><span>Chega um e-mail com o valor, o cliente e os itens quando o Pix cai.</span></div><button class="sw on" data-sw></button></div>
+        </div>
+      </section>
+    </div>
+
+    <!-- 5. Prévia ao vivo -->
+    <aside class="lateral">
+      <h3>Como o cliente vê</h3>
+      <div class="cel">
+        <div class="loja-topo"><div class="logo">FASHION</div><div><b>Fashion</b><small id="celSub">Retire no local ou receba em casa · frete pelo CEP</small></div></div>
+        <div class="prods">
+          <div class="p"><div class="img"></div><div><b>Vestido midi</b>R$ 82,50</div></div>
+          <div class="p"><div class="img"></div><div><b>Cinto de couro</b>R$ 30,00</div></div>
+          <div class="p"><div class="img"></div><div><b>Blusa linho</b>R$ 64,90</div></div>
+          <div class="p"><div class="img"></div><div><b>Saia plissada</b>R$ 79,00</div></div>
+        </div>
+        <div class="sacola">Ver sacola · 2 itens</div>
+        <p class="aviso-min">Pedido mínimo de R$ 50,00</p>
+      </div>
+    </aside>
+  </div>
+</div>
+
+<!-- Um salvar só, aparece quando muda algo -->
+<div class="salvar" id="salvar"><span>Você tem alterações não salvas</span><button class="btn" id="desfazer">Desfazer</button><button class="btn pri" id="ok">Salvar alterações</button></div>
+
+<p class="nota">Protótipo: os interruptores e campos mexem só aqui na prévia. Valores ilustrativos.</p>
+
+<script>
+  const bar=document.getElementById('salvar');
+  const sujo=()=>bar.classList.add('on');
+  document.getElementById('ok').onclick=()=>bar.classList.remove('on');
+  document.getElementById('desfazer').onclick=()=>bar.classList.remove('on');
+  document.querySelectorAll('[data-sujo]').forEach(i=>i.addEventListener('input',sujo));
+  document.querySelectorAll('.sw').forEach(b=>b.onclick=()=>{
+    b.classList.toggle('on');
+    if(b.dataset.sw==='online'){const on=b.classList.contains('on');const p=document.getElementById('pill');p.className='pill '+(on?'on':'off');document.getElementById('pillTxt').textContent=on?'No ar · recebendo pedidos':'Fora do ar';}
+    else if(b.dataset.sw==='fora'){document.getElementById('foraTabela').hidden=!b.classList.contains('on');sujo();}
+    else sujo();
+  });
+  const atual=()=>{const r=document.querySelector('[data-op=retirada]').classList.contains('on'),e=document.querySelector('[data-op=entrega]').classList.contains('on');
+    document.getElementById('frete').hidden=!e;
+    document.getElementById('celSub').textContent=r&&e?'Retire no local ou receba em casa · frete pelo CEP':e?'Entrega em todo o Brasil · frete pelo CEP':'Retire no local';};
+  document.querySelectorAll('.opcao').forEach(b=>b.onclick=()=>{
+    const outros=[...document.querySelectorAll('.opcao.on')].filter(x=>x!==b);
+    if(b.classList.contains('on')&&outros.length===0)return; // pelo menos uma
+    b.classList.toggle('on');atual();sujo();});
+  document.querySelectorAll('[data-fr]').forEach(b=>b.onclick=()=>{
+    document.querySelectorAll('[data-fr]').forEach(x=>x.classList.toggle('on',x===b));
+    document.getElementById('frFixo').hidden=b.dataset.fr!=='fixo';document.getElementById('frKm').hidden=b.dataset.fr!=='km';sujo();});
+</script>
+</body>
+</html>

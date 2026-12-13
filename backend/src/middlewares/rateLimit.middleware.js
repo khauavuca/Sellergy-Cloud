@@ -10,8 +10,10 @@
 // O login ja tem limitadores proprios, mais estritos, em auth.routes.
 
 const rateLimit = require('express-rate-limit');
+const { chaveDoIp } = require('../seguranca/ipCliente');
 
 const limitadorApi = rateLimit({
+  keyGenerator: chaveDoIp,
   windowMs: 60 * 1000, // 1 minuto
   max: Number(process.env.RATE_LIMIT_MAX || 300), // req/min por IP
   standardHeaders: true,

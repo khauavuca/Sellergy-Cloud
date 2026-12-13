@@ -11,7 +11,7 @@
 //    payload). Prisma = queries parametrizadas (sem SQL injection).
 //  - Isolamento: TODA operação é escopada ao `clienteId` do cliente-alvo — o
 //    admin nunca mistura credencial de um cliente com a de outro.
-//  - Interceptação: exige HTTPS/TLS na frente (ngrok em dev, reverse proxy TLS
+//  - Interceptação: exige HTTPS/TLS na frente (tunel da Cloudflare, reverse proxy TLS
 //    em prod) — o segredo nunca trafega em claro.
 
 const express = require('express');
@@ -21,6 +21,7 @@ const { requerAdmin } = require('../middlewares/permissoes.middleware');
 const { cifrarPayload, normalizarPayload } = require('../cripto/cofreCredenciais');
 const {
   TIPOS_VALIDOS,
+  CATEGORIA_POR_TIPO,
   TAM_MAX_NOME,
   TAM_MAX_DESCRICAO,
   validarPayload,
@@ -76,6 +77,9 @@ roteador.post('/:clienteId/credenciais', carregarClienteAlvo, async (req, res) =
     }
     if (tipo === 'DEEPSEEK_KEY') {
       return res.status(400).json({ erro: 'DEEPSEEK_KEY e credencial de plataforma — use /admin/plataforma/credencial-ia.' });
+    }
+    if (CATEGORIA_POR_TIPO[tipo] === 'Pagamento') {
+      return res.status(400).json({ erro: 'A chave de pagamento e do cliente: ele mesmo conecta em Configuracoes > Integracoes.' });
     }
     if (!TIPOS_VALIDOS.has(tipo)) {
       return res.status(400).json({ erro: `Tipo invalido. Valores: ${[...TIPOS_VALIDOS].join(', ')}.` });

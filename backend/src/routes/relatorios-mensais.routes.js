@@ -11,10 +11,11 @@ const roteador = express.Router();
 roteador.use(middlewareAutenticacao);
 roteador.use(requerModuloLiberado('RELATORIOS'));
 
-roteador.get('/', requerPermissao('RELATORIOS', 'visualizar'), (req, res) =>
+// O relatorio do mes traz o resultado financeiro: pede Financeiro tambem.
+roteador.get('/', requerPermissao('RELATORIOS', 'visualizar'), requerPermissao('FINANCEIRO', 'visualizar'), (req, res) =>
   RelatorioMensalController.listar(req, res)
 );
-roteador.get('/:ano/:mes', requerPermissao('RELATORIOS', 'visualizar'), (req, res) =>
+roteador.get('/:ano/:mes', requerPermissao('RELATORIOS', 'visualizar'), requerPermissao('FINANCEIRO', 'visualizar'), (req, res) =>
   RelatorioMensalController.detalhe(req, res)
 );
 // Disparo manual — ação estrutural (gera snapshot imutável que entra na

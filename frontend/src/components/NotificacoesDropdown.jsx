@@ -42,23 +42,21 @@ export default function NotificacoesDropdown() {
   const ref = useRef(null);
   const navigate = useNavigate();
 
-  const buscar = async () => {
-    try {
-      const r = await notificacaoService.listar({ limite: 15 });
-      setItens(r.itens || []);
-      setTotalNaoLidas(r.totalNaoLidas || 0);
-    } catch {
-      // Falha silenciosa: o sino pode ficar sem badge, mas não bloqueia o app.
-    }
-  };
-
-  // Polling. Limpa intervalo quando o componente sair de tela.
+  // Polling. Limpa intervalo quando o componente sair de tela. O setState so
+  // acontece na resposta (dentro do .then), nunca de forma sincrona no efeito.
   useEffect(() => {
     if (semTenant) return undefined;
+    const buscar = () => notificacaoService.listar({ limite: 15 })
+      .then((r) => {
+        setItens(r.itens || []);
+        setTotalNaoLidas(r.totalNaoLidas || 0);
+      })
+      .catch(() => {
+        // Falha silenciosa: o sino pode ficar sem badge, mas não bloqueia o app.
+      });
     buscar();
     const id = setInterval(buscar, INTERVALO_POLL_MS);
     return () => clearInterval(id);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [semTenant]);
 
   // Fecha ao clicar fora ou ao apertar Esc.
@@ -119,7 +117,7 @@ export default function NotificacoesDropdown() {
       </button>
 
       {aberto && (
-        <div className="absolute right-0 mt-2 w-[360px] max-h-[480px] bg-[var(--bg-elevated)] border border-[var(--border-main)] rounded-xl shadow-[var(--shadow-lg)] z-50 flex flex-col animate-in fade-in zoom-in-95 duration-150">
+        <div className="max-sm:fixed max-sm:left-3 max-sm:right-3 max-sm:top-[4.5rem] max-sm:w-auto max-sm:max-h-[calc(100dvh-6rem)] sm:absolute sm:right-0 mt-2 w-[360px] max-h-[480px] bg-[var(--bg-elevated)] border border-[var(--border-main)] rounded-xl shadow-[var(--shadow-lg)] z-50 flex flex-col animate-in fade-in zoom-in-95 duration-150">
           <div className="flex items-center justify-between px-4 py-3 border-b border-[var(--border-main)]">
             <div>
               <div className="text-sm font-semibold text-[var(--text-main)]">Notificações</div>

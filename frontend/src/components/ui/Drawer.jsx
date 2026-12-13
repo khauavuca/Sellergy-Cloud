@@ -39,8 +39,11 @@ export default function Drawer({ isOpen, onClose, title, description, children, 
         onClick={fecharAoClicarFora ? onClose : undefined}
       />
       <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={typeof title === 'string' ? title : undefined}
         className={clsx(
-          'absolute right-0 top-0 bottom-0 w-full bg-[var(--bg-card)] border-l border-[var(--border-main)] shadow-[var(--shadow-lg)] flex flex-col',
+          'absolute right-0 top-0 bottom-0 w-full max-sm:max-w-none bg-[var(--bg-card)] border-l border-[var(--border-main)] shadow-[var(--shadow-lg)] flex flex-col',
           'animate-in slide-in-from-right fade-in duration-200',
           sizes[size]
         )}
@@ -60,6 +63,8 @@ export default function Drawer({ isOpen, onClose, title, description, children, 
               )}
             </div>
             <button
+              type="button"
+              aria-label="Fechar"
               onClick={onClose}
               className="p-2 -m-2 rounded-lg text-[var(--text-muted)] hover:text-[var(--text-main)] hover:bg-[var(--bg-subtle)] transition-colors"
             >
@@ -68,12 +73,12 @@ export default function Drawer({ isOpen, onClose, title, description, children, 
           </div>
         )}
 
-        <div className="flex-1 overflow-y-auto custom-scrollbar px-5 py-4">
+        <div className="flex-1 overflow-y-auto overscroll-contain custom-scrollbar px-4 sm:px-5 py-4">
           {children}
         </div>
 
         {footer && (
-          <div className="border-t border-[var(--border-main)] px-5 py-4 flex-shrink-0">
+          <div className="border-t border-[var(--border-main)] px-4 sm:px-5 py-4 flex-shrink-0 pb-[max(1rem,env(safe-area-inset-bottom))] max-sm:[&>*]:w-full">
             {footer}
           </div>
         )}

@@ -43,7 +43,10 @@ export default function Tooltip({ content, children, position = 'top', className
           'whitespace-normal w-max max-w-[300px] text-left',
           'opacity-0 group-hover/tooltip:opacity-100',
           'transition-opacity duration-150 delay-100',
-          posClasses[position]
+          posClasses[position],
+          // No celular o balao nao pode sair da tela: vira uma faixa fixa
+          // de ponta a ponta, perto do rodape.
+          'max-sm:fixed! max-sm:left-3! max-sm:right-3! max-sm:top-auto! max-sm:bottom-24! max-sm:m-0! max-sm:translate-x-0! max-sm:translate-y-0! max-sm:w-auto! max-sm:max-w-none!'
         )}
       >
         {content}

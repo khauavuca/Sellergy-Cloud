@@ -63,6 +63,16 @@ const catalogoService = {
     await api.delete(`/catalogo/${produtoId}/imagem`);
   },
 
+  // Galeria do produto: [principal, ...extras]. Toda chamada devolve a lista nova.
+  listarFotos: async (produtoId) => (await api.get(`/catalogo/${produtoId}/fotos`)).data,
+  enviarFoto: async (produtoId, file) => {
+    const fd = new FormData();
+    fd.append('imagem', file);
+    return (await api.post(`/catalogo/${produtoId}/fotos`, fd, { headers: { 'Content-Type': 'multipart/form-data' } })).data;
+  },
+  apagarFoto: async (produtoId, indice) => (await api.delete(`/catalogo/${produtoId}/fotos/${indice}`)).data,
+  fotoPrincipal: async (produtoId, indice) => (await api.put(`/catalogo/${produtoId}/fotos/${indice}/principal`)).data,
+
   uploadImagemVariacao: async (variacaoId, file) => {
     const fd = new FormData();
     fd.append('imagem', file);

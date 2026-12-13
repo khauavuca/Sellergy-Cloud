@@ -33,9 +33,15 @@ export async function sincronizar(id) {
   return r.data;
 }
 
-export async function cancelar(id, motivo) {
-  const r = await api.post(`/fiscal/documentos/${id}/cancelar`, { motivo });
+export async function cancelar(id, motivo, { confirmarForaDoPrazo = false } = {}) {
+  const r = await api.post(`/fiscal/documentos/${id}/cancelar`, { motivo, confirmarForaDoPrazo });
   return r.data;
 }
 
-export default { obterConfig, salvarConfig, listarDocumentos, emitir, obterDocumento, sincronizar, cancelar };
+/** Este negócio pode usar o ambiente de teste (homologação)? Só a conta de testes. */
+export async function homologacaoLiberada() {
+  const r = await api.get('/fiscal/homologacao');
+  return !!r.data?.liberada;
+}
+
+export default { obterConfig, salvarConfig, listarDocumentos, emitir, obterDocumento, sincronizar, cancelar, homologacaoLiberada };

@@ -18,6 +18,12 @@ const vendaService = {
     return response.data;
   },
 
+  // Aluguel com entrada: recebe o que ficou pra depois (entra no caixa aberto).
+  receberRestante: async (id, metodoPagamento) => {
+    const response = await api.post(`/vendas/${id}/receber-restante`, { metodoPagamento });
+    return response.data;
+  },
+
   // Vincula (ou desvincula com leadId=null) um cliente a venda ja registrada.
   // Backend propaga pros lancamentos financeiros vinculados.
   vincularLead: async (id, leadId) => {
