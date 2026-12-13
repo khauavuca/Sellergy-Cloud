@@ -159,6 +159,18 @@ export default function ConversaAberta({
     el.scrollTop = el.scrollHeight;
   }, [ultimaId, primeiraId, conversa?.id]);
 
+  // Teclado do celular abre e a area encolhe: quem estava no fim continua vendo a ultima mensagem.
+  const noFim = useRef(true);
+  useEffect(() => {
+    const el = rolagem.current;
+    if (!el || typeof ResizeObserver !== 'function') return undefined;
+    const aoRolar = () => { noFim.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80; };
+    const obs = new ResizeObserver(() => { if (noFim.current) el.scrollTop = el.scrollHeight; });
+    el.addEventListener('scroll', aoRolar, { passive: true });
+    obs.observe(el);
+    return () => { el.removeEventListener('scroll', aoRolar); obs.disconnect(); };
+  }, [conversa?.id]);
+
   const carregarAntigas = () => {
     alturaAntes.current = rolagem.current ? rolagem.current.scrollHeight - rolagem.current.scrollTop : null;
     onMais();

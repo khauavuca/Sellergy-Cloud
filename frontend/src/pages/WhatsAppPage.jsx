@@ -39,6 +39,44 @@ function useAlturaRestante() {
   return [altura, observar];
 }
 
+/**
+ * Celular e tablet com a conversa (ou a ficha) aberta: o bloco ocupa a area
+ * visivel inteira e acompanha o teclado. Com a altura fixa de antes, o teclado
+ * cobria o campo e a pagina rolava por baixo. Devolve { top, height } ou null.
+ */
+function useTelaCheia(ativo) {
+  const [caixa, setCaixa] = useState(null);
+  useEffect(() => {
+    if (!ativo) return undefined;
+    const estreita = window.matchMedia('(max-width: 1023px)');
+    const vv = window.visualViewport;
+    const medir = () => setCaixa(estreita.matches
+      ? { top: Math.max(0, Math.round(vv?.offsetTop || 0)), height: Math.round(vv?.height || window.innerHeight) }
+      : null);
+    medir();
+    vv?.addEventListener('resize', medir);
+    vv?.addEventListener('scroll', medir);
+    window.addEventListener('resize', medir);
+    estreita.addEventListener('change', medir);
+    return () => {
+      vv?.removeEventListener('resize', medir);
+      vv?.removeEventListener('scroll', medir);
+      window.removeEventListener('resize', medir);
+      estreita.removeEventListener('change', medir);
+      setCaixa(null);
+    };
+  }, [ativo]);
+  // A pagina de tras nao rola enquanto a conversa cobre a tela.
+  const cheia = Boolean(caixa);
+  useEffect(() => {
+    if (!cheia) return undefined;
+    const antes = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => { document.body.style.overflow = antes; };
+  }, [cheia]);
+  return caixa;
+}
+
 /** Junta/atualiza uma conversa na lista, mais recente primeiro. */
 function mesclarConversa(lista, nova) {
   const i = lista.findIndex((c) => c.id === nova.id);
@@ -82,6 +120,7 @@ export default function WhatsAppPage() {
     });
   };
   const [altura, refAltura] = useAlturaRestante();
+  const telaCheia = useTelaCheia(painel !== 'lista');
   const selecionadaRef = useRef(selecionadaId);
   useEffect(() => { selecionadaRef.current = selecionadaId; }, [selecionadaId]);
 
@@ -306,8 +345,8 @@ export default function WhatsAppPage() {
     <div
       ref={refAltura}
       // lg:-mb-20 desconta o pb-24 do layout: a tela fecha na janela, sem rolar a página.
-      className={clsx(ALTURA, 'flex min-w-0 rounded-[12px] border border-[var(--border-main)] bg-[var(--bg-card)] overflow-hidden lg:-mb-20')}
-      style={altura ? { height: altura } : { height: 'calc(100dvh - 140px)' }}
+      className={clsx('flex min-w-0 bg-[var(--bg-card)] overflow-hidden', telaCheia ? 'fixed inset-x-0 z-[45]' : [ALTURA, 'rounded-[12px] border border-[var(--border-main)] lg:-mb-20'])}
+      style={telaCheia || (altura ? { height: altura } : { height: 'calc(100dvh - 140px)' })}
     >
       <ListaConversas
         className={clsx('w-full lg:w-[320px] lg:flex-none lg:border-r lg:border-[var(--border-main)]', painel !== 'lista' && 'max-lg:hidden')}
